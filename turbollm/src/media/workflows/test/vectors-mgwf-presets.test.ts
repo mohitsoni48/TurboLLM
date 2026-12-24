@@ -1,5 +1,6 @@
-// mgwf_presets over the planned domain/presets.ts: a default's standard presets, an imported workflow's presets scaled
-// to fit its range and rounded to its multiple, and the default preset from the file's size.
+// mgwf_presets over domain/presets.ts: a default image workflow's presets from its native size (MGWF-C-066), a default
+// video workflow's standard presets, an imported workflow's presets scaled to fit its range and rounded to its
+// multiple, and the default preset from the file's size.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { seamFunction } from '../../test/test-support/seam'
@@ -17,6 +18,8 @@ interface PresetsRequest {
   height: [number, number]
   multiple: number
   fileSize: Size | null
+  /** The native size the manifest entry states (null for an imported workflow). */
+  native: Size | null
 }
 
 type WorkflowPresets = (request: PresetsRequest) => { presets: (Size & { name: string })[]; default: string }
@@ -28,6 +31,7 @@ interface VectorRequest {
   height: [number, number]
   multiple: number
   file_size: [number, number] | null
+  native: [number, number] | null
 }
 
 interface VectorResult {
@@ -37,9 +41,13 @@ interface VectorResult {
 
 const vectors = loadMgwfVectors<VectorRequest, VectorResult>('mgwf_presets')
 
+function sizeOf(pair: [number, number] | null): Size | null {
+  return pair === null ? null : { width: pair[0], height: pair[1] }
+}
+
 function requestOf(input: VectorRequest): PresetsRequest {
-  const fileSize = input.file_size === null ? null : { width: input.file_size[0], height: input.file_size[1] }
-  return { kind: input.kind, mode: input.mode, width: input.width, height: input.height, multiple: input.multiple, fileSize }
+  const { kind, mode, width, height, multiple } = input
+  return { kind, mode, width, height, multiple, fileSize: sizeOf(input.file_size), native: sizeOf(input.native) }
 }
 
 for (const entry of vectors.cases) {

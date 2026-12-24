@@ -78,6 +78,9 @@ export interface ManifestEntry {
   graph: Graph
   mapping: Mapping
   models: ManifestModel[]
+  /** The native width and height of the entry's model (MGWF-C-066.1, MGWF-C-102). */
+  native?: { width: number; height: number } | null
+  presets?: { name: string; width: number; height: number; default: boolean }[]
   frames_per_second?: number
   frame_rule?: { multiple: number; offset: number }
 }
@@ -157,6 +160,16 @@ export const IMAGE_PRESETS = [
   { name: 'portrait', width: 832, height: 1216 },
   { name: 'landscape', width: 1216, height: 832 },
 ] as const
+
+/** `value:mgwf.preset.image_sd15`: the presets of an image default whose native size is `value:mgwf.native.sd15`. */
+export const IMAGE_PRESETS_SD15 = [
+  { name: 'square', width: 512, height: 512 },
+  { name: 'portrait', width: 512, height: 768 },
+  { name: 'landscape', width: 768, height: 512 },
+] as const
+
+/** `value:mgwf.native.sd15`. */
+export const NATIVE_SD15 = { width: 512, height: 512 } as const
 
 export const VIDEO_PRESETS = [
   { name: 'square', width: 640, height: 640 },

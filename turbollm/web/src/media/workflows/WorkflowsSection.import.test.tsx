@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { shortenElementErrors } from '../../test/mgen-app'
 import type { WorkflowDaemon, WorkflowRequest } from '../../test/mgwf-fake-daemon'
 import {
+  activeName,
   fieldBlock,
   findRow,
   graphFile,
@@ -86,8 +87,8 @@ describe('importing a workflow', () => {
     for (const field of ['prompt', 'negative_prompt', 'width', 'height', 'seed', 'steps'] as const) expect(body.mapping[field], field).toEqual(proposed[field])
 
     const item = await waitFor(() => itemNamed(row('text_to_image'), 'fox portrait'), { timeout: 3_000 })
-    expect(textOf(item, 'mgwf.workflow.version')).toContain('1')
-    expect(textOf(item, 'mgwf.workflow.readiness')).toBe(mgwfText('mgwf.readiness.ready'))
+    expect(textOf(item, 'mgwf.workflow.version')).toBe(mgwfText('mgwf.row.version', { version: 1 }))
+    expect(within(item).queryByTestId('mgwf.workflow.readiness'), 'a ready workflow that is not active shows no readiness (MGWF-C-074.6)').toBeNull()
     expect(within(item).getByTestId('mgwf.workflow.choose_active')).toBeInTheDocument()
     for (const mode of MODES.filter((m) => m !== 'text_to_image')) expect(() => itemNamed(row(mode), 'fox portrait'), mode).toThrow()
   })
@@ -210,11 +211,11 @@ describe('replacing and deleting an imported workflow', () => {
     await user.keyboard('{Escape}')
     await waitFor(() => expect(screen.queryByTestId('mgwf.delete.dialog')).toBeNull())
     expect(sent(daemon, 'DELETE', '/workflows/wf-fox')).toHaveLength(0)
-    expect(textOf(row('text_to_image'), 'mgwf.row.active')).toBe(mgwfText('mgwf.row.active', { name: 'Fox', version: 1 }))
+    expect(activeName(row('text_to_image'))).toBe('Fox')
 
     await user.click(within(await openConfirmation()).getByTestId('mgwf.delete.accept'))
     await waitFor(() => expect(sent(daemon, 'DELETE', '/workflows/wf-fox')).toHaveLength(1))
     await waitFor(() => expect(() => itemNamed(row('text_to_image'), 'Fox')).toThrow(), { timeout: 3_000 })
-    expect(textOf(row('text_to_image'), 'mgwf.row.active')).toBe(mgwfText('mgwf.row.active', { name: 'TurboLLM text to image', version: 1 }))
+    expect(activeName(row('text_to_image'))).toBe('TurboLLM text to image')
   })
 })

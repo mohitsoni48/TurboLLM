@@ -1,5 +1,177 @@
 # Seam plan · media-generation/workflows · web-typescript
 
+## Revision 18 (contract revision 18): native sizes and the mode card content
+
+This part plans the change from the built feature to contract revision 18. Sections 1 to 12 below are the revision 13 plan the feature was built from. They still describe the code, except where this part changes it. Only the new and changed criteria need new tests:
+
+- MGWF-C-066.1 to .9: each default states its native size. The shipped SD 1.5 image defaults get 512-based presets and a 512 × 512 graph.
+- MGWF-C-074.1 to .10: the mode cards and the section header.
+- MGWF-C-112.
+- MGWF-C-060.2 is retired. Its test is removed, not ported.
+
+Branch `fix/media-workflows-web-typescript` at `a94cbec1`. The worktree branch was created from `origin/main`, and a fast-forward to the target branch failed. The worktree had no commits of its own and a clean tree, so it was switched with `git reset --keep fix/media-workflows-web-typescript`, as the brief says.
+
+**What I ran:**
+- `git reset --keep`, then `git log -1` (shows `a94cbec1`).
+- `python3 -B run_dexter.py media-generation/workflows --target web-typescript --full` (phase implementation, contract 18).
+- Read-only `cat`, `sed` and `grep` over the code and specs.
+- `python3` one-liners that print the manifests, fixtures and vectors.
+
+No test, lint, type check or reference script was run. No failing tests for revision 18 exist on the branch yet (`grep -rn native turbollm/src/media/workflows turbollm/web/src/media/workflows` finds none). So the names below are this plan's proposal for the test author to bind to.
+
+### R18.1 Assessment
+
+- **Daemon workflow domain** (`src/media/workflows/domain/`): **healthy**. Pure modules matched to vectors. One misleading name: `isImageMode` means "takes an input image" (MGWF-R18-RP-1).
+- **Catalog and defaults store** (`workflow-catalog.ts`, `defaults-in-effect.ts`): **weak** in two places:
+  - the read path writes to disk (MGWF-R18-RP-2);
+  - the kept copy is compared by version only (SB-13).
+- **Workflows web UI** (`web/src/media/workflows/ModeRow.tsx`, `WorkflowItem.tsx`, `WorkflowsSection.tsx`): **weak** for this revision:
+  - The card rules (what shows where) are spread over JSX conditions in three components.
+  - Readiness is rendered in four places.
+  - Sizes and gaps are literal class strings copied from siblings (MGWF-VAL-RP-1).
+  - Write access is decided before the read arrives (SB-15).
+  - This plan puts the card rules in one pure function and the layout in shared Settings building blocks.
+- **Settings screen** (`web/src/screens/SettingsScreen.tsx`, 1 953 lines): **weak** (RP-1). Only test IDs and one shared gap constant change here.
+
+### R18.2 Daemon: native size and presets (MGWF-C-066, MGWF-C-102, MGWF-C-108)
+
+| File | Change |
+|---|---|
+| `src/media/workflows/manifest/default-workflows.json` | See "Shipped manifest content" below. |
+| `src/media/workflows/domain/manifest.ts` | See "Manifest reader" below. |
+| `src/media/workflows/domain/manifest-check.ts` (**new**, pure) | See "Manifest check" below. |
+| `src/media/workflows/domain/presets.ts` | `PresetsRequest` gains `native: Size \| null`. For `kind: 'default'` in a mode that does not make video, `nativePresets(native, multiple)` returns square = native (default), portrait `native × round_half_up(1.5 × native, multiple)`, and landscape the other way round. A video default keeps `standardPresets` with landscape as default (vectors `mgwf_presets/ps-001`, `ps-002`, `ps-011` to `ps-015`). An image default with no native size is a manifest fault (`readManifest` throws before this is reached). |
+| `src/media/workflows/domain/workflow-record.ts` | `WorkflowRecord.native: Size \| null` (null for imported). `settleFields` takes `entered.presets` (stated ones win) and `entered.native` and passes them to `workflowPresets`. `sideDefault` still sets the width and height defaults from the default preset, so a sizeless job resolves to 512 × 512 (MGWF-C-066.6), and width 768 alone gives 768 × 768 from the 1:1 default preset (MGWF-C-066.8, `domain/size.ts` `wantedSize`, unchanged). |
+| `src/media/workflows/domain/capability.ts` | `native: record.native ? { ...record.native } : null`. |
+| `src/contract/media-workflows.ts` | `WorkflowCapability.native: { width: number; height: number } \| null`. Additive. The chat target reads presets only. |
+| `src/media/workflows/defaults-in-effect.ts` | A kept copy written by an older build has no `native`. It must read as `native: null`, not `undefined` (`load`, `:44`, casts today: MGWF-R18-RP-3). |
+| `src/media/workflows/shipped-manifest.ts` | Comment only (the placeholder note now names the native sizes). |
+
+Nothing changes in `domain/size.ts`, `domain/resolve.ts` or `workflow-resolver.ts`. MGWF-C-066.6 to .8 follow from the manifest data and the presets.
+
+**Shipped manifest content:**
+- **`default.text_to_image`:**
+  - node 5 `EmptyLatentImage` becomes 512 × 512;
+  - add `"native": {"width": 512, "height": 512}`;
+  - add `"presets"`: square 512 × 512 (default), portrait 512 × 768, landscape 768 × 512;
+  - `version` becomes 2.
+- **`default.image_to_image`:**
+  - add node `12` `ImageScale` (`upscale_method: lanczos`, `width: 512`, `height: 512`, `crop: disabled`, `image: ['10', 0]`);
+  - `11` `VAEEncode.pixels` becomes `['12', 0]`;
+  - `mapping.width = [['12', 'width']]` and `mapping.height = [['12', 'height']]`. This is the shape of `fixtures/manifest-v1.json` node 14;
+  - native 512 × 512 and the same presets;
+  - `version` becomes 2.
+- **Both video entries:** `native` only (value: MGWF-R18-SF-1). No graph, mapping, preset or version change.
+
+**Why the version bump:** MGWF-C-002 says a changed default is a new version. Without the bump, a data folder's kept copy of version 1 (the 1 024 graph) is never replaced (SB-13). It would come back as the fallback the first time a later version waits for models. Version 2 reads `ready` wherever version 1 did (same checkpoint), so it takes effect at once.
+
+**Manifest reader** (`domain/manifest.ts`):
+- `RawEntry` gains `native?: {width, height}` and `presets?: {name, width, height, default}[]`.
+- `readManifest` refuses an entry without `native`, like its other packaging checks. It passes `native` and stated `presets` into `settleFields`.
+- Missing presets are derived from `native` (SF-34 still holds for ranges).
+
+**Manifest check** (`domain/manifest-check.ts`, new, pure):
+- `nativeSizeProblems(manifestJson): { mode, problem }[]`, with problems `no_native_size`, `presets_not_native` and `graph_size_not_default_preset`.
+- It works on the raw JSON, so a missing `native` can be reported rather than thrown.
+- It mirrors `tools/reference/mgwf_manifest_entry.py`: "image mode" there means a mode that makes an image (`text_to_image`, `image_to_image`), which is **not** `isImageMode` in `domain/values.ts`. Use `!makesVideo(mode)`.
+- The graph size is the literal at the first width and height targets.
+
+### R18.3 Web: the mode card and the section header (MGWF-C-074, MGWF-C-112)
+
+| File | Change |
+|---|---|
+| `web/src/media/workflows/card-view.ts` (**new**, pure) | `cardView(mode: ModeCapabilities, mayWrite): CardView`, the TypeScript twin of `tools/reference/mgwf_card_view.py`. It returns `header { readiness, recheck }`, `body: ({part:'waiting_version', version} \| {part:'missing_nodes', nodes} \| {part:'missing_models', files})[]`, and `items[{ workflow, badges, readiness \| null }]`. The rule is MGWF-C-112: one readiness, the active workflow's in effect. The body holds the waiting parts, then the active workflow's missing parts unless it is the waiting default. An item shows readiness only when it is not active and not `ready`. Checked against `vectors/mgwf_card_view.json` cv-001 to cv-010 in vitest. |
+| `web/src/media/workflows/version-label.ts` (**new**) | `versionLabel(version, text) = text.t('mgwf.row.version', { version })`, the only place a version is rendered (MGWF-C-112). Used by `WorkflowItem` only. `mgwf.row.waiting_version` takes `{new}`. |
+| `web/src/media/workflows/ModeRow.tsx` | See "ModeRow structure" below. |
+| `web/src/media/workflows/WorkflowItem.tsx` | `mgwf.workflow.name`; `mgwf.workflow.version` holding the whole label; `mgwf.workflow.default_badge` and `mgwf.workflow.active_badge` as `Badge`s; `mgwf.workflow.readiness` only when `cardView` gives one. Edit, Replace and Delete stay imported-only (MGWF-C-003.1). The imported manual list stays per MGWF-R18-SF-3. |
+| `web/src/media/workflows/WorkflowsSection.tsx` | See "Section structure" below. |
+| `web/src/components/settings/settings-section.tsx` (**new**) | `SettingsCard` (`rounded-lg border border-border bg-panel p-4`, forwards element type and props), `SettingsHeading` (`text-[13px] font-semibold uppercase tracking-wide text-faint`, no margin), `SettingsSectionHeader` (heading plus optional end action, `flex flex-wrap items-center justify-between gap-x-3 gap-y-2`), and `SETTINGS_STACK_GAP` (`gap-6`). This is the shared-block part of MGWF-VAL-RP-1. Migrating the other sections stays that proposal. It sits beside the parent's new `components/settings/SettingRow.tsx` (fix/media-parent-web-typescript) with no shared file. |
+| `web/src/media/workflows/mgwf-strings.ts` | Add `mgwf.row.active_badge` (`Active`), `mgwf.row.version` (`version {version}`) and `mgwf.row.waiting_version` (`version {new} is waiting for its models to be downloaded`). Remove `mgwf.row.active` and `mgwf.row.previous_version`. The `WorkflowsSection.strings.test.tsx` catalogue check reads the spec table. |
+| `web/src/screens/SettingsScreen.tsx` | `data-testid="settings.content"` on the content pane (`:474`), whose class uses `SETTINGS_STACK_GAP` instead of the literal `gap-6`. `data-testid="settings.advanced.restart"` on the Advanced section's Restart daemon button (`:1652`). Nothing else. |
+| `web/src/media/MediaGenerationSection.tsx` (**parent-owned**) | Only `data-testid="mgen.settings.heading"` on its `h2` (`:34`). `mgen.settings.section` is already on its root (`:33`). The parent changes this file in parallel on `fix/media-parent-web-typescript` (the backend rows and `SettingRow`). The coordinator merges the one-attribute change. The heading's class is left as it is: the comparison needs the parent's own heading. |
+
+**ModeRow structure:**
+- **Root:** `SettingsCard` as a `fieldset` (`mgwf.row.<mode>`), named by the title and the badge (`aria-labelledby="<titleId> <badgeId>"`), so the accessible name includes the readiness (MGWF-C-074.1).
+- **Header** `mgwf.row.header`, in this order:
+  - `h3` `mgwf.row.title`;
+  - `Badge` `mgwf.row.readiness` (`readinessText` of `cardView.header.readiness`). The long `nodes_missing` text wraps inside the badge (`max-w-full`, `[overflow-wrap:anywhere]`), so nothing is wider than its box at 390 px (MGWF-C-074.10);
+  - `mgwf.row.recheck` (outline, small) when writable, directly after the badge (MGWF-C-074.5).
+- **Body:** `cardView.body` rendered in order:
+  - `mgwf.row.waiting_version`;
+  - `mgwf.row.missing_nodes` (the node types only);
+  - `mgwf.row.missing_models` (`mgwf.manual.file` per file, never the readiness text);
+  - then the download, manual and removal parts, as MGWF-R18-SF-3 and SF-4 decide.
+- **List:** `mgwf.workflow.list` (`ul`) of items.
+- **Removed:** `mgwf.row.active`, `mgwf.row.default_badge`, `mgwf.row.previous_version`, `DefaultState`, `MissingFiles`, and the button row between header and list.
+
+**Section structure** (`WorkflowsSection.tsx`):
+- **Root** `mgwf.section`: no `mt-6`, `flex flex-col` with `SETTINGS_STACK_GAP`. It stays the drop target.
+- **Header** `mgwf.section.header`: `SettingsSectionHeader` with `SettingsHeading` (`mgwf.section.heading`), and `mgwf.import.action` as `Button variant="outline" size="sm"` at its end. That is the same variant and size as `settings.advanced.restart`. The heading has no margin, so the centres line up within 1 px (MGWF-C-074.8).
+- **Mode cards:** direct children of the same gap, no inner `gap-3` wrapper. The live region stays `sr-only` (absolute, outside the flex gap).
+
+**What the layout checks measure:**
+- The 24 px between `mgen.settings.section` and `mgwf.section.header` comes from the content pane's gap alone, because the section has no top margin.
+- The 24 px between mode cards is the same gap token (MGWF-C-074.9).
+
+### R18.4 Entry points the tests drive
+
+| Method | Criteria | Entry point (real) | Seam |
+|---|---|---|---|
+| contract:mgwf-manifest-native-size | C-066.1, .4, .5 | The bundled `manifest/default-workflows.json` (raw JSON import) through `nativeSizeProblems`; `fixtures/manifest-*.json` the same; the negative controls by the vector's changes. | none (pure). Vector `mgwf_manifest_entry` me-001 to me-009. |
+| vectors-mgwf-presets | C-066.2-.4 rule | `workflowPresets` with `native` (ps-001, ps-002, ps-011 to ps-015) | none |
+| contract:mgwf-shipped-native-presets | C-066.2, .3, .9 | `GET /api/v1/media-generation/workflows/capabilities` as owner on a daemon booted with `workflowManifest` **unset** (`MediaBootOptions`); first `mgwf.capabilities` (`change: 'snapshot'`) on `/api/v1/events`; link-pair F read through `/api/link/v1/...` | comfy-stub listing from `fixtures/object-info.json` |
+| contract:mgwf-shipped-default-size | C-066.6-.8 | Parent `POST /api/v1/media-generation/jobs` (owner, then remote-access credential with `media:generate`); comfy-stub's recorded graph (node 5 `width`/`height`); the job record's resolved size | **Harness note:** the bundled manifest's `models` list is empty (SF-38), so "every model file that manifest names" must be read as the graph's loader file: comfy-install needs `checkpoints/v1-5-pruned-emaonly.safetensors`, or readiness reads `models_missing` and the job is refused (MGWF-C-012). Every text to image node type is in `object-info.json`. The video defaults' `RepeatLatentBatch` and `SaveAnimatedWEBP` are not, which does not matter here. |
+| flow:mgwf-card-content | C-074.1-.7 | Web: the real `App` > Settings > Media generation in vitest over `installWorkflowDaemon` (`web/src/test/mgwf-fake-daemon.ts`), capabilities shaped as runs A, B, C and cv-001 to cv-010; `mgwf.row.recheck` click → `POST .../recheck`, then a published read. Daemon: runs B and C's readiness, active and waiting values through `capabilities` on `manifest-v1.json` → `manifest-v2-new-model.json` (existing daemon flows). Linked-device read (cv-006): the fake's `host` set, so no write control shows. | jsdom gives visible text, accessible names and element order, enough for C-074.1-.7. |
+| golden:mgwf-section-layout | C-074.8-.10 | Playwright (`web/e2e/mgwf-section-layout.spec.ts`, the `mgnb-card-blur.spec.ts` pattern): the real app on the Vite dev server with every daemon request answered by `page.route`; `localStorage['tllm.theme']` = `light`/`dark`; viewport 1440/820/390 × 900 at DPR 1; `?section=media_generation` and Settings > General for the reference gap. Layout probe = `getBoundingClientRect` and `getComputedStyle` in `page.evaluate`. | **Section state hook:** `page.route` answers `GET .../workflows/capabilities` with `fixtures/cards-*.json` converted to the contract shape, `whoami` with `config:write` (owner session), and settings and status as the mgnb spec does. No production test hook is added. If the test author wants the daemon-side hook the harness names, the alternative is a test-build-only `MediaBootOptions.workflowCardsState` read by `workflow-catalog.ts` `modeRead`. (MGWF-R18-SF-6) |
+
+**Test IDs** (`validation/test-ids.json`):
+- **New, owned here:**
+  - `mgwf.section.header`, `mgwf.section.heading`;
+  - `mgwf.row.header`, `mgwf.row.title`, `mgwf.row.waiting_version`, `mgwf.row.missing_models`, `mgwf.row.missing_nodes`;
+  - `mgwf.workflow.list`, `mgwf.workflow.default_badge`, `mgwf.workflow.active_badge`.
+- **Retired:** `mgwf.row.active`, `mgwf.row.default_badge`, `mgwf.row.previous_version`.
+- **On elements this feature does not own** (comparison references only):
+  - `mgen.settings.heading` (`MediaGenerationSection.tsx:34`, parent file);
+  - `mgen.settings.section` (exists);
+  - `settings.content` (`SettingsScreen.tsx:474`);
+  - `settings.advanced.restart` (`SettingsScreen.tsx:1652`).
+- `mgwf.row.readiness` and `mgwf.row.recheck` keep their IDs and move into the header.
+
+**Existing tests that change meaning** (test author's commit):
+- `WorkflowsSection.rows.test.tsx` and `WorkflowsSection.import.test.tsx`: they select `mgwf.row.active`, the row-level Default badge and `mgwf.row.previous_version`.
+- `src/media/workflows/test/mgwf-capabilities-read.test.ts` and `vectors-mgwf-presets.test.ts`: the inputs gain `native`, and the retired MGWF-C-060.2 case is removed.
+- `mgwf-manifest.test.ts`: the shipped versions become 2 for the two image entries.
+- No parent test pins the text to image size or the shipped version (`grep 1024 src/media/test` finds none).
+
+### R18.5 Order of work
+
+1. Contract field, `presets.ts` with `native`, `manifest-check.ts`, the reader, then the manifest JSON (daemon tests first).
+2. `card-view.ts` against cv-001 to cv-010, the version label and the strings.
+3. `settings-section.tsx`, then `ModeRow`, `WorkflowItem` and `WorkflowsSection` on it, then the four reference test IDs.
+
+Items blocked until the owner answers: the video `native` values (SF-1), and the placement of the imported manual list and the model controls (SF-3, SF-4). Everything else can be built.
+
+### R18.6 Refactors this revision depends on (proposals)
+
+- **R18-A. Shared Settings section blocks** (`web/src/components/settings/settings-section.tsx`). Required by MGWF-C-112, so it is part of this diff. Only the Workflows section and the content pane's gap constant use them now. The other sections' migration stays MGWF-VAL-RP-1.
+  - **Safety net:** the existing `SettingsScreen*.test.tsx` suites plus the new golden.
+- **R18-B. The card rules leave JSX for a pure `cardView`.** This is inside the files this target rewrites.
+  - **Safety net:** the cv vectors, and the existing `WorkflowsSection.*.test.tsx` cases that are not retired.
+- **Not done here:** MGWF-R18-RP-1 to RP-3 (below and in `REFACTOR-PROPOSALS.md`). The rename in RP-1 may be done in scope while `values.ts` is open, under the existing mapping, proposal and size vectors.
+
+### R18.7 Open questions (`SPEC-FEEDBACK.md`, MGWF-R18-SF-1 to SF-6)
+
+| Entry | Question | Blocks |
+|---|---|---|
+| SF-1 | The native size the two shipped video entries state. Their graphs render SD 1.5 frames (native 512 × 512) at 832 × 480. | Those two `native` values |
+| SF-2 | An image to image default with no size. MGWF-C-066 says the default preset, but MGWF-C-062 and MGWF-C-004's assumption say the input image scaled into 256 to 2 048. Mapping the scale node makes the second live. | Nothing new is built for it; owner to confirm |
+| SF-3 | An imported workflow's manual list (MGWF-C-030.1 selects it inside the item) against the card body's `mgwf.row.missing_models`: files are listed twice for an active imported or manual-route workflow, and the golden's item content has no manual list. | Item and body rendering of manual lists |
+| SF-4 | Where Download models, Remove downloaded models, the download lines, the done note and the removal result sit. MGWF-C-074.5 allows only body parts between the header and the list. | Placement of those controls |
+| SF-5 | MGWF-C-074.3's "no other number equals a version" against the badge `1 model files missing` on a version 1 default (run B, text to video). | The check's wording, not code |
+| SF-6 | Binding of the section state hook to `page.route` | Test binding |
+
+## Revision 13 plan (the built feature)
+
 Bound to approved shared contract revision 13 of media-generation/workflows (`specs/media-generation/workflows/common.md`, `web.md`, `validation/`), target revision 2, phase implementation. 145 criteria: every `MGWF-C-*` sub-criterion plus `MGWF-W-001.1` to `MGWF-W-001.3`. Android (`android.md`, `MGWF-A-*`) is another target; where the TypeScript daemon runs as the forwarding device F in link-pair flows it is covered here.
 
 Branch `dexter/media-generation-workflows-web-typescript` at `f04b0b80`: the verified parent code (`dexter/media-generation-web-typescript`, candidate `1db21b18`), the chat seam plan (`916cef63`) and the workflows spec fixes. The parent's daemon media module (`turbollm/src/media/`) and web media UI (`turbollm/web/src/media/`) are reached through the parent's contract surface (`specs/media-generation/common.md`, Contract surface for consumers) plus the seams the parent plan reserved for this feature (parent plan section 9).
@@ -339,6 +511,51 @@ Small, and inside existing screens:
 ## Suspected bugs
 
 Swept: `src/downloads/downloads.ts` (enqueue, cancel, pause, resume, disk guard, run, finish, rescan, error text), `src/media/queue/workflows.ts`, `submission-intake.ts`, `generation-queue.ts` (submit), `job-runner.ts`, `src/media/backend/comfyui/comfyui-backend.ts`, `comfyui-client.ts`, `comfyui-graph.ts`, `src/media/backend/contract.ts`, `src/media/media-jobs.ts` (availability, submit), `src/media/media-status.ts`, `src/media/media-module.ts`, `src/media/media-boot.ts`, `src/media/events/media-relay.ts`, `media-event-hub.ts`, `src/media/http/job-routes.ts`, `refusal.ts`, `route-access.ts`, `register-media.ts`, `src/media/domain/access.ts`, `shares-gpu-default.ts`, `values.ts`, `submission.ts`, `src/media/shares-gpu.ts`, `src/auth.ts` (`requiredCapability`, lanAuth remote branch), `src/api/lifecycle-routes.ts` (gate install), `src/config/config.ts` (ComfyUI and media blocks), `src/link/config-scope.ts` (writable leaves), web `lib/live-events.ts`, `lib/mgen-queries.ts`, `lib/mgen-stream.ts`, `media/mgen-events.ts`, `media/mgen-strings.ts`, `media/MediaGenerationSection.tsx`, `screens/SettingsScreen.tsx` (categories, media category), `screens/models/DownloadsPanel.tsx` (head). None is fixed in this plan; the owner decides each one. Numbering continues the chat plan's SB-4 to SB-7.
+
+### Revision 18 sweep
+
+**Swept for revision 18:**
+- Daemon: `src/media/workflows/manifest/default-workflows.json`, `shipped-manifest.ts`, `domain/manifest.ts`, `domain/presets.ts`, `domain/values.ts`, `domain/workflow-record.ts`, `domain/ranges.ts`, `domain/capability.ts`, `domain/size.ts`, `domain/sides.ts`, `domain/readiness.ts`, `domain/version-in-effect.ts`, `defaults-in-effect.ts`, `workflow-catalog.ts` (`defaultNow`, `modeRead`, `publish`).
+- Web: `web/src/media/workflows/ModeRow.tsx`, `WorkflowItem.tsx`, `WorkflowsSection.tsx`, `readiness-text.ts`, `use-workflow-access.ts`, `web/src/lib/mgwf-queries.ts`, `web/src/lib/config-access.ts`, `web/src/media/MediaGenerationSection.tsx` (head), `web/src/screens/SettingsScreen.tsx` (content pane, media category, Advanced section).
+
+SB-8 to SB-12 below are from revision 13 and are unchanged. New: SB-13 to SB-15. None is fixed in this plan.
+
+### SB-13: The kept copy of a default is never replaced while its version number stays the same
+
+- **Location:** `turbollm/src/media/workflows/defaults-in-effect.ts:34` (`write` returns early when `lastDecision` and `keptCopy.version` are equal); `workflow-catalog.ts:109` (a kept copy with the shipped version is ignored) and `:121` (the write after each decision).
+- **What the code does today:**
+  - A kept copy is replaced only when its version number changes.
+  - If a build ships a default whose content changed under the same version, the data folder keeps the old record (old graph, presets and mapping) as the kept copy.
+  - While versions are equal it is ignored, so nothing looks wrong.
+  - The first time a later version waits for its models, `defaultNow` falls back to that stale copy, not to the version the user last ran.
+- **Why it looks wrong:** MGWF-C-101 says the kept copy is "the default version last in effect (graph, mapping, ranges, presets, frame settings and model file list)". MGWF-C-005 says jobs run the previous version, meaning the one the user had. This revision changes the text to image graph from 1 024 to 512. Without a version bump (R18.2 bumps it), every existing data folder would keep the 1 024 graph as its fallback.
+- **How to reproduce:**
+  1. Boot with a manifest whose text to image entry is version 1 with `EmptyLatentImage` 1 024, comfy-stub ready. `defaults/text_to_image.json` is written.
+  2. Reboot on the same data folder with a version 1 entry holding 512, ready. The file still holds 1 024.
+  3. Reboot with a version 2 entry that needs an absent LoRA, and submit a text to image job. comfy-stub receives width 1 024, not 512.
+- **Severity:** Low to Medium. It becomes live whenever a default changes without a version bump, and it is silent.
+
+### SB-14: The Workflows section shows nothing, and no message, when the capabilities read fails
+
+- **Location:** `turbollm/web/src/media/workflows/WorkflowsSection.tsx:78` (rows render only when `capabilities.data` exists; `capabilities.error` is never read); `web/src/lib/mgwf-queries.ts:13-20` (`retry: false`).
+- **What the code does today:**
+  - When `GET /api/v1/media-generation/workflows/capabilities` fails, the section shows its heading (and Import workflow for a writer) and no mode cards, with no text saying why.
+  - Failure cases include a forwarding device whose link is down (`503 forward_unreachable`), a daemon error, or a credential without `media:generate`.
+  - It retries only on the 15 s poll while the event stream is down.
+- **Why it looks wrong:** a failure is swallowed. MGWF-C-060.3 says that with the link cut the read reports the host as unreachable, but the screen shows an empty section that looks like "no workflows". The user has no way to tell a fault from an empty state.
+- **How to reproduce:** in the web suite, `installWorkflowDaemon` answering the capabilities route with `503 {"error":{"code":"forward_unreachable"}}`. Open Settings > Media generation. `mgwf.section` has no `mgwf.row.*` and no visible error text. On a device: the Android app forwarding to a host whose link is cut.
+- **Severity:** Low to Medium (misleading empty screen, no recovery hint).
+
+### SB-15: Import workflow is offered on a forwarding device until its capabilities read arrives, and for good when that read fails
+
+- **Location:** `turbollm/web/src/media/workflows/use-workflow-access.ts:10` (`access === 'write' && !host`, where `host` is `capabilities.data?.host`, `undefined` while pending or failed); `WorkflowsSection.tsx:24`, `:63` (the Import control and the drop handler follow `mayWrite`).
+- **What the code does today:**
+  - The write decision treats "no read yet" as "not a forwarding device".
+  - On the phone (owner credential on its own daemon), Import workflow shows and the section accepts a dropped file until the read arrives.
+  - If the read fails (SB-14, link cut), Import workflow stays and opens the file picker. Where the import then goes (the phone's own daemon) was not traced.
+- **Why it looks wrong:** MGWF-A-001.2 and MGWF-C-070 say a linked device's screen has no import control and dropping does nothing. The rule is decided on missing data.
+- **How to reproduce:** web suite with the fake daemon's `whoami` granting `config:write` and the capabilities read held pending (or answered 503). `mgwf.import.action` is present. Answer the read with `host: "studio-desk"`: it disappears.
+- **Severity:** Low to Medium (a write control shown where the spec forbids it; the follow-on write path is unverified).
 
 ### SB-8: A ComfyUI started or stopped outside TurboLLM is noticed only when some client happens to read availability
 

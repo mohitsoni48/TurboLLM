@@ -120,6 +120,15 @@ export function itemNamed(container: HTMLElement, name: string): HTMLElement {
   return found
 }
 
+/** The name on the one workflow item of a card marked `string:mgwf.row.active_badge` (MGWF-C-074.4). */
+export function activeName(card: HTMLElement): string {
+  const badges = within(card).queryAllByTestId('mgwf.workflow.active_badge')
+  if (badges.length !== 1) throw new Error(`expected one mgwf.workflow.active_badge in the card, found ${badges.length}`)
+  const item = badges[0].closest('[data-testid="mgwf.workflow.item"]') as HTMLElement | null
+  if (!item) throw new Error('the Active badge is not inside a mgwf.workflow.item')
+  return normalised(within(item).getByTestId('mgwf.workflow.name').textContent)
+}
+
 /** The workflow requests the page sent with `method` to `WORKFLOWS_API + sub`. */
 export function sent(daemon: WorkflowDaemon, method: string, sub: string): WorkflowRequest[] {
   return daemon.workflowRequests.filter((request) => request.method === method && request.path === `${WORKFLOWS_API}${sub}`)

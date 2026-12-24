@@ -1,17 +1,20 @@
-// Settings > Media generation > Workflows (MGWF-C-001, MGWF-C-011, MGWF-C-040, MGWF-C-072, MGWF-W-001): the four mode
-// rows from the capabilities read, kept live by the event stream; Import workflow with its hidden file input and the
-// drop target (one file only); the dialogs; and the polite live region. Read-only without configuration access, and
-// on a forwarding device, where the media host manages workflows.
+// Settings > Media generation > Workflows (MGWF-C-001, MGWF-C-011, MGWF-C-040, MGWF-C-072, MGWF-C-074, MGWF-W-001): the
+// section header with Import workflow and its hidden file input, laid out with the shared Settings blocks (MGWF-C-112);
+// the four mode cards from the capabilities read, kept live by the event stream, or the read's failure with Try again
+// (SB-14); the drop target (one file only); the dialogs; and the polite live region. Read-only without configuration
+// access, on a forwarding device, where the media host manages workflows, and until the read says which it is (SB-15).
 import type { WorkflowCapabilities, WorkflowCapability, WorkflowMode } from '@contract/media-workflows'
 import { type DragEvent, type RefObject, useRef, useState } from 'react'
+import { SETTINGS_STACK_GAP, SettingsHeading, SettingsSectionHeader } from '../../components/settings/settings-section'
 import { Button } from '../../components/ui/button'
+import { cn } from '../../lib/utils'
 import { workflowApi } from '../../lib/mgwf-api'
 import { useWorkflowCapabilities, useWorkflowDownloads } from '../../lib/mgwf-queries'
 import { DeleteConfirmDialog } from './DeleteConfirmDialog'
 import { DownloadConfirmDialog, failureText } from './DownloadConfirmDialog'
 import { MappingDialog } from './MappingDialog'
 import { ModeRow, type RowActions } from './ModeRow'
-import { MODE_ORDER, useMgwfText } from './mgwf-text'
+import { MODE_ORDER, type MgwfText, useMgwfText } from './mgwf-text'
 import { RemoveConfirmDialog } from './RemoveConfirmDialog'
 import { useAnnouncer } from './use-announcer'
 import { useSectionDialogs } from './use-section-dialogs'
@@ -41,27 +44,21 @@ export function WorkflowsSection() {
     dialogs.takeFile(files[0])
   }
 
-  const rowActions = (mode: WorkflowMode): RowActions => ({
-    recheck: () => void workflowApi.recheck().catch((error: unknown) => setNotice(failureText(text, error))),
-    download: () => dialogs.open({ kind: 'download', mode }),
-    removeModels: () => dialogs.open({ kind: 'remove', mode }),
-    item: (workflow: WorkflowCapability) => ({
-      choose: () => void workflowApi.chooseActive(mode, workflow.id).catch((error: unknown) => setNotice(failureText(text, error))),
-      edit: () => dialogs.edit(mode, workflow),
-      replace: () => {
-        dialogs.replaceNext(mode, workflow)
-        fileInput.current?.click()
-      },
-      remove: () => dialogs.open({ kind: 'delete', mode, workflow }),
-    }),
-  })
+  const rowActions = useRowActions(dialogs, fileInput, (error) => setNotice(failureText(text, error)))
 
   return (
-    <section data-testid="mgwf.section" aria-label={text.t('mgwf.settings.title')} className="mt-6 flex flex-col gap-3" onDragOver={(event) => event.preventDefault()} onDrop={onDrop}>
-      <div className="flex items-center gap-3">
-        <h2 className="text-[15px] font-semibold text-ink">{text.t('mgwf.settings.title')}</h2>
-        {mayWrite && <ImportControls fileInput={fileInput} label={text.t('mgwf.import.action')} onFile={dialogs.takeFile} />}
-      </div>
+    <section
+      data-testid="mgwf.section"
+      aria-label={text.t('mgwf.settings.title')}
+      className={cn('flex flex-col', SETTINGS_STACK_GAP)}
+      onDragOver={(event) => event.preventDefault()}
+      onDrop={onDrop}
+    >
+      <SettingsSectionHeader
+        data-testid="mgwf.section.header"
+        heading={<SettingsHeading data-testid="mgwf.section.heading">{text.t('mgwf.settings.title')}</SettingsHeading>}
+        action={mayWrite && <ImportControls fileInput={fileInput} label={text.t('mgwf.import.action')} onFile={dialogs.takeFile} />}
+      />
       {read?.host && (
         <p data-testid="mgwf.managed_on_host" className="text-[12px] text-muted">
           {text.t('mgwf.managed_on_host', { machine: read.host })}
@@ -75,6 +72,7 @@ export function WorkflowsSection() {
       <div aria-live="polite" className="sr-only">
         {announcer.message}
       </div>
+      {!read && capabilities.isError && <ReadFailure onRetry={() => void capabilities.refetch()} text={text} />}
       {read && access !== 'unknown' && <Rows read={read} downloads={downloads.data} removed={removed} actions={mayWrite ? rowActions : null} />}
       <SectionDialogs
         dialogs={dialogs}
@@ -91,7 +89,7 @@ export function WorkflowsSection() {
 function ImportControls({ fileInput, label, onFile }: { fileInput: RefObject<HTMLInputElement | null>; label: string; onFile(file: File): void }) {
   return (
     <>
-      <Button data-testid="mgwf.import.action" size="sm" onClick={() => fileInput.current?.click()}>
+      <Button data-testid="mgwf.import.action" variant="outline" size="sm" onClick={() => fileInput.current?.click()}>
         {label}
       </Button>
       <input
@@ -112,15 +110,47 @@ function ImportControls({ fileInput, label, onFile }: { fileInput: RefObject<HTM
   )
 }
 
+/** What each card's controls do: calls whose failure shows as the section's notice, and the section's dialogs. */
+function useRowActions(dialogs: ReturnType<typeof useSectionDialogs>, fileInput: RefObject<HTMLInputElement | null>, onFailure: (error: unknown) => void) {
+  return (mode: WorkflowMode): RowActions => ({
+    recheck: () => void workflowApi.recheck().catch(onFailure),
+    download: () => dialogs.open({ kind: 'download', mode }),
+    removeModels: () => dialogs.open({ kind: 'remove', mode }),
+    item: (workflow: WorkflowCapability) => ({
+      choose: () => void workflowApi.chooseActive(mode, workflow.id).catch(onFailure),
+      edit: () => dialogs.edit(mode, workflow),
+      replace: () => {
+        dialogs.replaceNext(mode, workflow)
+        fileInput.current?.click()
+      },
+      remove: () => dialogs.open({ kind: 'delete', mode, workflow }),
+    }),
+  })
+}
+
+/** Every failed read says the same thing, whatever its code (owner decision IMPL-SF-5). */
+function ReadFailure({ onRetry, text }: { onRetry(): void; text: MgwfText }) {
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+      <p data-testid="mgwf.section.read_error" role="alert" className="text-[12px] text-[var(--err)]">
+        {text.t('mgwf.section.read_failed')}
+      </p>
+      <Button data-testid="mgwf.section.read_retry" variant="outline" size="sm" onClick={onRetry}>
+        {text.t('mgwf.download.retry')}
+      </Button>
+    </div>
+  )
+}
+
 function Rows({ read, downloads, removed, actions }: { read: WorkflowCapabilities; downloads: ReturnType<typeof useWorkflowDownloads>['data']; removed: Partial<Record<WorkflowMode, string>>; actions: ((mode: WorkflowMode) => RowActions) | null }) {
   return (
-    <div className="flex flex-col gap-3">
+    <>
       {MODE_ORDER.map((mode) => {
         const event = downloads?.[mode]
         const download = event ? { ...event.set, files: event.files } : read.modes[mode].models.download
         return <ModeRow key={mode} mode={mode} capabilities={read.modes[mode]} download={download} removedNote={removed[mode] ?? null} actions={actions ? actions(mode) : null} />
       })}
-    </div>
+    </>
   )
 }
 

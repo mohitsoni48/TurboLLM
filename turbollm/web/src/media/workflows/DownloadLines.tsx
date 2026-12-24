@@ -1,5 +1,5 @@
-// A mode's download set on its row (MGWF-C-023-027): the set percent as the daemon sends it (never lower than before,
-// domain/set-progress.ts), and one line per file with
+// A mode's download set in its card body (MGWF-C-023-027, MGWF-C-074): the set percent as the daemon sends it (never
+// lower than before, domain/set-progress.ts) with Cancel download for the set, and one line per file with
 // progress, speed, status and its actions (Pause, Resume, Cancel download, Try again), each posting the set action.
 import type { DownloadFile, DownloadSet, WorkflowMode } from '@contract/media-workflows'
 import { Button } from '../../components/ui/button'
@@ -13,21 +13,18 @@ export function DownloadLines({ mode, set, mayWrite }: { mode: WorkflowMode; set
   const act = (action: SetAction) => {
     workflowApi.downloadAction(mode, action).catch((error: unknown) => console.warn(`[mgwf] the ${action} of ${mode}'s download failed`, error))
   }
+  const cancellable = mayWrite && (set.state === 'downloading' || set.state === 'paused')
   return (
-    <div className="mt-2 flex flex-col gap-1.5">
-      <p data-testid="mgwf.row.set_progress" className="text-[12px] text-muted">
-        {text.t('mgwf.download.progress', { received: text.size(set.received), total: text.size(set.total), percent: text.percent(set.percent) })}
-      </p>
+    <div className="flex flex-col gap-1.5">
+      <div data-testid="mgwf.row.set_progress" className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-muted">
+        <span>{text.t('mgwf.download.progress', { received: text.size(set.received), total: text.size(set.total), percent: text.percent(set.percent) })}</span>
+        {cancellable && <ActionButton testId="mgwf.download.cancel" label={text.t('mgwf.download.cancel')} onClick={() => act('cancel')} />}
+      </div>
       <ul className="flex flex-col gap-1">
         {set.files.map((file) => (
           <FileLine key={file.downloadId} file={file} text={text} onAction={mayWrite ? act : null} />
         ))}
       </ul>
-      {mayWrite && (set.state === 'downloading' || set.state === 'paused') && (
-        <span>
-          <ActionButton testId="mgwf.download.cancel" label={text.t('mgwf.download.cancel')} onClick={() => act('cancel')} />
-        </span>
-      )}
     </div>
   )
 }

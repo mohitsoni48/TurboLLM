@@ -2762,6 +2762,87 @@ Status of RTMD-IMPL-CX-RP-1 after the integration: the Code (`readCodeBody`), ex
 - **Size and risk:** every Settings section file; visual only, no behaviour or persisted format.
 - **Blocks this feature?** No. The Workflows implementation can introduce the shared blocks and use them; migrating the other sections is the rest of this proposal.
 
+## MGWF-R18-RP-1 (media-generation/workflows): `isImageMode` means "takes an input image"
+
+- **Where:** `turbollm/src/media/workflows/domain/values.ts:68-70`; callers `domain/mapping-check.ts:38`, `domain/proposal.ts:29`, `domain/size.ts:51`.
+- **Problem:** the name says one thing and the function does another. `isImageMode(mode)` returns `takesInputImage(mode)`, which is true for image to image and image to video. This breaks the code-quality standard's naming rule: say why, one word per concept.
+- **Evidence:** MGWF-C-066 and `tools/reference/mgwf_manifest_entry.py` use "image-mode entry" for the modes that make an image (text to image, image to image). Reusing `isImageMode` for MGWF-C-066's preset rule would give image to video the SD 1.5 presets and leave text to image out.
+- **Proposal:** delete `isImageMode`. Callers use `takesInputImage` from `src/media/domain/values.ts`. The MGWF-C-066 code uses `!makesVideo(mode)`.
+- **Safety net:** `vectors-mgwf-mapping-check.test.ts`, `vectors-mgwf-proposal.test.ts`, `vectors-mgwf-size.test.ts`.
+- **Size and risk:** four files in one module, no public API.
+- **Blocks this feature?** No. It may be done in scope while `values.ts` is open for revision 18.
+
+## MGWF-R18-RP-2 (media-generation/workflows): Reading a default's state writes to disk
+
+- **Where:** `turbollm/src/media/workflows/workflow-catalog.ts:106-123` (`defaultNow`, called by every capabilities read, job resolution and event publish); `defaults-in-effect.ts:32-38` (`write`, with its version-only equality, SB-13).
+- **Problem:** a hidden side effect. A query decides the version in effect and persists the kept copy, and the persist is skipped by a partial equality check. This breaks the code-quality standard's rules: no hidden side effects, and one source of truth.
+- **Evidence:** SB-13 (a stale kept copy survives a same-version content change). Every read performs file-system work. Whether the kept copy is up to date depends on which client read first.
+- **Proposal:** decide and persist the version in effect once per node listing change (the listing's ready transition and each recheck) and once at boot. `defaultNow` then reads that state without writing. The store compares whole records (or a content hash), not version numbers.
+- **Safety net:** `vectors-mgwf-version-in-effect.test.ts`, `mgwf-defaults.test.ts`, and the fallback flows (`flow:mgwf-fallback-*`).
+- **Size and risk:** two files, plus the catalog's listing subscription. The resolver and capabilities read depend on it.
+- **Blocks this feature?** No, if the two changed defaults get a new version number (plan R18.2).
+
+## MGWF-R18-RP-3 (media-generation/workflows): Persisted and shipped workflow records are trusted by type casts
+
+- **Where:**
+  - `turbollm/src/media/workflows/defaults-in-effect.ts:44` (`JSON.parse(...) as DefaultInEffect`; `keptCopy` is used without checking its fields);
+  - `domain/manifest.ts:45-50` (`json as {...}` and `raw.defaults as RawEntry[]`; `entry.models.map` throws a bare `TypeError` naming no entry when `models` is missing).
+- **Problem:** the boundary does not fail fast with a clear error; the cast hides missing fields. This breaks the code-quality standard's errors rule: fail fast at the boundary.
+- **Evidence:** a kept copy written before revision 18 has no `native`. The capabilities read would carry `undefined` where the contract says `null`, unless every reader remembers to default it. A malformed packaged manifest stops the boot with an error that names no entry.
+- **Proposal:** `parseKeptCopy(json): WorkflowRecord | null` and `parseManifestEntry(json, index)`. Each checks the fields the record needs, fills documented defaults (`native: null`), and names the entry or file in its error.
+- **Safety net:** `mgwf-defaults.test.ts` and `mgwf-manifest.test.ts`, plus new cases for a pre-revision-18 kept copy and a manifest entry without `models`.
+- **Size and risk:** two files, small. Defaults and boot depend on them.
+- **Blocks this feature?** No. The `native: null` default is part of plan R18.2.
+
+## MGWF-R18-IMPL-RP-1 (media-generation/workflows): A failed download action is only written to the browser console
+
+- **Where:** `turbollm/web/src/media/workflows/DownloadLines.tsx:13-15` (`act` catches the Pause, Resume, Cancel or Try again call and calls `console.warn`).
+- **Problem:** the failure is swallowed (Errors rule). The user sees nothing.
+- **Evidence:** with the daemon refusing a set action (403 without `config:write`, or 409 because the set has ended), the button does nothing visible. The section's other calls (Check again, Use for) show their failure as the section notice.
+- **Proposal:** pass the section's failure callback into `DownloadLines`, like `useRowActions` does for the other calls.
+- **Safety net:** a `WorkflowsSection.downloads.test.tsx` case answering the pause route with 409 and expecting the notice.
+- **Size and risk:** two files. No other users.
+- **Blocks this feature?** no.
+
+## MGWF-R18-IMPL-RP-2 (media-generation/workflows): One `mgwf.import.drop_message` element carries every section failure
+
+- **Where:** `turbollm/web/src/media/workflows/WorkflowsSection.tsx` (`notice` state; rendered with `data-testid="mgwf.import.drop_message"`). It holds the drop refusal, a failed Check again, a failed Use for and a failed import read.
+- **Problem:** one name for several concepts (Names rule). The test ID says "drop message" for failures unrelated to dropping. A later failure silently replaces an earlier one.
+- **Evidence:** a failed Check again shows under the drop-message test ID. Tests that look for it cannot tell which action failed.
+- **Proposal:** a `sectionNotice` with a kind (`drop`, `call`), rendered under its own test ID per kind, cleared by the action that set it.
+- **Safety net:** the existing import drop tests plus one per failing call.
+- **Size and risk:** one component and its tests. The test ID is in `validation/test-ids.json`, so the spec owner decides.
+- **Blocks this feature?** no.
+
+## MGWF-R18-IMPL-RP-3 (media-generation/workflows): `useWorkflowAccess` takes `undefined` as "no read yet"
+
+- **Where:** `turbollm/web/src/media/workflows/use-workflow-access.ts`.
+- **Problem:** it passes a missing value as a signal (Errors rule). SB-15 needs to know that no read has answered. The parameter stays `string | null | undefined` because `web/src/lib/chef-config-access.test.tsx` (chat-engine-fixes, read-only here) calls it with a host string.
+- **Evidence:** a caller that passes `read?.host` after a failed read gets `unknown`, which is right only by convention.
+- **Proposal:** take the query state, `{ status: 'pending' | 'failed' } | { status: 'read'; host: string | null }`, once the chat-engine-fixes test is moved to it.
+- **Safety net:** the `chef_config_access` vector test and the SB-15 cases in `WorkflowsSection.cards.test.tsx`.
+- **Size and risk:** two files plus that test (another feature's).
+- **Blocks this feature?** no.
+
+## MGWF-R18-IMPL-RP-4 (media-generation/workflows): The manifest reader trusts stated presets; only the release check validates them
+
+- **Where:** `turbollm/src/media/workflows/domain/manifest.ts` (`defaultRecord` passes `entry.presets` through) and `domain/workflow-record.ts` (`sizePresets` uses stated presets as they are). `domain/manifest-check.ts` checks them in tests only.
+- **Problem:** packaging mistakes are refused at boot for the native size but not for the presets. One rule lives in two places.
+- **Evidence:** a manifest listing two default presets boots. Its width default then comes from the first one marked default.
+- **Proposal:** `readManifest` runs `nativeSizeProblems` on the raw JSON and refuses the manifest on any problem, as it does for a missing native size.
+- **Safety net:** `vectors-mgwf-manifest-entry.test.ts` and `mgwf-manifest.test.ts`. Check that every fixture manifest passes the check first.
+- **Size and risk:** one file. Every manifest seam user (chat and chat-engine-fixes tests) boots through it.
+- **Blocks this feature?** no.
+
+## MGWF-R18-IMPL-RP-5 (media-generation/workflows): `ItemButtons` takes six loose parameters
+
+- **Where:** `turbollm/web/src/media/workflows/WorkflowItem.tsx` (`ItemButtons({ text, mode, active, imported, actions, name })`).
+- **Problem:** too many parameters. `active` and `imported` are flags derived from the item the caller already has.
+- **Proposal:** pass the `CardItem` and derive `active` and `imported` inside.
+- **Safety net:** `WorkflowsSection.rows.test.tsx` MGWF-C-003.1, and the import and replace tests.
+- **Size and risk:** one file.
+- **Blocks this feature?** no.
+
 ## MGEN-R48-RP-1 (media-generation): the GPU hold has a pure model that production does not use
 
 - **Where:** `turbollm/src/media/domain/gpu-hold.ts` (imported only by `turbollm/src/media/test/vectors-gpu-hold.test.ts`), compared with `turbollm/src/engines/comfy-guard-holders.ts` and `comfy-guard-reload.ts`, which run in the daemon.

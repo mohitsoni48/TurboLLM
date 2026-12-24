@@ -8,10 +8,11 @@ export const MGWF_STRINGS: Record<string, string> = {
   'mgwf.mode.text_to_video': 'Text to video',
   'mgwf.mode.image_to_image': 'Image to image / edit',
   'mgwf.mode.image_to_video': 'Image to video',
-  'mgwf.row.active': 'Active: {name}, version {version}',
+  'mgwf.row.active_badge': 'Active',
+  'mgwf.row.version': 'version {version}',
   'mgwf.row.default_badge': 'Default',
   'mgwf.row.choose_active': 'Use for {mode}',
-  'mgwf.row.previous_version': 'Using version {previous} until the models for version {new} are downloaded',
+  'mgwf.row.waiting_version': 'version {new} is waiting for its models to be downloaded',
   'mgwf.field.prompt': 'Prompt',
   'mgwf.field.negative_prompt': 'Negative prompt',
   'mgwf.field.input_image': 'Input image',
@@ -102,4 +103,6 @@ export const MGWF_STRINGS: Record<string, string> = {
   // Provisional key the section needs and common.md's table does not have yet (SPEC-FEEDBACK SF-42): what a drop of
   // more than one file, or of a folder, says.
   'mgwf.import.drop_one_file': 'Drop one workflow file at a time.',
+  // Owner decision IMPL-SF-5: what any failed capabilities read says; common.md's table does not have the row yet.
+  'mgwf.section.read_failed': 'Could not reach the media host. Check the link and try again.',
 }

@@ -118,7 +118,7 @@ export class WorkflowEditing {
     const settled = settleFields('imported', identity.mode, identity.graph, mapping, body)
     const problems = [...first, ...mappingProblems(check.problems, identity.mode), ...(settled.ok ? [] : settled.problems.map(rangeProblem))]
     if (problems.length > 0 || !settled.ok) return { ok: false, status: 400, code: 'invalid_input', problems }
-    return { ok: true, body: { ...identity, kind: 'imported', mapping, ...settled.settled, models: [] } }
+    return { ok: true, body: { ...identity, kind: 'imported', mapping, ...settled.settled, native: null, models: [] } }
   }
 
   private saved(record: WorkflowRecord, what: string): Answered<Record<string, unknown>> {
