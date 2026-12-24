@@ -2918,3 +2918,23 @@ Status of RTMD-IMPL-CX-RP-1 after the integration: the Code (`readCodeBody`), ex
 - **Safety net:** `ModelLoadMenu*.test.tsx`, `composer-reload-pending.test.tsx`, the chat and code screens' model picker tests.
 - **Size and risk:** one component and its two callers (`ChatScreen`, `CodeHomeScreen`).
 - **Blocks this feature?** No.
+
+## MGEN-R48-RP-15 (web, test support): the media fake daemon sends a `running` job in `mgen.queue`, which the daemon never sends
+
+- **Where:** `turbollm/web/src/test/mgen-fake-daemon.ts:359` (`apply` sends `mgen.queue { phase, hold_reason, queued, running, model }`), and every status flow that drives the chip through `publish(fake, rendering(...))` (`turbollm/web/src/test/mgen-status-surfaces.ts:12-20`).
+- **Problem:** a fake whose wire differs from the real one. The daemon's `mgen.queue` is `{ phase, hold_reason, model, queued }` (`turbollm/src/media/queue/queue-status.ts:62-69`); the running job reaches the page only through `mgen.job` events. The fake also sets `model` while the queue is running, which the daemon sends only while reloading (`queue-status.ts:54`).
+- **Evidence:** the chip tests passed while the real app showed "Freeing the GPU (unloading )" and "Rendering, step of": the fake always handed the page a running job with numbers and a model, so the empty placeholders never appeared.
+- **Proposal:** the fake replays the daemon's event sequence for a scene change (job events from the job, queue events without `running`, `model` only while reloading), ideally from a recorded daemon capture checked by a contract test on both sides.
+- **Safety net:** `Shell.media-status.test.tsx`, `Shell.media-status-freeing.test.tsx`, `MediaStatusPanel.test.tsx`, the Settings > ComfyUI status block tests.
+- **Size and risk:** one test-support file; every web status flow uses it.
+- **Blocks this feature?** No.
+
+## MGEN-R48-RP-16 (web): stage text fills an unknown placeholder with an empty string
+
+- **Where:** `turbollm/web/src/media/mgen-status-text.ts:152-161` (`StatusWords.stage`: `step: running?.step ?? ''`, `total: running?.total ?? ''`, `model: model ?? ''`); `turbollm/web/src/media/chat/card-view.ts:39-40` and `turbollm/web/src/media/chat/GenerationCard.tsx:31-33` (chat: `job.step ?? 0`, `job.model ?? ''`).
+- **Problem:** a missing value is passed on as a signal (empty string or 0) instead of choosing a text that does not need it (code-quality: never pass null-like values as a signal).
+- **Evidence:** "Rendering, step of" in the header chip before ComfyUI reports a sampling step, "Freeing the GPU (unloading )" in the chip and the chat card; the card would read "Rendering, step 0 of 0" in the same window.
+- **Proposal:** one pure `stageText(job)` shared by the chip, the panel and the card that answers a keyed text whose placeholders are all known, and is vector-tested for the null cases.
+- **Safety net:** `Shell.media-status-freeing.test.tsx`, `card-view.vectors.test.ts`, `card-strings.test.tsx`.
+- **Size and risk:** three files across the parent and media-generation/chat.
+- **Blocks this feature?** No.
