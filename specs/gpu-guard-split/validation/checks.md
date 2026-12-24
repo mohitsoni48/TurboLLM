@@ -4,19 +4,20 @@ How every criterion of `common.md` (and `web.md`, which has no overrides) is obs
 
 Pass rules for every method: a criterion passes only when every listed observation holds in one run; a timeout, a missing call, an unexpected extra call or a harness error is a failure, never a skip. Texts and numbers come from `common.md`, Values, verbatim.
 
-**Characterisation order.** Every method marked *characterisation* (GPGS-C-001 to GPGS-C-009) is written first and must pass against the unchanged guard before any code moves; it then runs, with the same assertions, against the split guard. Only the rig's builder (below) differs between the two runs. A characterisation method that cannot pass against the unchanged guard is a defect in the method, never a reason to change the assertion. The engineering methods (GPGS-C-101 to GPGS-C-103) run against the split only; GPGS-C-103 is expected to fail on the unchanged guard (it polls), which is checked once and recorded.
+**Characterisation order.** Every method marked *characterisation* (GPGS-C-001 to GPGS-C-009) is written first and must pass against the unchanged guard before any code moves; it then runs, with the same assertions, against the split guard. Only the rig's builder (below) differs between the two runs. A characterisation method that cannot pass against the unchanged guard is a defect in the method, never a reason to change the assertion. The methods of the reload outcome (GPGS-C-010, aligned with MGEN-C-036 and MGEN-C-116) and the engineering methods (GPGS-C-101 to GPGS-C-103) run against the split only. GPGS-C-010.2, GPGS-C-010.5, GPGS-C-010.6 and GPGS-C-010.7 are expected to fail on the unchanged guard (it leaves the model suspended with no holder, and only logs a reload it cannot run on its engine), and GPGS-C-103 is expected to fail on it too (it polls); each is checked once and recorded.
 
 ## Harness
 
 - **guard rig**: one guard built over doubles for every collaborator, each recording every call in one ordered call log:
   - **configuration double**: ComfyUI enabled (the gate toggle), gate node path recorded or not, ComfyUI address, reverse gate on or off, prompt-cache opt-in, selected engine, data folder (a fresh temporary folder per run). Each value can change between steps.
-  - **engine double**: a primary engine whose state (stopped, starting, running, stopping, error with a text) and current, restart and recorded load options are scripted. It records each force stop, start (with its report flag), load, restart, error clear and outcome report; it can hold a stop, a spawn (between the pre-start and pre-spawn checks) or a start's rejection until the test lets it go; it runs the pre-start and pre-spawn checks the guard hands it exactly where the real engine runs them; it announces each state change to subscribers and counts its subscribers.
+  - **engine double**: a primary engine whose state (stopped, starting, running, stopping, error with a text) and current, restart and recorded load options are scripted. It records each force stop, start (with its report flag), load, restart, error clear and outcome report; it can hold a stop, a spawn (between the pre-start and pre-spawn checks) or a start's rejection until the test lets it go; it runs the pre-start and pre-spawn checks the guard hands it exactly where the real engine runs them; it announces each state change to subscribers and counts its subscribers. It records the failed-load state the guard puts it in (error state with the reason as its error text, the state MGEN-C-033 shows) apart from the paused text of a paused load.
   - **HTTP double**: records each request (method, address, headers, body, deadline) and answers per script: success, a status code, refused connection (the platform client's network-failure error), never answering until the request's deadline, or another error. It can hold an answer until told.
   - **manual clock**: current time (starts at 1 000 000 ms, never at zero), timers that fire only when the test advances the clock, a count of pending timers, and whether each timer is marked not to keep the process alive.
   - **pool-slot stopper, auto-tune, swap lock, engine lookup, reloaded-model notice doubles**: record each call; auto-tune reports running or not; the swap lock serialises the functions it is given and records enter and exit; the engine lookup answers from a scripted registry (engine identity, binary path), whose binary paths are real files in the run's temporary folder or deliberately missing.
-  - **log capture**: every information and warning line, in order. **status invalidation capture**: every status invalidation announced. **change listener**: counts each change notice and records the guard's holders, held state and reload key at each notice.
+  - **reload failure capture**: every reload failure the split guard reports for MGEN-C-116 (model, load options, reason), in order, read from the surface the split gives that record (the status and event channel carry it; their shape is media-generation's and is not asserted here).
+  - **log capture**: every information and warning line, in order. An **announce line** is a guard line saying a model is being loaded again (today's texts: "reloading the previous model" and "loading the model whose load it paused"). **status invalidation capture**: every status invalidation announced. **change listener**: counts each change notice and records the guard's holders, held state and reload key at each notice.
   - **builder**: builds today's guard (its constructor plus its after-construction wiring) or the split guard (every collaborator at construction) over the same doubles. Nothing else in the rig knows which one it built.
-- **guard vectors**: `vectors/gpgs_guard.json`, cases `gg-001` to `gg-062`, checked by `tools/reference/gpgs_guard.py`. Each case lists the rig's initial state and operations; `effects` are the observable calls and log lines in order (stop, save, restore, start with its binary and report flag, resume, pool-slot stop, auto-tune cancel, held or not held, paused, deferred, load at once, warnings with their text, the not-selected log line, the reloaded notice), `reads` are snapshots of the status and of the guard's queries (claimed, model loaded on release, deferred load). Operations named in the cases map onto the rig: `unload: "held"` holds the engine double's stop, `acquire_before_spawn` lands an acquire while the engine double holds the reload's spawn, `release_before_settle` releases that holder while the double holds the refused start's rejection, `acquire_before_running` lands an acquire while the reloaded engine is starting.
+- **guard vectors**: `vectors/gpgs_guard.json`, cases `gg-001` to `gg-073` (`gg-029`, `gg-033` and `gg-034` retired with GPGS-C-004.4 and GPGS-C-005.3; their behaviour is now `gg-064`, `gg-067` and `gg-068`), checked by `tools/reference/gpgs_guard.py`. A case's `input.build` says which guard it is run against: absent, both today's guard and the split (same effects and reads); `today`, today's guard only (`gg-035`, `gg-036`: behaviour GPGS-C-010.7 changes); `split`, the split only (`gg-063` to `gg-073`, GPGS-C-010). Each case lists the rig's initial state and operations; `effects` are the observable calls and log lines in order (stop, save, restore, start with its binary and report flag, resume, pool-slot stop, auto-tune cancel, held or not held, paused, deferred, load at once, warnings with their text, the not-selected log line of today's guard, the reloaded notice, and on the split `reload failed <model> (<options>): <reason>`, which stands for one reported failed reload: exactly one log line containing the model's name and the reason, the engine double's failed-load state with the reason, and exactly one entry in the reload failure capture with that model, those load options and that reason), `reads` are snapshots of the status and of the guard's queries (claimed, model loaded on release, deferred load). Operations named in the cases map onto the rig: `unload: "held"` holds the engine double's stop, `acquire_before_spawn` lands an acquire while the engine double holds the reload's spawn, `release_before_settle` releases that holder while the double holds the refused start's rejection, `stop_before_settle` stops the guard in that same window before that release, `acquire_before_running` lands an acquire while the reloaded engine is starting.
 - **reverse gate vectors**: `vectors/gpgs_reverse_gate.json`, cases `rg-001` to `rg-013`, checked by `tools/reference/gpgs_reverse_gate.py`.
 - **restore wait vectors**: `vectors/gpgs_restore_wait.json`, cases `rw-001` to `rw-012`, checked by `tools/reference/gpgs_restore_wait.py`.
 - **stand-in engine**: the project's existing stand-in engine (a real engine manager over a stand-in server process that answers readiness and slot save and restore), for methods that need the real engine manager's pre-start, pre-spawn and outcome-report paths.
@@ -25,12 +26,17 @@ Pass rules for every method: a criterion passes only when every listed observati
 
 ## Feasibility in the shipped app
 
-Checked at revision 3 against the code the criteria touch, so every check can fail for the reason it names:
+Checked at revision 3 against the code the criteria touch, so every check can fail for the reason it names; the GPGS-C-010 entries were checked at revision 8 against the split already on the branch (`turbollm/src/engines/comfy-guard.ts`, `comfy-guard-reload.ts`, `comfy-guard-holders.ts`, `comfy-guard-ports.ts`), `turbollm/src/engines/manager.ts` and the media module's reading of the reload outcome (`turbollm/src/media/gpu-hold.ts`):
 
 - `turbollm/src/engines/comfy-guard.ts` (736 lines, the whole guard): every characterised behaviour of GPGS-C-001 to GPGS-C-009 was traced to its line and ported into `tools/reference/gpgs_guard.py`; the five collaborators wired after construction (pool-slot stopper, auto-tune, swap lock, engine lookup, reloaded-model notice) are each skipped when missing today (`?.` calls at lines 291, 342, 423, 442, 457, 530), so GPGS-C-101.1 and GPGS-C-101.3 fail on today's guard for the reason they describe.
 - The time since the last signal is computed only when the last signal time is non-zero (line 717). A manual clock at zero would read empty after an acquire, so the rig's clock starts at 1 000 000 ms.
 - The engine manager's current options are empty for a stopping engine (`turbollm/src/engines/manager.ts`, `currentOpts`): a stopping model is force-stopped but is not the one reloaded (vector `gg-027`); GPGS-C-004.2 is observed as the force stop.
-- GPGS-C-004.4 can be reached only when the holder whose acquire refused a reload releases before that refused start settles (the release then finds nothing suspended, and the refusal keeps the model afterwards); the engine double holds the start's rejection to open that window (vector `gg-029`).
+- GPGS-C-010.2 (which replaces the retired GPGS-C-004.4) can be reached only when the holder whose acquire refused a reload releases before that refused start settles: in `turbollm/src/engines/comfy-guard-reload.ts` the release then finds nothing suspended (`reloadForRelease` took it) and `settleFailure` puts the model back as suspended with no holder left, so the check fails on the current code for the reason it describes. The engine double holds the start's rejection to open that window (vector `gg-064`).
+- GPGS-C-010.5 and GPGS-C-010.6 (which replace the retired GPGS-C-005.3): `isReloadable` in `comfy-guard-reload.ts` only logs an engine that is no longer selected, and GPGS-C-010.7: `checksFor` throws the engine gone text, which `settleFailure` only logs without the model's name. The engine manager (`turbollm/src/engines/manager.ts`) has no call that puts it in the failed-load state without a start attempt; the split may add one or reach the state through the start path, and the checks observe the engine's state, not the means.
+- The reload failure record (model, load options, reason) is MGEN-C-116's; no surface for it exists in the guard today, and its status and event shape is media-generation's, so the checks read it from whichever surface the split gives it and assert only its model, options and reason.
+- GPGS-C-010.8: today's guard writes its announce line after the selected-engine check (`reloadModel`, `resumePausedLoad`), so a model on an engine no longer selected may be reported with no announce line before it; the check pairs announce lines with outcomes and does not require an announce line before every failure.
+- GPGS-C-010.9: a reload kept after a refusal and released after the guard stopped reaches the existing check that throws "the daemon is stopping", which logs the existing warning of GPGS-C-005.9 without naming the model; the check accepts that warning and asserts that nothing starts and no reload failure is reported (no failed-load state, nothing in the reload failure capture, no log line naming the model as failed).
+- GPGS-C-010.4 sequences contain no start that rejects for another reason: reporting those failures is out of scope (common.md, Not in scope) beyond the existing log line of GPGS-C-005.10.
 - GPGS-C-005.10: the guard logs a reload failure when the engine manager's start rejects (spawn, port or preflight failure, hook refusal). An engine that spawns and then fails its readiness ends in an error state without rejecting, and the guard logs nothing for it today; the check uses a rejecting start.
 - GPGS-C-007.5: the platform HTTP client reports a refused connection, a reset connection and an unresolvable host as the same network-failure error, all silent today. The check exercises a refused connection (silent), the request deadline and a non-network error (one warning each), and does not assert on a reset or an unresolvable host.
 - `turbollm/src/engines/slot-cache.ts`: the restore already logs its own warning on failure, without the model's name. GPGS-C-103.5 counts warnings that name the model: exactly one.
@@ -44,16 +50,16 @@ Checked at revision 3 against the code the criteria touch, so every check can fa
 ## Methods
 
 ### flow:gpgs-replay-guard-vectors
-**Criteria:** GPGS-C-001.1, GPGS-C-001.2, GPGS-C-001.3, GPGS-C-001.4, GPGS-C-001.5, GPGS-C-001.6, GPGS-C-001.7, GPGS-C-001.8, GPGS-C-001.9, GPGS-C-002.1, GPGS-C-002.2, GPGS-C-002.3, GPGS-C-002.4, GPGS-C-002.5, GPGS-C-002.6, GPGS-C-003.1, GPGS-C-003.3, GPGS-C-003.4, GPGS-C-004.1, GPGS-C-004.2, GPGS-C-004.3, GPGS-C-004.4, GPGS-C-004.5, GPGS-C-004.6, GPGS-C-005.1, GPGS-C-005.2, GPGS-C-005.3, GPGS-C-005.4, GPGS-C-005.5, GPGS-C-005.6, GPGS-C-005.8, GPGS-C-005.9, GPGS-C-005.10, GPGS-C-005.11, GPGS-C-005.12, GPGS-C-006.1, GPGS-C-006.2, GPGS-C-006.3, GPGS-C-006.4, GPGS-C-006.5, GPGS-C-006.6, GPGS-C-008.1, GPGS-C-008.2, GPGS-C-008.3, GPGS-C-009.1, GPGS-C-009.2 (characterisation)
+**Criteria:** GPGS-C-001.1, GPGS-C-001.2, GPGS-C-001.3, GPGS-C-001.4, GPGS-C-001.5, GPGS-C-001.6, GPGS-C-001.7, GPGS-C-001.8, GPGS-C-001.9, GPGS-C-002.1, GPGS-C-002.2, GPGS-C-002.3, GPGS-C-002.4, GPGS-C-002.5, GPGS-C-002.6, GPGS-C-003.1, GPGS-C-003.3, GPGS-C-003.4, GPGS-C-004.1, GPGS-C-004.2, GPGS-C-004.3, GPGS-C-004.5, GPGS-C-004.6, GPGS-C-005.1, GPGS-C-005.2, GPGS-C-005.4, GPGS-C-005.5, GPGS-C-005.6, GPGS-C-005.8, GPGS-C-005.9, GPGS-C-005.10, GPGS-C-005.11, GPGS-C-005.12, GPGS-C-006.1, GPGS-C-006.2, GPGS-C-006.3, GPGS-C-006.4, GPGS-C-006.5, GPGS-C-006.6, GPGS-C-008.1, GPGS-C-008.2, GPGS-C-008.3, GPGS-C-009.1, GPGS-C-009.2 (characterisation)
 **Preconditions:** guard rig; for each case of `vectors/gpgs_guard.json`, the configuration, registry, engine and auto-tune doubles set from its `input`, lease length from `input.lease` (construction value, else the environment value).
 **Steps:**
 ```yaml
-- forEachCase: {vectors: gpgs_guard}
+- forEachCase: {vectors: gpgs_guard, against: "today and split unless case.input.build names one"}
 - build: {guard: rig, from: case.input}
 - apply: {operations: case.input.ops, settleAfterEach: true}
 - collect: {effects: callLogAndLog, reads: eachRead}
 ```
-**Observed:** for every case the effects equal `expect.effects` in order, with no extra stop, start, save, restore, pool-slot stop or warning, and the reads equal `expect.reads` field by field. Covers positive cases (`gg-001`, `gg-003`), negatives (`gg-004`, `gg-009`, `gg-013`), boundaries (the lease at its length minus 1 ms and at its length in `gg-010` to `gg-012`; lease length values in `gg-016` to `gg-021`), interruptions (`gg-038` to `gg-041`, `gg-056` to `gg-059`) and concurrency (`gg-007`, `gg-029`, `gg-062`). A case passes on the unchanged guard before it is used against the split.
+**Observed:** for every case the effects equal `expect.effects` in order, with no extra stop, start, save, restore, pool-slot stop or warning, and the reads equal `expect.reads` field by field. Covers positive cases (`gg-001`, `gg-003`), negatives (`gg-004`, `gg-009`, `gg-013`), boundaries (the lease at its length minus 1 ms and at its length in `gg-010` to `gg-012`; lease length values in `gg-016` to `gg-021`), interruptions (`gg-038` to `gg-041`, `gg-056` to `gg-059`) and concurrency (`gg-007`, `gg-062`). A case without `build`, or with `build: today`, passes on the unchanged guard before it is used; `build: split` cases are run by the GPGS-C-010 methods below against the split only, and `build: today` cases are not run against the split.
 
 ### flow:gpgs-acquire-resolves-after-stop
 **Criteria:** GPGS-C-001.1, GPGS-C-001.2, GPGS-C-001.8 (characterisation)
@@ -249,15 +255,11 @@ Checked at revision 3 against the code the criteria touch, so every check can fa
 **Observed:** a load that was starting when the unload force-stopped it reports nothing then, and its reload reports exactly once (GPGS-C-004.3); a model that was running is not reported again by its reload; a starting and a stopping primary are force-stopped like a running one (GPGS-C-004.2).
 
 ### flow:gpgs-reload-engine-checks
-**Criteria:** GPGS-C-005.3, GPGS-C-005.4, GPGS-C-005.5 (characterisation)
+**Criteria:** GPGS-C-005.4, GPGS-C-005.5 (characterisation)
 **Preconditions:** guard rig; registry with engine E1 whose binary is a real file B1 and engine E2; E1 selected; model M on E1 running.
 **Steps:**
 ```yaml
-- call: {acquire: gateNode}
-- setConfig: {selectedEngine: E2}
-- call: {release: gateNode}
-- expect: {starts: 0, infoLinesContaining: [M.name, E1.name]}
-- runVectors: [gg-033, gg-034, gg-035, gg-036, gg-037]
+- runVectors: [gg-035, gg-036, gg-037]
 # moved binary, real files
 - writeFile: B2
 - call: {acquire: gateNode}
@@ -265,10 +267,10 @@ Checked at revision 3 against the code the criteria touch, so every check can fa
 - call: {release: gateNode}
 - expect: {starts: [{model: M, binary: B2}]}
 ```
-**Observed:** a model whose engine is no longer selected is not loaded and one log line names the model and the engine; a paused load's text is cleared from the engine (GPGS-C-005.3); an engine removed, or moved to a missing binary, is not started, the warning carries the engine gone text with the engine's name verbatim and the primary stays stopped (GPGS-C-005.4); an engine that kept its identity and moved to an existing binary starts on the new binary (GPGS-C-005.5).
+**Observed:** an engine removed, or moved to a missing binary, is not started, the warning carries the engine gone text with the engine's name verbatim and the primary stays stopped (GPGS-C-005.4; `gg-035` and `gg-036` on today's guard, and on the split as the reported failed reload of `flow:gpgs-reload-not-runnable-reported`); an engine that kept its identity and moved to an existing binary starts on the new binary (GPGS-C-005.5). The engine no longer selected is GPGS-C-010.5 and GPGS-C-010.6.
 
 ### flow:gpgs-reload-refused-by-render
-**Criteria:** GPGS-C-004.4, GPGS-C-005.6, GPGS-C-006.6 (characterisation)
+**Criteria:** GPGS-C-005.6, GPGS-C-006.6 (characterisation)
 **Preconditions:** guard over the stand-in engine, prompt-cache opt-in on, eligible model M running with a non-empty prompt cache; the reload's spawn can be held (between the load gate and the preflight).
 **Steps:**
 ```yaml
@@ -287,10 +289,9 @@ Checked at revision 3 against the code the criteria touch, so every check can fa
 - call: {acquire: queue}
 - releaseSpawn: {}
 - expect: {suspended: X}
-# the refusing holder releases before the refusal settles
-- runVectors: [gg-029, gg-039, gg-040, gg-062]
+- runVectors: [gg-039, gg-040, gg-062]
 ```
-**Observed:** an acquire landing before the reload spawns refuses it with no engine process spawned under the render; the same model, its report mark (vector `gg-039`) and its saved cache stay the ones the next release loads and restores (GPGS-C-005.6, GPGS-C-006.6); when that acquire suspended a model loaded since, that model is kept instead (vector `gg-062`); an acquire after the spawn and before the model runs makes no restore and the saved file is restored at the next release (vector `gg-040`, GPGS-C-006.6); a later unload with a model already suspended stops the running model but keeps the suspended one (vector `gg-029`, GPGS-C-004.4).
+**Observed:** an acquire landing before the reload spawns refuses it with no engine process spawned under the render; the same model, its report mark (vector `gg-039`) and its saved cache stay the ones the next release loads and restores (GPGS-C-005.6, GPGS-C-006.6); when that acquire suspended a model loaded since, that model is kept instead (vector `gg-062`); an acquire after the spawn and before the model runs makes no restore and the saved file is restored at the next release (vector `gg-040`, GPGS-C-006.6). The refusing holder releasing before the refusal settles is GPGS-C-010.2 (`flow:gpgs-refused-reload-kept`).
 
 ### flow:gpgs-reload-under-swap-lock
 **Criteria:** GPGS-C-005.7 (characterisation)
@@ -437,6 +438,68 @@ Checked at revision 3 against the code the criteria touch, so every check can fa
 - compare: {today: statuses, split: statuses}
 ```
 **Observed:** both builds give the same statuses, equal to the vectors: the same field names and no others (enabled, installed, held, blocked, suspended model key, time since the last signal, holders) and the same values at idle, after the gate acquire, the queue acquire, the gate release and the queue release (GPGS-C-009.1); the time since the last signal is empty before any acquire or release and counts from the latest acquire or release afterwards, not from a renewal (GPGS-C-009.2).
+
+### flow:gpgs-refused-reload-kept
+**Criteria:** GPGS-C-010.1, GPGS-C-010.2, GPGS-C-010.3, GPGS-C-010.9 (split only)
+**Preconditions:** split guard on the guard rig, gate toggle on, prompt-cache opt-in on, eligible model M on the selected engine E1 running with load options O; the engine double can hold the reload's spawn and the refused start's rejection.
+**Steps:**
+```yaml
+- runVectors: [gg-063, gg-064, gg-065, gg-072, gg-073]
+# the race, step by step
+- call: {acquire: gateNode}
+- call: {release: gateNode, holdSpawn: true, save: reload}
+- call: {acquire: queue}
+- releaseSpawn: {holdRejection: true}
+- expect: {refusedStarts: 1, warnings: 0, failedLoadState: false, reloadFailures: 0}
+- call: {release: queue}
+- expect: {holders: [], starts: 0}
+- releaseRejection: {}
+- await: reload
+- expect: {starts: [{model: M, options: O}], holders: [], suspendedModelKey: none, engine: running, restores: 1, warnings: 0, reloadFailures: 0}
+# negative control: the holder still holds when the refusal settles
+- call: {acquire: gateNode}
+- call: {release: gateNode, holdSpawn: true}
+- call: {acquire: queue}
+- releaseSpawn: {}
+- expect: {startsSince: 0, suspendedModelKey: M, held: true}
+```
+**Observed:** a reload refused by an acquire that landed before it spawned writes no warning or failure line, leaves the engine double out of the failed-load state and adds nothing to the reload failure capture, and its model (or the paused load, `gg-063`) is the one the next release loads (GPGS-C-010.1); when the refusing holder releases before the refusal settles, M starts again with options O and its saved cache is restored once the refusal settles, with no further acquire or release, and the status reads no holder and no suspended model (GPGS-C-010.2, `gg-064`); while that holder still holds, nothing starts until its release (control); a reload refused twice in a row is kept each time and starts once, after the release that leaves no holder (GPGS-C-010.3, `gg-065`); once the guard is stopped, a kept reload whose holder then releases, or whose refusing holder released in the window before the refusal settled, starts nothing and is not reported: no failed-load state, nothing in the reload failure capture, no log line naming M as failed; only the existing stopping warning of GPGS-C-005.9 may appear (GPGS-C-010.9, `gg-072`, `gg-073`). Fails on today's guard at the race (M left suspended with no holder).
+
+### flow:gpgs-reload-not-runnable-reported
+**Criteria:** GPGS-C-010.5, GPGS-C-010.6, GPGS-C-010.7 (split only)
+**Preconditions:** split guard on the guard rig; registry with engine E1 (binary a real file B1) and engine E2; E1 selected; model M on E1 running with load options O; second part over the stand-in engine (real engine manager) with the same registry.
+**Steps:**
+```yaml
+- runVectors: [gg-067, gg-068, gg-069, gg-070, gg-071]
+# real engine manager
+- call: {acquire: gateNode}
+- setConfig: {selectedEngine: E2}
+- call: {release: gateNode, save: reload}
+- await: reload
+- expect: {reload: resolved, spawned: 0, engineState: error, engineErrorContaining: [E1.name], logLinesNaming: {M.name: 1}, reloadFailures: [{model: M, options: O}]}
+- call: {load: M}
+- expect: {engineState: running}
+- registry: {E1: removed}
+- call: {acquire: gateNode}
+- call: {release: gateNode}
+- expect: {spawned: 0, engineErrorText: "<E1 name> was updated or removed while ComfyUI was rendering, so the model was not loaded again. Load it from Models.", reloadFailuresSince: [{model: M, options: O, reason: engineGoneTextOfE1}]}
+```
+**Observed:** a suspended model whose engine is no longer the selected engine is not loaded and is reported once: one log line naming the model and the reason (which names the engine; its wording is not pinned by the spec), the engine in the failed-load state with that reason, and one reload failure carrying the model, its load options and the reason (GPGS-C-010.5, `gg-067`); a paused load on an engine no longer selected has its paused text cleared and is reported the same way with its own options (GPGS-C-010.6, `gg-068`); an engine removed, or moved to a binary that does not exist, is not started and is reported the same way with the engine gone text, filled with the engine's name, verbatim as the reason, for a suspended model and for a paused load (GPGS-C-010.7, `gg-069` to `gg-071`). With the real engine manager no engine process is spawned, the engine status reads the failed-load state with the reason, and the release still settles without rejecting. Negative: a reload on the selected, registered engine reports nothing (`gg-003`). Fails on today's guard, which only logs.
+
+### flow:gpgs-reload-outcome-sequences
+**Criteria:** GPGS-C-010.4, GPGS-C-010.8 (split only)
+**Preconditions:** split guard on the guard rig, gate toggle on, model M on the selected engine E1 running with options O; a seeded generator of operation sequences; the guard is never stopped.
+**Steps:**
+```yaml
+- runVectors: [gg-064, gg-065, gg-066]
+- forEach: {seed: "1..300"}
+- generate: {ops: "4..12", from: [acquire queue, acquire gateNode, release queue, release gateNode, "release with acquire_before_spawn", "release with acquire_before_spawn and release_before_settle", "release with acquire_before_running", "user_load P", "defer_load D", "set selected E2", "set selected E1", "engine_removed E1"], seed: seed}
+- apply: {operations: generated, settleAfterEach: true}
+- apply: {releaseEveryRemainingHolder: true, settle: true}
+- expect: {holders: [], reloadSettled: true}
+- read: {engine: state, reloadFailures: since start, log: since start}
+```
+**Observed:** after every sequence, which ends with no holder and the reload's start settled, the model unloaded for the render, or the last load asked for meanwhile (paused or deferred), is running on the engine double, or a reload failure for it is in the reload failure capture with the engine in the failed-load state; never neither (GPGS-C-010.4, also `gg-064` to `gg-066`). In every run, each announce line is followed, before the next announce line and before the run ends, by exactly one outcome for that attempt: the model running, the attempt refused by a holder with the reload kept (the model is then the one loaded on release, or started again once no holder is left), or a reported failed reload; a run with an announce line and no outcome, or two outcomes, fails (GPGS-C-010.8). A failing seed is reported with its operation sequence so it can be replayed. Start rejections for other reasons are not generated (Feasibility).
 
 ### contract:gpgs-construction
 **Criteria:** GPGS-C-101.1, GPGS-C-101.2
