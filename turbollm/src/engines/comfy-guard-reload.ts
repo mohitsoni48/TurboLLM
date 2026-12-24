@@ -8,7 +8,7 @@ import type { PromptCacheKeeper } from './comfy-guard-prompt-cache'
 import type { AutoTune, ReloadFailureRecord, ReloadLog, SwapLock } from './comfy-guard-ports'
 import { LOAD_PAUSED } from './comfy-guard-reverse-gate'
 import { type AttemptEnd, attemptEndOf, EngineGoneError, notRunnableReason, type ReloadChoice, type ReloadRun } from './comfy-guard-reload-attempt'
-import { isActive, ReloadStarter, STOPPING, targetOf, tellEffects, thrownEndOf } from './comfy-guard-reload-attempt'
+import { isActive, ReloadStarter, STOPPING_WARNING, targetOf, tellEffects, thrownEndOf } from './comfy-guard-reload-attempt'
 import type { Manager, StartOpts, State } from './manager'
 import { PendingReload, type PendingReloadEffect, type ReloadTarget } from './pending-reload'
 
@@ -94,7 +94,7 @@ export class ModelReload {
       return Promise.resolve()
     }
     if (this.isStopped) {
-      this.collaborators.log.warn(`[comfy-guard] reload after ComfyUI failed: ${STOPPING}`)
+      this.collaborators.log.warn(STOPPING_WARNING)
       return Promise.resolve()
     }
     const choice = this.takeChoice()
@@ -259,7 +259,7 @@ export class ModelReload {
         end = attemptEndOf(this.collaborators.manager.status(), opts)
       }
     } catch (e) {
-      end = this.isStopped ? { result: 'stopped' } : thrownEndOf(e, run, this.collaborators.manager.status(), opts)
+      end = this.thrownEnd(e, run, opts)
     }
     if (run === this.current) {
       this.follow(null)
@@ -268,6 +268,13 @@ export class ModelReload {
     // After the outcome, so the restore's wait for readiness is the only listener (GPGS-C-103.1), and after the swap
     // lock: a cache saved from the old build of a moved engine names its version, so is not restored.
     if (started && choice.savedFile) await this.collaborators.promptCache.restoreWhenRunning(started, choice.savedFile, run.render)
+  }
+
+  /** A stop reports no outcome (MGEN-R48-SF-6), only the warning naming no model (GPGS-C-005.9), unless refused. */
+  private thrownEnd(e: unknown, run: ReloadRun, opts: StartOpts | null): AttemptEnd {
+    if (!this.isStopped) return thrownEndOf(e, run, this.collaborators.manager.status(), opts)
+    if (!run.isRefused) this.collaborators.log.warn(STOPPING_WARNING)
+    return { result: 'stopped' }
   }
 
   /** The attempt's one outcome (MGEN-C-116). A refused attempt keeps its model (and cache) for the release that next

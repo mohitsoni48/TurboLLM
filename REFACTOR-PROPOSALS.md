@@ -2842,7 +2842,7 @@ Status of RTMD-IMPL-CX-RP-1 after the integration: the Code (`readCodeBody`), ex
 
 ## MGEN-R48-RP-8 (media-generation): `comfy-guard-reload.ts` is at the 300-line limit
 
-- **Where:** `turbollm/src/engines/comfy-guard-reload.ts` has 294 non-blank lines (after the thrown-start outcome moved to `thrownEndOf` in `comfy-guard-reload-attempt.ts`), and GPGS-C-102.1 allows 300.
+- **Where:** `turbollm/src/engines/comfy-guard-reload.ts` has 300 non-blank lines (after the thrown-start outcome moved to `thrownEndOf` in `comfy-guard-reload-attempt.ts` and the stopping warning of MGEN-R48-IMPL-SF-2 was restored), and GPGS-C-102.1 allows 300: any further line fails it.
 - **Problem:** the unit holds the choice of what to reload (deferred, paused or suspended: `takeChoice`, `reloadOnReleaseInstead`, `modelKeyLoadedOnRelease`) as well as the attempt and its outcomes. The next change will not fit.
 - **Proposal:** move the choice, with its prompt cache file, into `comfy-guard-reload-choice.ts`. `ModelReload` keeps the unload, the attempt and the outcome.
 - **Safety net:** the guard characterisation, reload outcome, swap and restore wait suites.

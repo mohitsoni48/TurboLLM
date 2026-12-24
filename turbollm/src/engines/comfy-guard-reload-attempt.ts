@@ -35,6 +35,9 @@ export const targetOf = (opts: StartOpts): ReloadTarget<StartOpts> => ({ model: 
 /** Why a reload the daemon's stop cut short did not start. */
 export const STOPPING = 'the daemon is stopping'
 
+/** The warning a reload cut short by the daemon's stop writes, naming no model (GPGS-C-005.9, GPGS-C-010.9). */
+export const STOPPING_WARNING = `[comfy-guard] reload after ComfyUI failed: ${STOPPING}`
+
 export class EngineGoneError extends Error {
   constructor(engineName: string) {
     super(engineGone(engineName))
