@@ -13,7 +13,7 @@
 import assert from 'node:assert/strict'
 import { type TestContext, test } from 'node:test'
 import type { ComfyGuard } from '../../engines/comfy-guard'
-import { Manager } from '../../engines/manager'
+import { BusyError, Manager } from '../../engines/manager'
 import { Signal } from './test-support/deadline'
 import { EventLog, type ReceivedEvent } from './test-support/event-log'
 import { ENGINE_B_ID, ENGINE_ID, eventually, GpuRig, turn } from './test-support/gpu-rig'
@@ -23,6 +23,9 @@ import { IngressCaller } from './test-support/store-access'
 const SKIP_WINDOWS = process.platform === 'win32' && 'the stand-in engine is a POSIX shell wrapper'
 const RELOAD_FAILED_EVENT = 'engine.reload_failed'
 const FAILURE_LINE = /reload after ComfyUI failed: (.*)$/
+const ANNOUNCE_LINE = /\[comfy-guard\] ComfyUI released the GPU — reloading model-m\.$/
+const REFUSED_LINE = /\[comfy-guard\] reload of model-m refused: /
+const LOADED_LINE = /\[comfy-guard\] reloaded model-m\.$/
 /** GPGS-C-005.9's existing shutdown warning (vectors gg-041, gg-072): it names no model and reports no outcome. */
 const STOPPING_WARNING = '[comfy-guard] reload after ComfyUI failed: the daemon is stopping'
 
@@ -244,6 +247,48 @@ test('MGEN-C-036.4 a hold released before the refusal settles starts M again at 
 
   await eventually(() => rig.daemon.deps.manager.status().state === 'running', 'MGEN-C-036.4: M runs again once no holder remains (the refused reload was dropped)', 10_000)
   assertRunsWithOptions(rig, before, 'MGEN-C-036.4')
+})
+
+// SF-6 (MGEN-R48-SF-6): a reload whose start meets another start is refused, not failed, and started again when the GPU
+// is free. The engine's start throws BusyError only when another start holds the engine, which no daemon route makes
+// happen on cue, so the reload's start is made to meet it: the guard's checks run as in a real start, then the engine
+// answers busy. With no holder left the GPU is free at once, so the refused reload must start again right away.
+test('MGEN-C-036.3 MGEN-C-036.5 (SF-6) a reload whose start meets another start is refused, logged as refused, kept pending and loaded again once the GPU is free', { skip: SKIP_WINDOWS }, async (t) => {
+  const rig = await reloadRig(t, 'MGEN-C-036.3 SF-6')
+  const log = guardLog(t)
+  const manager = rig.daemon.deps.manager
+  const start = manager.start.bind(manager)
+  let isNextStartBusy = false
+  let busyStarts = 0
+  t.mock.method(manager, 'start', async (...args: Parameters<Manager['start']>) => {
+    if (!isNextStartBusy) return start(...args)
+    isNextStartBusy = false
+    busyStarts++
+    await args[1]?.beforeStart?.()
+    throw new BusyError()
+  })
+  const before = rig.starts().length
+  const j1 = await rig.submit('j1', { holdBeforeStep: 0 })
+  await rig.stage(j1, 'rendering')
+  const fromLine = log.length
+  const sampler = sampleEngineState(rig)
+  isNextStartBusy = true
+  rig.backend.release(j1)
+  await rig.ended(j1)
+  await eventually(() => manager.status().state === 'running', 'SF-6: M runs again once the GPU is free (the busy reload was dropped)', 10_000)
+  const samples = await sampler.stop()
+
+  const outcomes = log.slice(fromLine).filter((line) => [ANNOUNCE_LINE, REFUSED_LINE, LOADED_LINE, FAILURE_LINE].some((pattern) => pattern.test(line)))
+  assert.equal(busyStarts, 1, 'SF-6: the reload never met the busy engine')
+  assert.deepEqual(
+    outcomes.map((line) => [ANNOUNCE_LINE, REFUSED_LINE, LOADED_LINE].findIndex((pattern) => pattern.test(line))),
+    [0, 1, 0, 2],
+    `MGEN-C-036.5: the busy reload is not announced, refused, announced again and loaded: ${JSON.stringify(outcomes)}`,
+  )
+  assert.deepEqual(reloadFailures(rig), [], 'MGEN-C-036.3: a reload failure event was sent for a busy refusal')
+  assertRunsWithOptions(rig, before, 'MGEN-C-036.3')
+  assertNeverStopped(samples, 'MGEN-C-036.9')
+  assert.ok(!samples.includes('error'), `MGEN-C-036.3: the busy refusal showed the failed-load state; samples ${JSON.stringify(samples)}`)
 })
 
 test('MGEN-C-036.6 MGEN-C-036.7 MGEN-C-036.9 a failed reload logs one line naming M and the reason, shows the failed-load state and sends the failure with M, O and the reason', { skip: SKIP_WINDOWS }, async (t) => {
