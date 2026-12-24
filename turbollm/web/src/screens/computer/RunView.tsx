@@ -1,61 +1,116 @@
-import type { Run, RunStep } from '../../../../src/contract/computer'
-import { Button } from '../../components/ui/button'
-import { stopRun } from '../../lib/computer-api'
-import { useComputerAction } from '../../lib/computer-queries'
-import { ApprovalRequest, QuestionRequest } from './ApprovalRequest'
-import { actionName, REASON_TEXTS, STATE_NAMES } from './labels'
-import { Picture, Shown } from './parts'
+// One run as a chat exchange: the user's task, then the agent's reply.
+import { useState } from 'react'
+import { Check, Copy, RefreshCw } from 'lucide-react'
+import { toast } from 'sonner'
+import type { Run, RunState } from '../../../../src/contract/computer'
+import { copyToClipboard } from '../../lib/clipboard'
+import { cn } from '../../lib/utils'
+import {
+  day, INTERRUPTED_TEXT, isActive, NO_ANSWER_TEXT, REASON_TEXTS, RUN_AGAIN_TEXT, RUN_ENDED_TEXT, STATE_NAMES,
+} from './labels'
+import { Shown } from './parts'
+import { StepList } from './StepList'
+import type { StepView } from './view-state'
 
-const ACTIVE = ['running', 'waiting_approval', 'waiting_user']
+const DOTS: Record<RunState, string> = {
+  running: 'tllm-pulse bg-[color:var(--ok)]',
+  waiting_approval: 'tllm-pulse bg-[color:var(--warn)]',
+  waiting_user: 'tllm-pulse bg-[color:var(--warn)]',
+  finished: 'bg-[color:var(--ok)]',
+  failed: 'bg-[color:var(--err)]',
+  stopped: 'bg-[color:var(--muted)]',
+  interrupted: 'bg-[color:var(--muted)]',
+}
 
-function Step({ runId, step }: { runId: string; step: RunStep }) {
+function Meta({ run }: { run: Run }) {
   return (
-    <li data-testid="computer-step" data-step={step.n} className="border-b border-border py-2 text-[13px] last:border-b-0">
-      <div className="flex flex-wrap items-baseline gap-x-2">
-        <span className="text-muted">{step.n}.</span>
-        <span className="font-medium text-ink" data-testid="computer-step-action">{actionName(step.action)}</span>
-        <span className="min-w-0 break-all" data-testid="computer-step-target"><Shown text={step.target} /></span>
-        <span className="text-muted" data-testid="computer-step-result"><Shown text={step.result} /></span>
-        {step.decision && <span className="text-muted">You chose {step.decision === 'allow' ? 'Allow' : 'Deny'}</span>}
-      </div>
-      {step.reason && <p className="break-words text-muted" data-testid="computer-step-reason"><Shown text={step.reason} /></p>}
-      {step.answer && <p className="break-words">Your answer: <Shown text={step.answer} /></p>}
-      {step.picture && <Picture runId={runId} name={step.picture} alt={`The page at step ${step.n}`} testId="computer-step-picture" />}
-    </li>
+    <div className="flex flex-wrap items-center gap-2 text-[12px] text-muted">
+      <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-panel-2 px-2 py-0.5 leading-none">
+        <span aria-hidden className={cn('h-2 w-2 rounded-full', DOTS[run.state])} />
+        <span data-testid="computer-run-state">{STATE_NAMES[run.state]}</span>
+      </span>
+      <span className="min-w-0 break-words">{run.model} · {day(run.startedAt)}</span>
+    </div>
   )
 }
 
-/** What a screen reader says without being asked: a request, a question or the end of the run. */
-function announcement({ state, pending }: Run): string {
-  if (pending?.kind === 'approval') return `Approval needed: ${pending.target ?? ''}. Allow or deny.`
-  if (pending) return `Waiting for you: ${pending.question ?? ''}`
-  return ACTIVE.includes(state) ? '' : `Run ${STATE_NAMES[state].toLowerCase()}.`
-}
-
-export function RunView({ run }: { run: Run | undefined }) {
-  const stop = useComputerAction(stopRun)
+function Outcome({ run }: { run: Run }) {
   return (
     <>
-      {/* Always on the page, so that what is put into it later is announced. */}
-      <p role="status" className="sr-only">{run ? announcement(run) : ''}</p>
-      {run && (
-        <section data-testid="computer-run" className="flex flex-col gap-3">
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <h2 className="break-words text-[15px] font-medium text-ink"><Shown text={run.task} /></h2>
-              <p className="text-[12px] text-muted" data-testid="computer-run-state">{STATE_NAMES[run.state]}</p>
-            </div>
-            {ACTIVE.includes(run.state) && (
-              <Button variant="destructive" size="sm" data-testid="computer-stop" onClick={() => stop.mutate(run.id)}>Stop</Button>
-            )}
-          </div>
-          {run.reason && <p className="text-[13px] text-[color:var(--err)]" data-testid="computer-run-reason">{REASON_TEXTS[run.reason]}</p>}
-          {run.answer && <p className="whitespace-pre-wrap break-words text-[14px]" data-testid="computer-run-answer"><Shown text={run.answer} /></p>}
-          {run.pending?.kind === 'approval' && <ApprovalRequest key={run.pending.id} runId={run.id} request={run.pending} />}
-          {run.pending && run.pending.kind !== 'approval' && <QuestionRequest key={run.pending.id} runId={run.id} request={run.pending} />}
-          <ol>{run.steps.map((step) => <Step key={step.n} runId={run.id} step={step} />)}</ol>
-        </section>
+      {run.answer && (
+        <p className="whitespace-pre-wrap break-words text-[15px] leading-[1.6] text-ink" data-testid="computer-run-answer">
+          <Shown text={run.answer} />
+        </p>
       )}
+      {run.state === 'finished' && !run.answer && <p className="text-[13px] text-muted">{NO_ANSWER_TEXT}</p>}
+      {run.reason && (
+        <p data-testid="computer-run-reason"
+          className="rounded-md border border-[color:var(--err)] bg-[color-mix(in_srgb,var(--err)_8%,transparent)] px-3 py-2 text-[13px] text-[color:var(--err)]">
+          {REASON_TEXTS[run.reason]}
+        </p>
+      )}
+      {run.state === 'interrupted' && <p className="text-[13px] text-muted">{INTERRUPTED_TEXT}</p>}
     </>
+  )
+}
+
+/** Not the shared CopyButton: that one reports each press as telemetry, and Computer sends none. */
+function CopyAnswer({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false)
+  const copy = () => {
+    copyToClipboard(text)
+      .then(() => {
+        setCopied(true)
+        setTimeout(() => setCopied(false), 1500)
+      })
+      .catch(() => toast.error('That did not work.'))
+  }
+  const Icon = copied ? Check : Copy
+  return (
+    <button type="button" className="rounded p-1 hover:text-ink" title={copied ? 'Copied!' : 'Copy'}
+      aria-label={copied ? 'Copied' : 'Copy'} onClick={copy}>
+      <Icon size={13} aria-hidden />
+    </button>
+  )
+}
+
+function Ending({ run, onRunAgain }: { run: Run; onRunAgain: (() => void) | undefined }) {
+  return (
+    <>
+      <div className="hover-actions flex gap-1 text-muted focus-within:opacity-100">
+        {run.answer && <CopyAnswer text={run.answer} />}
+        <button type="button" data-testid="computer-run-again" className="rounded p-1 hover:text-ink disabled:opacity-40"
+          title={RUN_AGAIN_TEXT} aria-label={RUN_AGAIN_TEXT} disabled={!onRunAgain} onClick={onRunAgain}>
+          <RefreshCw size={13} aria-hidden />
+        </button>
+      </div>
+      <p data-testid="computer-run-ended" className="border-t border-border pt-3 text-center text-[11px] text-faint">
+        {RUN_ENDED_TEXT}
+      </p>
+    </>
+  )
+}
+
+interface Props {
+  run: Run
+  steps: StepView
+  /** Absent while a run is active: no other task can be started then. */
+  onRunAgain: (() => void) | undefined
+}
+
+export function RunView({ run, steps, onRunAgain }: Props) {
+  return (
+    <section data-testid="computer-run" className="flex flex-col gap-6">
+      <div data-testid="computer-run-task"
+        className="max-w-[85%] self-end whitespace-pre-wrap break-words rounded-[var(--radius-lg)] bg-accent px-4 py-2.5 text-[15px] leading-[1.6] text-on-accent">
+        <Shown text={run.task} />
+      </div>
+      <div className="group flex min-w-0 flex-col gap-3">
+        <Meta run={run} />
+        <StepList run={run} view={steps} />
+        <Outcome run={run} />
+        {!isActive(run.state) && <Ending run={run} onRunAgain={onRunAgain} />}
+      </div>
+    </section>
   )
 }

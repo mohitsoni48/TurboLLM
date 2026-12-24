@@ -20,6 +20,27 @@ export const STATE_NAMES: Record<RunState, string> = {
   failed: 'Failed', stopped: 'Stopped', interrupted: 'Interrupted',
 }
 
+export const isActive = (state: RunState): boolean =>
+  state === 'running' || state === 'waiting_approval' || state === 'waiting_user'
+
+export const day = (at: number): string =>
+  new Date(at).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
+
+export const CLEAR_BROWSER_DATA = {
+  question: 'Clear browser data?',
+  detail: 'Sign-ins and everything else the Computer browser saved are removed.',
+  confirmId: 'computer-clear-confirm',
+  confirmLabel: 'Clear browser data',
+}
+
+export const NO_ANSWER_TEXT = 'The agent finished without an answer.'
+export const INTERRUPTED_TEXT = 'TurboLLM closed during this run. Nothing more was done.'
+export const RUN_ENDED_TEXT =
+  'This run has ended. A new task starts fresh: the agent does not remember this one. The browser stays as you left it.'
+export const RUN_AGAIN_TEXT = 'Run again: put this task back in the box'
+export const BUSY_TEXT = 'A task is already running.'
+export const EMPTY_TEXT = 'A model on this computer does your task in its own browser window. It asks you before risky actions.'
+
 export const REASON_TEXTS: Record<RunEndReason, string> = {
   'no-action': 'This model did not give usable actions. Try a model that supports tool calls.',
   'step-limit': 'The run reached its limit of steps.',

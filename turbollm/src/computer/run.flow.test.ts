@@ -70,6 +70,23 @@ test('CU-C-008.2 an action naming an element that is not on the page performs no
   assert.match(sent(h.model.inputs[1]), /missing/)
 })
 
+const NAMING: [tool: string, args: Record<string, string>][] = [
+  ['click', {}], ['type', { text: 'hello' }], ['select', { value: 'Newest' }], ['press_key', { key: 'ArrowDown' }],
+]
+for (const [tool, args] of NAMING) {
+  test(`CU-C-008.3 ${tool} with a name in square brackets acts on the element exactly as with the bare name`, async () => {
+    const performed = async (ref: string) => {
+      const h = await createHarness()
+      h.model.script = [call(tool, { ...args, ref }), finish()]
+      const run = await h.state(await h.start(), 'finished')
+      return { acts: h.page.acts, result: run.steps[0].result, target: run.steps[0].target }
+    }
+    const bare = await performed('e1')
+    assert.equal(bare.acts.length, 1)
+    assert.deepEqual(await performed('[e1]'), bare)
+  })
+}
+
 test('CU-C-010.1 two start requests sent together create one run', async () => {
   const h = await createHarness()
   const both = await Promise.all([h.api('POST', '/runs', { task: 'a' }), h.api('POST', '/runs', { task: 'b' })])

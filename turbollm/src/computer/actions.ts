@@ -80,6 +80,9 @@ function checked(spec: ToolSpec, args: Record<string, unknown>): Record<string, 
   return out
 }
 
+/** A model may write an element's name as the page outline shows it, in one pair of square brackets. */
+const bareName = (ref: string): string => ref.replace(/^\[(.+)\]$/, '$1')
+
 /** The first tool call of a reply, when it names a listed tool with usable arguments. Text is never an action. */
 export function parseReply(reply: ModelReply): ParsedReply {
   const [first] = reply.toolCalls
@@ -88,6 +91,7 @@ export function parseReply(reply: ModelReply): ParsedReply {
   const params = args && checked(TOOLS[first.name as ToolName], args)
   if (!args || !params) return { action: null }
   if (first.name === 'ask_user') params.needs ??= 'answer'
+  if (typeof params.ref === 'string') params.ref = bareName(params.ref)
   const action = {
     ...params, tool: first.name, reason: typeof args.reason === 'string' ? args.reason : '', risky: args.risky === true,
   } as AgentAction
