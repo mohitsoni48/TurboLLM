@@ -47,16 +47,18 @@ export const GENERATE_CATALOG_TOOLS: readonly ToolDefinition[] = GENERATE_TOOLS.
  *  that submitted, by position, so two calls never share a job (MGCH-R20-SB-9). */
 class GenerateTurnState {
   readonly withheld = new Set<GenerateToolName>()
-  private readonly submittedIds = new Set<string>()
+  private readonly usedKeys = new Set<string>()
   private submitted = 0
 
-  /** The key a submitting call's request key and part ID name it by: its call ID, with its position among the turn's
-   *  submissions added when the engine sent no ID or one an earlier call of the reply already used. */
+  /** The key a submitting call's request key and part ID name it by: its call ID, or, when the engine sent no ID or one
+   *  an earlier call's key already holds, the ID with the first free position from the call's own among the turn's
+   *  submissions, so no two calls of the reply ever share a key. */
   callKey(callId: string): string {
     this.submitted += 1
-    const shared = callId === '' || this.submittedIds.has(callId)
-    this.submittedIds.add(callId)
-    return shared ? `${callId}#${this.submitted}` : callId
+    let key = callId
+    for (let position = this.submitted; key === '' || this.usedKeys.has(key); position += 1) key = `${callId}#${position}`
+    this.usedKeys.add(key)
+    return key
   }
 }
 
