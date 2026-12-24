@@ -3,7 +3,9 @@
 // the `mgwf.capabilities` and `mgwf.download` events on the one event stream, `mgwf.capabilities { change: 'snapshot' }`
 // sent right after the parent's `mgen.snapshot` on every stream open. It records every workflow request, including the
 // file a multipart import carries, and answers nothing from a real host. A credential without config write gets 403
-// naming `config:write` on every write, the recheck and the edit read (MGWF-C-070, SF-35).
+// naming `config:write` on every write, the recheck and the edit read (MGWF-C-070, SF-35). The capabilities read can be
+// held unanswered or answered with a failure (`capabilitiesRead`), and then no snapshot rides on the event stream
+// either, as on a forwarding device whose link is down (SB-14, SB-15).
 import { fakeDaemonTable, PAGE_ORIGIN } from './fake-daemon-table'
 import { type Credential, type FakeDaemon, type FakeDaemonOptions, installFakeDaemon } from './mgen-fake-daemon'
 import { freshCapabilities, type Mode, type WorkflowCapabilities } from './mgwf-spec'
@@ -22,8 +24,13 @@ export interface Answer {
   body: unknown
 }
 
+/** How the capabilities read answers: from the current read, held unanswered until changed, or with a failure. */
+export type CapabilitiesRead = 'live' | 'held' | Answer
+
 export interface WorkflowDaemonOptions extends FakeDaemonOptions {
   capabilities?: WorkflowCapabilities
+  /** Default `live`. */
+  capabilitiesRead?: CapabilitiesRead
   /** Scripted answers by `METHOD path` under /api/v1/media-generation/workflows (`POST /imports`). */
   answers?: Record<string, Answer | ((request: WorkflowRequest) => Answer)>
 }
@@ -35,6 +42,8 @@ export interface WorkflowDaemon extends FakeDaemon {
   publishCapabilities(capabilities: WorkflowCapabilities, change?: string): void
   /** Sends one `mgwf.download` event. */
   publishDownload(data: Record<string, unknown>): void
+  /** Changes how the capabilities read answers; a held read is answered as the new mode says. */
+  setCapabilitiesRead(read: CapabilitiesRead): void
   /** Scripts the answer of one route from now on. */
   answer(route: string, answer: Answer | ((request: WorkflowRequest) => Answer)): void
 }
@@ -58,14 +67,27 @@ export function installWorkflowDaemon(options: WorkflowDaemonOptions = {}): Work
   const state = { capabilities: options.capabilities ?? freshCapabilities() }
   const answers = new Map(Object.entries(options.answers ?? {}))
   const workflowRequests: WorkflowRequest[] = []
+  const read = { mode: options.capabilitiesRead ?? ('live' as CapabilitiesRead), released: () => {}, change: Promise.resolve() }
+  const holdReads = () => {
+    read.change = new Promise((resolve) => {
+      read.released = resolve
+    })
+  }
+  if (read.mode === 'held') holdReads()
 
-  const sendSnapshot = () => parent.emit('mgwf.capabilities', { change: 'snapshot', capabilities: state.capabilities })
+  const sendSnapshot = () => {
+    if (read.mode === 'live') parent.emit('mgwf.capabilities', { change: 'snapshot', capabilities: state.capabilities })
+  }
 
-  const route = (request: WorkflowRequest): Response => {
+  const answerRead = async (): Promise<Response> => {
+    while (read.mode === 'held') await read.change
+    if (read.mode !== 'live') return json(read.mode.status, read.mode.body)
+    return mayRead(credential) ? json(200, state.capabilities) : refusal(403, 'permission_denied', { capability: 'media:generate' })
+  }
+
+  const route = (request: WorkflowRequest): Response | Promise<Response> => {
     const sub = request.path.slice(BASE.length)
-    if (request.method === 'GET' && sub === '/capabilities') {
-      return mayRead(credential) ? json(200, state.capabilities) : refusal(403, 'permission_denied', { capability: 'media:generate' })
-    }
+    if (request.method === 'GET' && sub === '/capabilities') return answerRead()
     if (!mayWrite(credential)) return refusal(403, 'permission_denied', { capability: 'config:write' })
     const scripted = answers.get(`${request.method} ${sub}`) ?? answers.get(`${request.method} ${sub.replace(/\/[^/]+$/, '/:id')}`)
     if (scripted) {
@@ -107,6 +129,12 @@ export function installWorkflowDaemon(options: WorkflowDaemonOptions = {}): Work
     publishCapabilities(capabilities: WorkflowCapabilities, change = 'workflows') {
       state.capabilities = capabilities
       parent.emit('mgwf.capabilities', { change, capabilities })
+    },
+    setCapabilitiesRead(next: CapabilitiesRead) {
+      const wasHeld = read.mode === 'held'
+      read.mode = next
+      if (next === 'held' && !wasHeld) holdReads()
+      if (next !== 'held' && wasHeld) read.released()
     },
     publishDownload(data: Record<string, unknown>) {
       parent.emit('mgwf.download', data)

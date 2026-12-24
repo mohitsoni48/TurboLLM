@@ -6,6 +6,7 @@ import { waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { placePageMarker, shortenElementErrors } from '../../test/mgen-app'
 import {
+  activeName,
   findRow,
   itemNamed,
   modeName,
@@ -25,7 +26,6 @@ import {
   freshCapabilities,
   importedWorkflow,
   MODES,
-  type Mode,
   mgwfText,
   modelsMissing,
   NOT_CHECKED,
@@ -45,34 +45,37 @@ const READY_TEXT = mgwfText('mgwf.readiness.ready')
 const NOT_CHECKED_TEXT = mgwfText('mgwf.readiness.not_checked')
 const ROW_IDS = MODES.map((mode) => `mgwf.row.${mode}`)
 
-function activeLine(mode: Mode, version = 1): string {
-  return mgwfText('mgwf.row.active', { name: defaultWorkflow(mode).name, version })
-}
+const versionLabel = (version: number): string => mgwfText('mgwf.row.version', { version })
 
 describe('Workflows section rows', () => {
-  it('MGWF-C-001.1 a fresh install shows four rows, one per mode, each with its default active, marked Default, with readiness', async () => {
+  it('MGWF-C-001.1 a fresh install shows four cards, one per mode, each titled with the mode, its default the item marked Active and Default, and the header badge with its readiness', async () => {
     await session.openSection({ capabilities: freshCapabilities() })
     for (const mode of MODES) {
       const shown = await findRow(mode)
-      expect(normalised(shown.textContent), `${mode} row label`).toContain(modeName(mode))
-      expect(textOf(shown, 'mgwf.row.active'), `${mode} active line`).toBe(activeLine(mode))
-      expect(textOf(shown, 'mgwf.row.default_badge'), `${mode} badge`).toBe(mgwfText('mgwf.row.default_badge'))
-      expect(textOf(shown, 'mgwf.row.readiness'), `${mode} readiness`).toBe(READY_TEXT)
+      const header = within(shown).getByTestId('mgwf.row.header')
+      expect(textOf(header, 'mgwf.row.title'), `${mode} card title`).toBe(modeName(mode))
+      expect(activeName(shown), `${mode}: the item marked Active`).toBe(defaultWorkflow(mode).name)
+      const item = itemNamed(shown, defaultWorkflow(mode).name)
+      expect(textOf(item, 'mgwf.workflow.default_badge'), `${mode} Default badge`).toBe(mgwfText('mgwf.row.default_badge'))
+      expect(textOf(item, 'mgwf.workflow.active_badge'), `${mode} Active badge`).toBe(mgwfText('mgwf.row.active_badge'))
+      expect(textOf(header, 'mgwf.row.readiness'), `${mode} readiness`).toBe(READY_TEXT)
+      expect(within(shown).queryByTestId('mgwf.row.active'), `${mode}: no separate active line`).toBeNull()
     }
     const rows = [...document.querySelectorAll('[data-testid^="mgwf.row."]')].filter((element) => ROW_IDS.includes(element.getAttribute('data-testid') ?? ''))
     expect(rows).toHaveLength(4)
   })
 
-  it('MGWF-C-001.2 each row shows the version of the read: a version 2 text to image default shows 2, the others 1', async () => {
+  it('MGWF-C-001.2 each item’s mgwf.workflow.version reads “version N” with the version of the read: 2 for a version 2 text to image default, 1 for the others', async () => {
     const capabilities = withDefault(freshCapabilities(), 'text_to_image', () => defaultWorkflow('text_to_image', READY, 2))
     await session.openSection({ capabilities })
-    expect(textOf(await findRow('text_to_image'), 'mgwf.row.active')).toBe(activeLine('text_to_image', 2))
-    for (const mode of MODES.filter((m) => m !== 'text_to_image')) expect(textOf(row(mode), 'mgwf.row.active'), mode).toBe(activeLine(mode, 1))
-    const defaultItem = itemNamed(row('text_to_image'), defaultWorkflow('text_to_image').name)
-    expect(textOf(defaultItem, 'mgwf.workflow.version')).toContain('2')
+    const t2iItem = itemNamed(await findRow('text_to_image'), defaultWorkflow('text_to_image').name)
+    expect(textOf(t2iItem, 'mgwf.workflow.version')).toBe(versionLabel(2))
+    for (const mode of MODES.filter((m) => m !== 'text_to_image')) {
+      expect(textOf(itemNamed(row(mode), defaultWorkflow(mode).name), 'mgwf.workflow.version'), mode).toBe(versionLabel(1))
+    }
   })
 
-  it('MGWF-C-002.3 MGWF-C-005.2 a default whose new version waits for a model reads models_missing listing it, shows the previous-version line and offers Download models', async () => {
+  it('MGWF-C-002.3 MGWF-C-005.2 a default whose new version waits for a model: its item shows version 1, the card names version 2 once in the waiting line, lists the model and offers Download models', async () => {
     const waiting = { version: 2, readiness: modelsMissing(['mgwf_detail_lora.safetensors', 'loras']) }
     const updated = withModels(
       withDefault(freshCapabilities(), 'text_to_image', (current) => ({ ...current, waiting })),
@@ -81,14 +84,16 @@ describe('Workflows section rows', () => {
     )
     await session.openSection({ capabilities: updated })
     const t2i = await findRow('text_to_image')
-    expect(textOf(t2i, 'mgwf.row.previous_version')).toBe(mgwfText('mgwf.row.previous_version', { previous: 1, new: 2 }))
-    expect(normalised(t2i.textContent)).toContain(mgwfText('mgwf.readiness.models_missing', { count: 1 }))
-    expect(normalised(t2i.textContent)).toContain('mgwf_detail_lora.safetensors')
+    expect(textOf(itemNamed(t2i, defaultWorkflow('text_to_image').name), 'mgwf.workflow.version')).toBe(versionLabel(1))
+    const waitingLine = mgwfText('mgwf.row.waiting_version', { new: 2 })
+    expect(textOf(t2i, 'mgwf.row.waiting_version')).toBe(waitingLine)
+    expect(normalised(t2i.textContent).split(waitingLine)).toHaveLength(2)
+    expect(textOf(t2i, 'mgwf.row.missing_models')).toContain(mgwfText('mgwf.manual.file', { name: 'mgwf_detail_lora.safetensors', folder: 'loras' }))
     expect(within(t2i).getByTestId('mgwf.row.models_download')).toBeInTheDocument()
-    for (const mode of MODES.filter((m) => m !== 'text_to_image')) expect(within(row(mode)).queryByTestId('mgwf.row.previous_version'), mode).toBeNull()
+    for (const mode of MODES.filter((m) => m !== 'text_to_image')) expect(within(row(mode)).queryByTestId('mgwf.row.waiting_version'), mode).toBeNull()
   })
 
-  it('MGWF-C-002.3 negative: a version 2 default with no previous version in effect shows no previous-version line and reads models_missing', async () => {
+  it('MGWF-C-002.3 negative: a version 2 default with no previous version in effect shows no waiting line and reads models_missing', async () => {
     const fresh = withModels(
       withDefault(freshCapabilities(), 'text_to_image', () => defaultWorkflow('text_to_image', modelsMissing(['mgwf_detail_lora.safetensors', 'loras']), 2)),
       'text_to_image',
@@ -97,7 +102,7 @@ describe('Workflows section rows', () => {
     await session.openSection({ capabilities: fresh })
     const t2i = await findRow('text_to_image')
     expect(textOf(t2i, 'mgwf.row.readiness')).toBe(mgwfText('mgwf.readiness.models_missing', { count: 1 }))
-    expect(within(t2i).queryByTestId('mgwf.row.previous_version')).toBeNull()
+    expect(within(t2i).queryByTestId('mgwf.row.waiting_version')).toBeNull()
   })
 
   it('MGWF-C-003.1 no default workflow item renders an edit, reimport or delete element; the imported item renders all three', async () => {
@@ -160,17 +165,18 @@ describe('Workflows section rows', () => {
     await waitFor(() => expect(sent(daemon, 'POST', '/recheck')).toHaveLength(2))
   })
 
-  it('MGWF-C-050.3 an imported workflow reading models_missing can be chosen: one PUT, the row names it active, and its readiness stays shown', async () => {
+  it('MGWF-C-050.3 an imported workflow reading models_missing can be chosen: one PUT, its item carries Active, and its models_missing moves to the header badge, not its item', async () => {
     const lora = importedWorkflow('text_to_image', 'wf-lora', 't2i-lora', { readiness: modelsMissing(['mgwf_detail_lora.safetensors', 'loras']) })
     const { daemon, user } = await session.openSection({ capabilities: withWorkflows(freshCapabilities(), 'text_to_image', [lora]) })
     const item = itemNamed(await findRow('text_to_image'), 't2i-lora')
     await user.click(within(item).getByTestId('mgwf.workflow.choose_active'))
     await waitFor(() => expect(sent(daemon, 'PUT', '/active/text_to_image')).toHaveLength(1))
     expect(sent(daemon, 'PUT', '/active/text_to_image')[0].body).toEqual({ workflowId: 'wf-lora' })
-    await waitFor(() => expect(textOf(row('text_to_image'), 'mgwf.row.active')).toBe(mgwfText('mgwf.row.active', { name: 't2i-lora', version: 1 })), {
-      timeout: 3_000,
-    })
-    expect(textOf(itemNamed(row('text_to_image'), 't2i-lora'), 'mgwf.workflow.readiness')).toBe(mgwfText('mgwf.readiness.models_missing', { count: 1 }))
+    await waitFor(() => expect(activeName(row('text_to_image'))).toBe('t2i-lora'), { timeout: 3_000 })
+    const missing = mgwfText('mgwf.readiness.models_missing', { count: 1 })
+    expect(textOf(within(row('text_to_image')).getByTestId('mgwf.row.header'), 'mgwf.row.readiness')).toBe(missing)
+    expect(within(itemNamed(row('text_to_image'), 't2i-lora')).queryByTestId('mgwf.workflow.readiness')).toBeNull()
+    expect(normalised(row('text_to_image').textContent).split(missing)).toHaveLength(2)
   })
 
   it('MGWF-C-028.1 MGWF-C-028.2 when TurboLLM cannot place the files the row lists each file with folder and source and offers no download', async () => {
@@ -201,16 +207,24 @@ describe('Workflows section rows', () => {
     expect(within(row('text_to_image')).queryByTestId('mgwf.row.manual_list')).toBeNull()
   })
 
-  it('MGWF-C-030.1 an imported workflow with a missing model lists it with its folder under the imported reason and offers no download', async () => {
+  it('MGWF-C-030.1 owner decision SF-3: the active import missing a model lists it once, in the card body under the imported reason, offers no download, and its item does not repeat it', async () => {
     const lora = importedWorkflow('text_to_image', 'wf-lora', 't2i-lora', { readiness: modelsMissing(['mgwf_detail_lora.safetensors', 'loras']) })
-    await session.openSection({ capabilities: withWorkflows(freshCapabilities(), 'text_to_image', [lora]) })
+    const chosen = withWorkflows(freshCapabilities(), 'text_to_image', [lora], 'wf-lora')
+    const capabilities = withModels(chosen, 'text_to_image', {
+      route: 'manual',
+      manualReason: 'imported',
+      manualFiles: [{ name: 'mgwf_detail_lora.safetensors', folderKind: 'loras', source: '' }],
+    })
+    await session.openSection({ capabilities })
     const t2i = await findRow('text_to_image')
-    const item = itemNamed(t2i, 't2i-lora')
     expect(within(t2i).queryByTestId('mgwf.row.models_download')).toBeNull()
-    const list = within(item).getByTestId('mgwf.row.manual_list')
+    const item = itemNamed(t2i, 't2i-lora')
+    expect(within(item).queryByTestId('mgwf.row.manual_list'), 'the item does not repeat the list').toBeNull()
+    expect(normalised(item.textContent)).not.toContain('mgwf_detail_lora.safetensors')
+    const list = within(t2i).getByTestId('mgwf.row.manual_list')
     expect(normalised(list.textContent)).toContain(mgwfText('mgwf.manual.title'))
     expect(normalised(list.textContent)).toContain(mgwfText('mgwf.manual.reason_imported'))
-    const lines = within(list).getAllByTestId('mgwf.row.manual_file')
-    expect(lines.map((line) => normalised(line.textContent))).toEqual([mgwfText('mgwf.manual.file', { name: 'mgwf_detail_lora.safetensors', folder: 'loras' })])
+    const fileLine = mgwfText('mgwf.manual.file', { name: 'mgwf_detail_lora.safetensors', folder: 'loras' })
+    expect(normalised(t2i.textContent).split(fileLine), 'the file listed once in the card').toHaveLength(2)
   })
 })

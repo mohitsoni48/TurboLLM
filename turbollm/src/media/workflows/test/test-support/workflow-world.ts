@@ -2,9 +2,11 @@
 // (`MediaBootOptions.workflowManifest`, a file path, plan section 6 "Boot and harness seams"), a ComfyUI install folder
 // (comfy-install: `models/<folder kind>/` and the gate node's `custom_nodes/turbollm_gate`), and either comfy-stub
 // serving its node definition listing, a stopped ComfyUI address, or the harness's test-backend. An app update is a
-// reboot on the same data folder with another `fixtures/manifest-*.json`.
-import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync } from 'node:fs'
+// reboot on the same data folder with another `fixtures/manifest-*.json`. The "shipped manifest run" of checks.md leaves
+// the seam unset (`manifest: SHIPPED`), so the daemon reads the manifest bundled into the build.
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { type Config, ConfigStore } from '../../../../config/config'
 import { freePort } from '../../../../test-support/stand-in-engine'
 import { tmpDir } from '../../../../test-support/tmp'
@@ -13,7 +15,7 @@ import type { ContractClient } from '../../../test/test-support/contract-client'
 import type { EventLog } from '../../../test/test-support/event-log'
 import { bootWithSeam, type MediaDaemon } from '../../../test/test-support/media-boot-seam'
 import type { MediaClock } from '../../../test/test-support/media-daemon'
-import { fixtureManifest, type Manifest, type ManifestModel, mgwfFixturePath, modelFiles, objectInfo } from './mgwf-spec'
+import { fixtureManifest, type Graph, type Manifest, type ManifestModel, mgwfFixturePath, modelFiles, objectInfo } from './mgwf-spec'
 import { WorkflowClient } from './workflow-client'
 
 /** ComfyUI's install folder on this computer, as the gate node install leaves it. */
@@ -44,6 +46,15 @@ export class ComfyInstall {
     const path = this.pathOf(model)
     mkdirSync(dirname(path), { recursive: true })
     copyFileSync(join(modelFiles(), `${model.name}${variant}`), path)
+    return path
+  }
+
+  /** Writes a stand-in file of `bytes` bytes, for a model the generator does not write (the bundled manifest's
+   *  checkpoint: comfy-stub lists files by name only). */
+  placeStandIn(model: Pick<ManifestModel, 'name' | 'folder_kind'>, bytes = 1024): string {
+    const path = this.pathOf(model)
+    mkdirSync(dirname(path), { recursive: true })
+    writeFileSync(path, Buffer.alloc(bytes))
     return path
   }
 
@@ -80,8 +91,36 @@ export function modelNamed(name: string, manifest = fixtureManifest('manifest-v2
 
 export type ComfyState = 'running' | 'stopped'
 
+/** `WorkflowWorldOptions.manifest` for the shipped manifest run: the seam left unset. */
+export const SHIPPED = 'shipped'
+const BUNDLED_MANIFEST = fileURLToPath(new URL('../../manifest/default-workflows.json', import.meta.url))
+
+/** Loader inputs and the folder kind each loads from, for the files a graph names but its manifest entry does not list
+ *  (the bundled manifest lists no model files, SF-38, so its graphs' loader files stand for "every file it names"). */
+const LOADER_FOLDERS: Record<string, [input: string, folderKind: string]> = {
+  CheckpointLoaderSimple: ['ckpt_name', 'checkpoints'],
+  UNETLoader: ['unet_name', 'diffusion_models'],
+  VAELoader: ['vae_name', 'vae'],
+  CLIPLoader: ['clip_name', 'text_encoders'],
+  CLIPVisionLoader: ['clip_name', 'clip_vision'],
+  LoraLoader: ['lora_name', 'loras'],
+}
+
+/** Every loader file the graphs of `manifest` name, once each. */
+export function graphLoaderFiles(manifest: Manifest): Pick<ManifestModel, 'name' | 'folder_kind'>[] {
+  const files = new Map<string, Pick<ManifestModel, 'name' | 'folder_kind'>>()
+  for (const entry of manifest.defaults) {
+    for (const node of Object.values(entry.graph as Graph)) {
+      const loader = LOADER_FOLDERS[node.class_type]
+      const name = loader && node.inputs[loader[0]]
+      if (typeof name === 'string') files.set(`${loader[1]}/${name}`, { name, folder_kind: loader[1] })
+    }
+  }
+  return [...files.values()]
+}
+
 export interface WorkflowWorldOptions {
-  /** A `fixtures/` manifest name or an absolute path; default `manifest-v1.json`. */
+  /** A `fixtures/` manifest name, an absolute path, or `SHIPPED` (seam unset); default `manifest-v1.json`. */
   manifest?: string
   /** ComfyUI answering with its listing, or a local address where nothing listens. Ignored with `backends`. */
   comfy?: ComfyState
@@ -116,7 +155,8 @@ export async function bootWorkflowWorld(options: WorkflowWorldOptions = {}): Pro
   const install = new ComfyInstall()
   const stub = new ComfyStub().serveListing(objectInfo(), install.dir)
   const manifest = resolveManifest(options.manifest)
-  placeModels(install, manifest, options.models ?? 'all')
+  if (manifest === SHIPPED) placeShippedModels(install, options.models ?? 'all')
+  else placeModels(install, manifest, options.models ?? 'all')
   if ((options.comfy ?? 'running') === 'running' && !options.backends) await stub.start()
   else stub.port = await freePort()
   const dataDir = tmpDir('tllm-mgwf-data-')
@@ -131,7 +171,15 @@ export async function bootWorkflowWorld(options: WorkflowWorldOptions = {}): Pro
 }
 
 function resolveManifest(manifest = 'manifest-v1.json'): string {
+  if (manifest === SHIPPED) return SHIPPED
   return manifest.startsWith('/') ? manifest : mgwfFixturePath(manifest)
+}
+
+/** The shipped manifest run's comfy-install: every loader file of the bundled graphs present (checks.md Harness). */
+function placeShippedModels(install: ComfyInstall, which: 'all' | 'none' | readonly string[]): void {
+  if (which === 'none') return
+  const bundled = JSON.parse(readFileSync(BUNDLED_MANIFEST, 'utf8')) as Manifest
+  for (const file of graphLoaderFiles(bundled)) if (which === 'all' || which.includes(file.name)) install.placeStandIn(file)
 }
 
 function placeModels(install: ComfyInstall, manifestPath: string, which: 'all' | 'none' | readonly string[]): void {
@@ -167,7 +215,12 @@ async function boot(options: WorkflowWorldOptions & { manifest: string }, parts:
     })
   }
   const daemon = await bootWithSeam(dataDir, {
-    media: { backends: options.backends, clock: options.clock, platform: 'desktop', workflowManifest: options.manifest },
+    media: {
+      backends: options.backends,
+      clock: options.clock,
+      platform: 'desktop',
+      workflowManifest: options.manifest === SHIPPED ? undefined : options.manifest,
+    },
     boot: {},
   })
   let stopped = false
@@ -187,7 +240,7 @@ async function boot(options: WorkflowWorldOptions & { manifest: string }, parts:
     workflows: new WorkflowClient((method, path, body) => client.call(method, path, body)),
     stub,
     install,
-    manifestPath: options.manifest,
+    manifestPath: options.manifest === SHIPPED ? BUNDLED_MANIFEST : options.manifest,
     subscribe: (headers = {}) => daemon.subscribe(headers),
     async reboot(changes = {}) {
       await stop(false)

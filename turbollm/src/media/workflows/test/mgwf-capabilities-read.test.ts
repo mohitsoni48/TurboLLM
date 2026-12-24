@@ -7,7 +7,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { test, type TestContext } from 'node:test'
 import { srcPath } from '../../test/test-support/seam'
 import { bootCapabilitiesPair, HOST_MACHINE } from './test-support/capabilities-pair'
-import { FIELDS, fixtureManifest, IMAGE_PRESETS, MGWF_VALUES, mgwfFixtureBytes, MODES, VIDEO_PRESETS } from './test-support/mgwf-spec'
+import { FIELDS, fixtureManifest, IMAGE_PRESETS, IMAGE_PRESETS_SD15, MGWF_VALUES, mgwfFixtureBytes, MODES, NATIVE_SD15, VIDEO_PRESETS } from './test-support/mgwf-spec'
 import { ModelHost } from './test-support/model-host'
 import { type WorkflowCapabilitiesAnswer, type WorkflowCapabilityAnswer, workflowIn } from './test-support/workflow-client'
 import { bootWorkflowWorld, modelNamed, type WorkflowWorld, type WorkflowWorldOptions } from './test-support/workflow-world'
@@ -55,10 +55,11 @@ test('MGWF-C-060.1 the capabilities read returns four modes, each with an active
   }
 })
 
-test('MGWF-C-060.2 the default text to image workflow reports width and height on the image side range with multiple 16 and the image presets, square default', async (t) => {
+test('MGWF-C-060.1 the test manifest’s default text to image workflow reports native 512 × 512, width and height on the image side range with multiple 16, and the presets it lists (value:mgwf.preset.image_sd15, square default)', async (t) => {
   const w = await world(t)
-  const t2i = workflowIn(await read(w, 'MGWF-C-060.2'), 'text_to_image', 'default.text_to_image')
+  const t2i = workflowIn(await read(w, 'MGWF-C-060.1'), 'text_to_image', 'default.text_to_image')
   const [low, high] = MGWF_VALUES.imageSideRange
+  assert.deepEqual((t2i as WorkflowCapabilityAnswer & { native?: unknown }).native, NATIVE_SD15, 'the native size the manifest entry states')
   for (const side of ['width', 'height'] as const) {
     assert.deepEqual(
       pick(t2i.fields[side], ['supported', 'min', 'max', 'multiple']),
@@ -66,7 +67,7 @@ test('MGWF-C-060.2 the default text to image workflow reports width and height o
       `${side} is supported on value:mgwf.image.side_range with value:mgwf.size.multiple`,
     )
   }
-  assert.deepEqual(t2i.presets, IMAGE_PRESETS.map((p) => ({ ...p, default: p.name === 'square' })), 'value:mgwf.preset.image, square default')
+  assert.deepEqual(t2i.presets, IMAGE_PRESETS_SD15.map((p) => ({ ...p, default: p.name === 'square' })), 'vector mgwf_presets/ps-001: as manifest-v1 lists them')
 })
 
 test('MGWF-C-061.1 the default text to video workflow lists the three video presets with landscape as default and its frames per second', async (t) => {
