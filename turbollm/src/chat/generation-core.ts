@@ -38,6 +38,7 @@ import { shouldEmitBenchResult, benchRateLimitKey, MIN_GEN_TOKENS_FOR_BENCH } fr
 import { resolveProfile, type LoadProfile } from '../models/profile'
 import type { ModelInfo } from '../engines/manager'
 import { litertLmPrefillStats } from '../engines/litert-lm'
+import { isShortDefaultEngineKind } from '../engines/catalog'
 import { engineErrorReason, engineErrorText, streamChunkError } from '../engines/engine-error'
 import { engineWithholdsTools } from '../engines/compat'
 import { LITERT_LM_RESEARCH_NOTE, litertLmIgnoredFieldsNote, litertLmSamplingNote, litertLmToolsFor } from '../engines/litert-lm-request'
@@ -51,6 +52,7 @@ import { type NotRunReason, showsNotRun } from '../tools/not-run-tool'
 import type { ToolDefinition } from '../tools/tool-registry'
 import { type ParkedCall, settleParkedCalls } from './tool-parking'
 import { readToolArguments } from './tool-arguments'
+import { askForContextReplyLength } from './reply-length'
 
 /** Said once per turn when the in-app SDK engine is sent none of the turn's tools (ADR-447 point 7). */
 const SDK_TOOLS_WITHHELD_NOTE = 'The in-app engine does not run tools, so the tools were not sent.'
@@ -178,6 +180,10 @@ export interface GenerationTurn {
    *  it can replace the model, the messages or the stream fields. Unset: conv.sampling, mapped here and sent over
    *  them, as the live chat always has. */
   engineSampling?: { fields: Record<string, unknown>; stop: string[] | undefined }
+  /** 'fillContext': a chat conversation turn, which on a local engine that ends replies at a short default length of
+   *  its own asks for a length that fills the context when no explicit max tokens applies (CHEF-C-114). Unset: every
+   *  request keeps today's length (routines, the extension path). */
+  replyLength?: 'fillContext'
 }
 
 /** A tool call of the round, before it runs. */
@@ -319,6 +325,11 @@ export async function runGenerationCore<S = never>(d: Deps, turn: GenerationTurn
   }
   /** LoopOptions.interruptedTail 'asStreamed': the reply is what the sink was sent. */
   const replyAsStreamed = loop.interruptedTail === 'asStreamed'
+  const fillsContext = turn.replyLength === 'fillContext' && isShortDefaultEngineKind(engineKind)
+  /** CHEF-C-114: each request of the turn, a linked host's excepted, asks for its own context length. */
+  const askReplyLength = (body: Record<string, unknown>): void => {
+    if (fillsContext && !upstream.remote) askForContextReplyLength(body, upstream.ctxMax)
+  }
 
   // ── Agentic tool loop ──────────────────────────────────────────────────────
   // engineMessages is extended each round with tool results. Start from ctx copy
@@ -612,6 +623,7 @@ export async function runGenerationCore<S = never>(d: Deps, turn: GenerationTurn
         else reqBody.tool_choice = { type: 'function', function: { name: 'web_search' } }
       }
 
+      askReplyLength(reqBody)
       requesting = true
       const res = await callChatUpstream(upstream, reqBody, ac.signal, undefined, ledgers ? d : undefined)
       requesting = false
@@ -1063,6 +1075,7 @@ export async function runGenerationCore<S = never>(d: Deps, turn: GenerationTurn
       iterMessages.push({ role: 'user', content: 'Please now write your final answer based on what you found.' })
       // Streamed whatever the turn's transport: this pass reads a stream.
       const reqBody = buildEngineRequest({ ...shaping, jsonTransport: false }, iterMessages, 'none')
+      askReplyLength(reqBody)
 
       requesting = true
       const res = await callChatUpstream(upstream, reqBody, ac.signal, undefined, ledgers ? d : undefined)

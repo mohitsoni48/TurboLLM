@@ -59,7 +59,8 @@ export interface GenerationCtx {
 export async function runGeneration(d: Deps, emit: EmitSink, ctx: GenerationCtx): Promise<void> {
   const { convId, conv, assistantMsg, upstream, ac } = ctx
   const media = chatMediaTurn(d, { convId, replyId: assistantMsg.id, credential: ctx.mediaCredential, emit, requestedModel: ctx.requestedModel, signal: ac.signal })
-  const outcome = await runGenerationCore(d, ctx, {
+  // A chat conversation turn: on an engine with a short default reply length it asks for one that fills the context.
+  const outcome = await runGenerationCore(d, { ...ctx, replyLength: 'fillContext' }, {
     sink: emit,
     onGenerationPark: (parked) => d.chatTurns.setGenerationPark(ac, parked, !upstream.remote),
     resumeAfterParking: media.resume,
