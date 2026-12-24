@@ -20,6 +20,12 @@ const NOTICE = chefString('chef.reply.empty')
 const WINDOW = 40960
 const reasoningOnly = (tokens: number): EngineReply => ({ steps: [{ reasoning: tokens }] })
 
+/** A history message's text without the reasoning the history builder folds in as `<think>` blocks, which a new chat
+ *  does by default (preserveThinking) and CHEF-C-115 leaves unchanged. */
+function visibleText(content: unknown): string {
+  return typeof content === 'string' ? content.replace(/<think>[\s\S]*?<\/think>\s*/g, '') : JSON.stringify(content)
+}
+
 function isMarked(stats: Record<string, unknown> | undefined): boolean {
   return stats?.[NO_ANSWER] === true
 }
@@ -97,7 +103,7 @@ describe('flow:chef-empty-reply-notice (daemon half)', () => {
     const next = daemon.engine.bodies()[2]
     const messages = next.messages as { role: string; content: unknown }[]
     const empty = messages.filter((m) => m.role === 'assistant')
-    assert.deepEqual(empty.map((m) => m.content), [''], 'the empty reply is sent as an assistant message with content ""')
+    assert.deepEqual(empty.map((m) => visibleText(m.content)), [''], 'the empty reply is sent as an assistant message whose visible text is ""')
     const raw = JSON.stringify(next)
     for (const sentence of NOTICE.split(/(?<=\.) /)) assert.equal(raw.includes(sentence), false, `the request holds no "${sentence}"`)
   })

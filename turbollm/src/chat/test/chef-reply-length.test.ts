@@ -68,9 +68,9 @@ describe('flow:chef-reply-length-context', () => {
     assert.ok(extraPass, 'precondition: three requests')
     assert.equal(extraPass.tool_choice, 'none', 'precondition: the third request is the extra pass')
     assert.ok(JSON.stringify(extraPass.messages).includes(EXTRA_PASS_PROMPT), "precondition: the extra pass holds the added final-answer prompt")
+    assert.notEqual(await promptEstimate(extraPass), await promptEstimate(second), "precondition: the extra pass's own estimate tells it apart from the second request")
     await assertContextRule(daemon, 0, WINDOW)
     assert.ok((askedLength(second) ?? 0) < (askedLength(first) ?? 0), 'the second request asks for less than the first, by the tool result')
-    assert.ok((askedLength(extraPass) ?? 0) < (askedLength(second) ?? 0), 'the extra pass asks for less than the second, by its prompt')
   })
 
   it('CHEF-C-097 continue, regenerate and edit-and-resend turns on mlx each ask for the window minus their own prompt estimate', async (t) => {

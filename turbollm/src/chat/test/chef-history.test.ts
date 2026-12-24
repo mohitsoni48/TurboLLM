@@ -20,6 +20,7 @@ import {
   fileAt,
   fixCriteriaNamed,
   git,
+  isAncestor,
   isChangeCommit,
   isCharacterisationFile,
   isTestFile,
@@ -29,6 +30,7 @@ import {
   MOVED_WORKFLOW_TESTS,
   namesAny,
   NSFW_BLUR_BRANCH,
+  nsfwBlurTip,
   REPO,
   runOnBase,
   testBlocks,
@@ -119,9 +121,10 @@ describe('inspect:chef-suites-and-branch', () => {
 
   it('CHEF-C-002.3 the branch descends from the media-generation nsfw-blur branch of the web target and none of its commits is on main', () => {
     const head = chefHead()
-    assert.doesNotThrow(() => git('merge-base', '--is-ancestor', NSFW_BLUR_BRANCH, head), `${head.slice(0, 8)} descends from ${NSFW_BLUR_BRANCH}`)
-    const own = Number(git('rev-list', '--count', `${NSFW_BLUR_BRANCH}..${head}`))
-    const notOnMain = Number(git('rev-list', '--count', `${NSFW_BLUR_BRANCH}..${head}`, '--not', MAIN_BRANCH))
+    const nsfwBlur = nsfwBlurTip(head)
+    assert.ok(isAncestor(nsfwBlur, head), `${head.slice(0, 8)} descends from ${NSFW_BLUR_BRANCH} (${nsfwBlur.slice(0, 8)} in its history)`)
+    const own = Number(git('rev-list', '--count', `${nsfwBlur}..${head}`))
+    const notOnMain = Number(git('rev-list', '--count', `${nsfwBlur}..${head}`, '--not', MAIN_BRANCH))
     assert.ok(own > 0, 'the branch holds commits of its own')
     assert.equal(notOnMain, own, `${own - notOnMain} of the branch's commits are reachable from ${MAIN_BRANCH}`)
   })

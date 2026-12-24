@@ -3,7 +3,9 @@
 //
 // Conventions the checks rely on (stated for the implementer, from CHEF-C-100 and the seam plan section 2):
 // - The branch head is HEAD on the branch itself; on a tree that merged the branch (an integration branch), it is the
-//   second parent of the merge on HEAD's first-parent line that brought the branch in (chefHead). Every check reads
+//   second parent of the merge on HEAD's first-parent line that brought the branch in (chefHead).
+// - The nsfw-blur branch is read where the history holds it (nsfwBlurTip): the branch itself, or, after a rewrite of
+//   author identity only (git filter-branch leaves the branch on the commit it had), its rewritten copy. Every check reads
 //   the branch up to its head, so features merged beside it are not judged as its changes.
 // - The base is the first-parent parent of the branch's first `test(chat-engine-fixes)` commit (CHEF_BASE overrides).
 // - A change commit is a non-merge first-parent commit since the base that changes program source (a file under
@@ -97,10 +99,38 @@ export function firstParentCommits(from: string): Commit[] {
 /** The chat-engine-fixes branch head (see the conventions above). */
 export function chefHead(): string {
   if (firstChefTestCommit('HEAD')) return git('rev-parse', 'HEAD')
-  const merges = lines(git('rev-list', '--first-parent', '--merges', `${NSFW_BLUR_BRANCH}..HEAD`))
+  const merges = lines(git('rev-list', '--first-parent', '--merges', `${nsfwBlurTip('HEAD')}..HEAD`))
   const merge = merges.find((hash) => firstChefTestCommit(`${hash}^2`) !== undefined)
   if (!merge) throw new Error('no test(chat-engine-fixes) commit since the nsfw-blur branch, on HEAD or on a branch it merged')
   return git('rev-parse', `${merge}^2`)
+}
+
+/** The nsfw-blur branch's tip as `head`'s history holds it: the branch when `head` descends from it, else the one
+ *  ancestor of `head` with the tip's tree, author date and message, the copy an author-identity rewrite leaves (the
+ *  repository's `refs/original` records such a filter-branch run). Throws when `head` holds neither. */
+export function nsfwBlurTip(head: string): string {
+  const tip = git('rev-parse', NSFW_BLUR_BRANCH)
+  if (isAncestor(tip, head)) return tip
+  const identity = (commit: string) => git('log', '-1', '--format=%T %at%n%B', commit)
+  const tipIdentity = identity(tip)
+  const tree = git('rev-parse', `${tip}^{tree}`)
+  const copies = lines(git('log', '--format=%H %T', head))
+    .filter((line) => line.endsWith(` ${tree}`))
+    .map((line) => line.slice(0, 40))
+    .filter((commit) => identity(commit) === tipIdentity)
+  if (copies.length !== 1) throw new Error(`${head} holds neither ${NSFW_BLUR_BRANCH} nor one rewritten copy of it (${copies.length} found)`)
+  return copies[0]
+}
+
+/** Whether `ancestor` is reachable from `descendant`; any git failure other than "not an ancestor" propagates. */
+export function isAncestor(ancestor: string, descendant: string): boolean {
+  try {
+    git('merge-base', '--is-ancestor', ancestor, descendant)
+    return true
+  } catch (error) {
+    if ((error as { status?: number }).status === 1) return false
+    throw error
+  }
 }
 
 /** The CHEF base commit (see the conventions above). */
@@ -113,7 +143,7 @@ export function chefBase(): string {
 
 /** The oldest `test(chat-engine-fixes)` commit on `head`'s first-parent line since the nsfw-blur branch. */
 function firstChefTestCommit(head: string): string | undefined {
-  const firstParent = lines(git('log', '--first-parent', '--reverse', '--format=%H %s', `${NSFW_BLUR_BRANCH}..${head}`))
+  const firstParent = lines(git('log', '--first-parent', '--reverse', '--format=%H %s', `${nsfwBlurTip(head)}..${head}`))
   return firstParent.find((line) => line.slice(41).startsWith('test(chat-engine-fixes)'))?.slice(0, 40)
 }
 
