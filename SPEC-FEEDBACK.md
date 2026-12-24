@@ -2444,3 +2444,44 @@ The brief forbids a new shared helper outside `code/` and `ext/`, so the Code an
 - Test follow-up still owed (RTMD-IMPL-CX-SF-1, second bullet): the chat agent route suite's body-reader scan should name `readChatBody`, `readCodeBody`, `readExtBody` and `readJsonRequest`.
 - Test follow-up (RTMD-C-014.4 measure:rtmd-module-size): its last assertion wants every inventory route registered from a source-probe module, but the inventory lists the conversation import, folder file, message-part retry/details and chat export routes, which the spec's Scope keeps in their own modules outside the chat route groups (`chat/chat-import-routes.ts`, `chat/folder-file-routes.ts`, the media gallery export modules), covered only by the inventory check (RTMD-C-001). Moving them would be outside the target, so the product keeps them where they are; the check (or the probe) should exclude or list those modules.
 - Observed, not route-modules: `api/downloads-hf-routes.test.ts` "registerDownloadsHfRoutes mounts its routes in their registration order" and `api/routes.route-table.test.ts` "registerApi mounts every /api/v1 route in its original registration order" fail identically on the base commit 318d449b (the four `/api/v1/downloads/:id` routes are registered twice); neither file changed in this feature.
+
+## media-generation/gallery · web-typescript (implementation contract revision 26, planning)
+
+Raised while planning the revision 26 criteria (docs/dexter/media-generation-gallery-web-typescript-plan.md, section 7). Nothing below is built.
+
+### MGGL-R26-SF-1: What Media does after a file is picked from its Import (MGGL-W-005.3, MGGL-W-005.4)
+
+- **Status:** Open. Blocks the import wiring in the Media screen; nothing else waits on it.
+- **The gap:** MGGL-W-005 gives Media's toolbar the same controls as Chat's, Import included. MGGL-W-005.4 says choosing Import "opens the existing import picker". Today Media has no Import: `WorkspaceTwoColumnShell` never passes `onImport`, and `ConversationSidebar.tsx:615` hides the button without it. In Chat, a finished import opens the new chat (`ChatScreen` `handleSelect`). Its progress, the skipped-files line (`mggl.import.result`), the refusal dialog on a forwarding device and the model-mismatch banner all live in ChatScreen's state. The spec does not say what Media shows during and after an import.
+- **Options:**
+  1. Media runs the import itself, shows its progress, result line and refusal dialog on the Media screen, and opens the new chat when it succeeds with nothing to report. A skipped-files result then stays on Media with the chat one click away.
+  2. Media runs the upload and, on success, opens the new chat, handing the result (skipped count, model mismatch) to the chat screen through the route's state, so the same lines appear there as after an import from Chat. A refusal dialog stays on Media.
+  3. Media's Import first switches to Chat and opens the picker there. Not possible: a file chooser needs the user's gesture, which a navigation loses.
+- **Recommendation:** option 2, which behaves as Chat's Import does.
+
+### MGGL-R26-SF-2: Which string names the tile menu button (MGGL-C-065.5, MGGL-C-061.1, MGGL-C-109)
+
+- **Status:** Open. Blocks only the button's accessible name; the rest of MGGL-C-065 can be built.
+- **The gap:** MGGL-C-065.5 needs the menu button labelled, and a11y:mggl-tile-menu needs "a non-empty accessible name that names the action". The Strings table has no key for it. Today the button is `aria-hidden` and has no name. Every gallery text must come from a `mggl.` or `mgen.` key (MGGL-C-061.1).
+- **Options:** (1) reuse `string:mggl.sidebar.more` ("More actions"), so each tile's button reads "More actions" and the tile's own label gives the context; (2) a new key such as `string:mggl.tile.menu` ("Actions for this {type}"), filled with the type word; (3) a new key that names the item ("Actions for {label}"), which repeats the long tile label on every button.
+- **Recommendation:** option 1 or 2.
+
+### MGGL-R26-SF-3: The visible text of the items in the More actions menu (MGGL-W-005.4)
+
+- **Status:** Open, low stakes. Does not block the layout.
+- **The gap:** in the toolbar, New chat, New folder and Import are icon buttons whose only text is an English `title` ("New chat (Ctrl+N)", "New folder", "Import chat (.turbollm-chat.json or OpenAI JSON)"), not string keys. Once they move into `string:mggl.sidebar.more`, each needs visible item text. The spec names only the menu's own key.
+- **Options:** (1) the items show the existing `title` texts unchanged (the chat list is not a gallery surface under MGGL-C-061.1); (2) new `mggl.sidebar.*` keys for the three items.
+- **Recommendation:** option 1, with the long Import title shortened to "Import chat" in the menu and the file kinds kept in the tooltip.
+
+### MGGL-R26-SF-4: The shape of the tile's picture area (MGGL-C-065, MGGL-C-111)
+
+- **Status:** Open, low stakes. Does not block; every shape passes the checks.
+- **The gap:** the Assumption fixes "one shape across the grid" but not which shape. Today's tile is 200 px tall in columns of at least 180 px, close to square, with the caption over the picture.
+- **Options:** (1) a square picture area with the caption strip below it, so a tile is a little taller than wide; (2) a 4:3 picture area, which wastes less space on landscape images and more on portrait ones; (3) keep the tile 200 px tall overall, so the picture area is shorter than wide.
+- **Recommendation:** option 1. A square gives every aspect ratio the same worst-case side bars.
+
+### MGGL-R26-SF-5: checks.md's revision 24 feasibility note on the list toolbar is inaccurate (informational)
+
+- **Status:** Informational.
+- **The note:** "Media renders the same sidebar through `components/WorkspaceTwoColumnShell.tsx` … so the two toolbars already hold the same controls" (`validation/checks.md:45`).
+- **The code:** Media's toolbar has no Import, because the shell does not pass `onImport` (see MGGL-R26-SF-1). flow:mggl-web-list-toolbar's "every toolbar control present in Chat is present in Media" fails on the shipped build for that reason, as well as for the field width the note does name.

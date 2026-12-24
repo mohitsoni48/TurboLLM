@@ -2761,3 +2761,45 @@ Status of RTMD-IMPL-CX-RP-1 after the integration: the Code (`readCodeBody`), ex
 - **Safety net:** golden:mgwf-section-layout's relations run against two other categories as well, and the existing `SettingsScreen*.test.tsx` suites.
 - **Size and risk:** every Settings section file; visual only, no behaviour or persisted format.
 - **Blocks this feature?** No. The Workflows implementation can introduce the shared blocks and use them; migrating the other sections is the rest of this proposal.
+
+# Raised by media-generation/gallery (web-typescript, contract revision 26 planning)
+
+## MGGL-R26-RP-1: The string lookup finds a missing key by comparing the answer with the key, across three chained hooks
+
+- **Where:** `turbollm/web/src/media/gallery/mggl-strings.ts:76-85`, `turbollm/web/src/media/chat/mgch-strings.ts` (`useMgchText`), `turbollm/web/src/media/mgen-strings.ts:115-118`.
+- **Problem:** each prefix's hook calls the one below it and treats "the answer equals the key" as "missing", then fills its own English text (Errors: a sentinel value as a signal). A translation whose text equals its key is indistinguishable from a missing one. Revision 26 adds plural forms, which need the raw template before filling, a fourth thing this chain has to carry.
+- **Evidence:** the gallery's plural lookup has to call `t(key)` with no values to get the raw template, relying on `fillTemplate` leaving unknown placeholders in place.
+- **Proposal:** one catalogue lookup, `lookup(key): string | undefined`, over the provider's catalogue and then the merged English tables of every prefix. `text(key, values)` and `countText(key, count, values)` are built on it.
+- **Safety net:** `mgen-strings.test.tsx`, `mgen-strings.vectors.test.ts`, the gallery and chat strings suites and the pseudo-locale checks, all passing unchanged before the change.
+- **Size and risk:** three files and their callers' imports. Low.
+- **Blocks this feature?** No.
+
+## MGGL-R26-RP-2: The sidebar resize handle swallows storage errors and cannot be used by keyboard
+
+- **Where:** `turbollm/web/src/screens/chat/SidebarResizeHandle.tsx:19-26` (`readSavedSidebarWidth`, `catch` returning 224), `:57-61` (empty `catch` around `localStorage.setItem`), `:67-74` (`role="separator"` with no `tabIndex`, `aria-valuenow`, `aria-valuemin`, `aria-valuemax` or key handling).
+- **Problem:** two failures are swallowed with no trace (Errors). A focusable-looking separator cannot be focused or moved by keyboard (Accessibility). The width bound is read from `window` inside the module rather than passed in, so the shells cannot clamp again on resize (suspected bug SB-7 of the gallery plan).
+- **Evidence:** a disabled or full storage silently loses the chosen width on every visit. Keyboard users cannot resize the sidebar at all.
+- **Proposal:** a `useSidebarWidth()` hook owning the saved width, its clamp on window resize and a visible-once warning when storage fails; the handle becomes a focusable separator with value attributes and ArrowLeft/ArrowRight steps.
+- **Safety net:** characterisation tests of the saved-width read and write and of the drag, in the ChatScreen and workspace media mode suites.
+- **Size and risk:** one file plus the two shells that use it (ChatScreen, WorkspaceTwoColumnShell). Low.
+- **Blocks this feature?** No.
+
+## MGGL-R26-RP-3: The chat result frame and the gallery viewer frame compute the same fit
+
+- **Where:** `turbollm/web/src/media/chat/result-frame.ts` (planned on `fix/media-chat-web-typescript`, MGCH-C-093) and `turbollm/web/src/media/gallery/viewer-frame.ts` (planned here, MGGL-C-067).
+- **Problem:** both scale an item's recorded width and height to a maximum height and a column width and set the frame's aspect ratio (Structure: one source of truth). They are built in parallel on two branches, so neither can import the other now.
+- **Evidence:** a fix to one, such as the decoded-size fallback for a record with no size, would have to be made twice.
+- **Proposal:** once both branches are merged, one `mediaFrame(size, maxHeightPx)` in `web/src/media/`, used by both; each keeps its own maximum.
+- **Safety net:** the `mgch_result_frame` vector test and the gallery viewer-fit browser checks.
+- **Size and risk:** two small pure modules and their two callers. Low.
+- **Blocks this feature?** No.
+
+## MGGL-R26-RP-4: The Workspace mode control repeats each segment's markup for the active and inactive cases
+
+- **Where:** `turbollm/web/src/components/WorkspaceModeTabs.tsx:91-117` (`SegmentRow`), and the rail at `:120-139`.
+- **Problem:** the active segment is a `span` and the others are `Link`s. The two branches copy the layout classes and content (copy-paste). Revision 26's equal widths, icons-only fallback and test IDs would have to be added to both branches.
+- **Evidence:** the earlier `flex-auto`/`px-1.5` tuning had to be made in both branches; a missed one would make the active segment a different width (MGGL-W-001.7).
+- **Proposal:** one `ModeSegment` component that renders a `Link` with `aria-current="page"` when active, or keeps the `span` but takes the shared classes and content from one place.
+- **Safety net:** `WorkspaceModeTabs.test.tsx` and `workspace-mode-characterisation.test.tsx`.
+- **Size and risk:** one file. Low. It can be done as part of the revision 26 change, which rewrites `SegmentRow` anyway.
+- **Blocks this feature?** No.
