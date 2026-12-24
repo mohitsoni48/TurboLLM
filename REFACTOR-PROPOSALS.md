@@ -2811,3 +2811,23 @@ Status of RTMD-IMPL-CX-RP-1 after the integration: the Code (`readCodeBody`), ex
 - **Safety net:** `api-details.test.ts` on the new shape.
 - **Size and risk:** two files.
 - **Blocks this feature?** No.
+
+## MGCH-R20-TA-RP-1 (media-generation/chat): the chat approval wait has no clock seam, so its tests mock the whole daemon's timers
+
+- **Where:** `turbollm/src/tools/approval-gate.ts:54-61` (`setTimeout(..., waitMs)` inside `waitForToolApproval`) and `turbollm/src/tools/execute-with-approval.ts:156-170` (`Date.now()` for `budget.waitedMs`); used by `turbollm/src/chat/media/test/test-support/not-run.ts` (`expireApproval`).
+- **Problem:** the wait's timer and its elapsed time read the global clock directly, not an injected boundary (standard: every outbound effect, including the clock, goes through an injected boundary).
+- **Evidence:** a wait of one minute is the shortest the settings take, so the flow checks of an expired call (MGCH-C-090, .091.3, .092.1, .092.4) enable `t.mock.timers` for `setTimeout` across the in-process daemon while the call reaches the gate, then reset it; every other timer the daemon arms in that window is mocked too and dropped at the reset. It works today only because nothing else the turn needs is timed in that window.
+- **Proposal:** give the chat turn's approval wait a clock port (a `ChatTurnsOptions`-style test option, or `Deps.clock`) that arms the timeout and reads elapsed time; the tests then end the wait through the port.
+- **Safety net:** `chat-routes.approval-wait.test.ts`, `execute-with-approval.test.ts`, `approval-gate.test.ts` and the new `tool-not-run.test.ts`, passing before and after.
+- **Size and risk:** two production files and the boot wiring; Code's ask mode shares `waitForToolApproval` (no limit there).
+- **Blocks this feature?** No.
+
+## MGCH-R20-TA-RP-2 (media-generation/chat): model-script reads a tool result by call ID only
+
+- **Where:** `turbollm/src/chat/media/test/test-support/model-script.ts` (`toolResultFor`, `toolResults`).
+- **Problem:** `toolResultFor(callId)` answers the first result with that ID in the last request that holds one, so two calls sharing an ID (MGCH-R20-SB-9) cannot be told apart through it; `tool-call-ids.test.ts` reads `toolResults()` by position instead.
+- **Evidence:** with call ID `call_0` used in two rounds, `toolResultFor('call_0')` answers the first call's result even after the second ran.
+- **Proposal:** key results by request index and position (`toolResultAt(request, position)`), and keep `toolResultFor` for the unique-ID case with an assertion that the ID is unique in that request.
+- **Safety net:** the tests that call `toolResultFor` (tool-approval, tool-lifecycle, tool-not-run, tool-withheld) passing before and after.
+- **Size and risk:** one test-support file.
+- **Blocks this feature?** No.
