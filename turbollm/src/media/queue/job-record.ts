@@ -26,6 +26,8 @@ export interface JobRecord {
 export interface JobProgress {
   /** A stage within the state, when it has one of its own (`starting_backend`, `reconnecting`); else the state. */
   stage: string | null
+  /** The chat model the job unloads, while it is freeing the GPU (MGEN-C-030.6); else null. */
+  model: string | null
   step: number | null
   total: number | null
   percent: number | null
@@ -34,7 +36,7 @@ export interface JobProgress {
 }
 
 export function emptyProgress(): JobProgress {
-  return { stage: null, step: null, total: null, percent: null, previewSeq: 0, preview: null }
+  return { stage: null, model: null, step: null, total: null, percent: null, previewSeq: 0, preview: null }
 }
 
 /** The end part of a job event and snapshot: media IDs when done, category and reason when failed. */

@@ -192,6 +192,18 @@ the model it names.
 Evidence: `web/src/media/gallery/transfer/chat-export.test.tsx`, `chat-import.test.tsx`,
 `chat-import-characterisation.test.tsx`.
 
+### Plural forms, the themed chat filter and measured layouts (revision 26: MGGL-C-062 to C-067, MGGL-W-001, W-005)
+How: counted strings are looked up by `Intl.PluralRules` category in the catalogue's `one: … / other: …` forms
+(`media/gallery/count-text.ts`), with the number formatted by `Intl.NumberFormat`. There is no i18n library. The chat
+filter is the project's Radix dropdown menu with a radio group (`components/ui/dropdown-menu.tsx`
+`DropdownMenuRadioGroup` and `DropdownMenuRadioItem`, `media/gallery/ChatFilterSelect.tsx`), not a native `<select>`,
+so it takes the theme. The workspace mode row and the list toolbar measure themselves with a `ResizeObserver` and
+decide through pure layout functions (`components/mode-row-layout.ts`, `screens/chat/list-toolbar-layout.ts`). The
+tile grid and the viewer's media area are laid on whole pixels from the measured width (`GalleryGrid.tsx`
+`tileColumns`, `viewer-frame.ts` `wholePixelFrame`).
+Evidence: `count-text.test.ts`, `gallery-chat-filter.test.tsx`, `mode-row-layout.test.ts`,
+`list-toolbar-layout.test.ts`, `web/e2e/mggl/test/*.e2e.ts`.
+
 
 ## media-generation/nsfw-blur (`docs/dexter/media-generation-nsfw-blur-web-typescript-plan.md`)
 
@@ -397,3 +409,35 @@ stream in `holdOpen` (lanAuth's admission, as every SSE stream) and, through the
 (`ConfigStore.onUpdate` plus `keyHashStillAccepted(hash, d, { ext: true })`), aborts it once its key is no longer
 accepted; abort closes only the subscription, so the run goes on. No library, no change to `auth.ts`.
 Evidence: `src/rtmd/test/ext-revoked-stream.test.ts` (E1 from a LAN peer and from the host, E2 kept open).
+
+## media-generation revision 48 and gpu-guard-split revision 10 slice (the model reload after a render, the backend rows)
+
+### The pending reload is one plain state record (MGEN-C-116)
+How: `src/engines/pending-reload.ts` is a class that does no I/O. Its `apply(op)` returns the effects: start, log,
+report and clear. `ModelReload` (`comfy-guard-reload.ts`) feeds it the holder count, the unload, each attempt's
+outcome, the user's load and load again, and then carries out the effects. `ReloadStarter`
+(`comfy-guard-reload-attempt.ts`) runs the start. No library added.
+Evidence: `src/media/test/vectors-pending-reload.test.ts` and the guard reload outcome suite.
+
+### Reload failures go on the existing event channel, gated per credential (MGEN-C-036.7, SF-7)
+How: `src/services/event-channel.ts` joins the media feed with a reload feed. The reload feed writes the guard's
+listener calls as `engine.reload_failed` and `engine.reload_cleared`, and opens only for the owner or a credential
+that holds `models:load`. lanAuth admits `models:load` to `/api/v1/events`. `POST /api/v1/engine/reload-again` is
+registered beside the channel (`src/api/reload-routes.ts`), so `registerApi`'s route table stays the same.
+Evidence: the parent reload flows (SF-7, pr-008, pr-013, SF-5).
+
+### Web: the notice reads TanStack Query, with no new store
+How: `lib/reload-stream.ts` keeps the last reload event in the query cache under `['reload-event']`. `ReloadNotice`
+shows the newer of that event and the status read's `engine.reloadFailure`. A dismiss is saved in `localStorage`.
+`components/SettingRow.tsx` holds the General row layout's classes and the `data-part` markers.
+Evidence: the web reload notice and backend rows suites, and the row layout end-to-end test.
+## media-generation/chat revision 20 (`docs/dexter/media-generation-chat-web-typescript-plan.md`)
+
+### Markdown image sources checked with the platform URL parser (MGCH-C-095, MGCH-C-112)
+
+- **Decision:** a chat reply's markdown image loads only when `URL.canParse(src)` holds and the parsed URL's protocol is `http:` or `https:` with a host (`turbollm/web/src/screens/chat/markdown-image-source.ts`). Any other source renders its alt text through react-markdown's `img` component override, which is set only for chat replies (`ReplyMarkdown`).
+- **Why:** the WHATWG parser is what the browser itself uses for `src`, so a relative, protocol-relative, `data:`, `blob:` or `file:` source cannot slip through a hand-written pattern. No library is added.
+
+### The result frame bound in CSS (MGCH-C-093)
+
+- **Decision:** the frame's width is `min(100% + 2 × card inset, width at the height bound)` with `aspect-ratio`, and a negative side margin clamped to the card inset (`GenerationResult.tsx`, `frameStyle`). The column bound needs no measuring in script and holds on resize.

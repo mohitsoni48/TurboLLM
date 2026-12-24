@@ -19,7 +19,8 @@ import { featureForPath } from './telemetry/feature-map'
 import { registerTerminalRoutes } from './terminal/terminal-routes'
 import { registerRoutineRoutes } from './routines/routine-routes'
 import { registerEventsRoutes } from './events/events-routes'
-import { mediaChannel } from './media/http/media-channel'
+import { eventChannel } from './services/event-channel'
+import { registerReloadRoutes } from './api/reload-routes'
 import { registerMedia } from './media/http/register-media'
 import { invalidateOnWrite } from './events/write-invalidation'
 import { lanAuth, codeAuth, appSecretProof, isTunneled, localPort } from './auth'
@@ -184,7 +185,8 @@ export function createApp(d: Deps, opts: { gateway?: GatewayOptions } = {}): Hon
   registerTerminalRoutes(app, d)
   registerRoutineRoutes(app, d)
   registerGateway(app, d, opts.gateway)
-  registerEventsRoutes(app, mediaChannel(d))
+  registerEventsRoutes(app, eventChannel(d))
+  registerReloadRoutes(app, d)
   if (d.media) registerMedia(app, d, d.media)
 
   // External chat API (spec 27) — flag-gated off by default (config.ts's `api.ext.enabled`);

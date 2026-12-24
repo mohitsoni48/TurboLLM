@@ -1,11 +1,12 @@
 // The Workspace mode control, shared by the Workspace sidebar and the text classification playground's own left
-// column so the two cannot drift. Chat | Code | Routines sit in one row; whenever the user has a text classification
-// model, "Text classification" is a full-width second row of the same bordered control (ADR-444, amended
-// 2026-09-25) — the sidebar is 224px wide, too narrow for a fourth segment. While a Jev model has taken the
-// Workspace over (ADR-434 (i)(1)), Chat, Code and Routines are unreachable, so only that row is left. Media (the
-// gallery of generated images and videos, media-generation/gallery MGGL-W-001.4) is a full-width row of its own
-// directly below the work row, above the text classification row, and gone with the work row during a takeover.
+// column so the two cannot drift. Chat | Code | Routines | Media (the gallery of generated images and videos,
+// media-generation/gallery MGGL-W-001.6 to .9) share one row of equal segments; whenever the user has a text
+// classification model, "Text classification" is a full-width second row of the same bordered control (ADR-444,
+// amended 2026-09-25). While a Jev model has taken the Workspace over (ADR-434 (i)(1)), Chat, Code, Routines and
+// Media are unreachable, so only that row is left. When a label does not fit its share, every segment of the row shows
+// its icon only (mode-row-layout.ts).
 import { AlarmClock, FlaskConical, Images, MessageSquare, SquareTerminal, type LucideIcon } from 'lucide-react'
+import { useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { track } from '../lib/api'
 import { TEXT_CLASSIFICATION_PATH, hasTextClassifier, jevPresence, modelsOnceScanned } from '../lib/jev-mode'
@@ -16,33 +17,73 @@ import { loadedSystemOneModel } from '../lib/systemone-model'
 import type { ModelEntry, Status } from '../lib/types'
 import { cn, readLastChatConvId, readLastCodeSessionId } from '../lib/utils'
 import { MEDIA_PATH, type WorkspaceMode, workspaceModeOf } from '../lib/workspace-mode'
+import { MEDIA_MODE, modeRowLayout, TEXT_CLASSIFICATION_MODE, type TextClassificationState } from './mode-row-layout'
+import { SEGMENT_CLASS, useModeRowFit } from './use-mode-row-fit'
 
-type ModeTab = { mode: WorkspaceMode; href: string; label: string; icon: LucideIcon; onOpen?: () => void }
+type ModeTab = { mode: WorkspaceMode; href: string; label: string; icon: LucideIcon; testId?: string; onOpen?: () => void }
+
+interface ModeChoices {
+  work: ModeTab[]
+  media: ModeTab
+  textClassification: ModeTab
+  textClassificationState: TextClassificationState
+}
 
 export function WorkspaceModeTabs({ collapsed = false }: { collapsed?: boolean }) {
-  const rows = useModeRows()
+  const choices = useModeChoices()
   const active = workspaceModeOf(useLocation().pathname)
+  const [control, setControl] = useState<HTMLDivElement | null>(null)
+  const fit = useModeRowFit(control)
   // The collapsed rail keeps its Chat | Code | Routines | Text classification icons: Media is specified for the expanded
   // control only (MGGL-W-001.4), and the rail's own test pins its icons (gallery SPEC-FEEDBACK SF-39).
-  if (collapsed) return <RailIcons tabs={rows.flat().filter((tab) => tab.mode !== 'media')} active={active} />
+  if (collapsed) return <RailIcons tabs={railTabs(choices)} active={active} />
+  const rows = modeRowLayout({
+    innerWidth: fit.innerWidth,
+    segments: choices.work.map((tab) => tab.mode),
+    textClassification: choices.textClassificationState,
+    labelNeeds: fit.labelNeeds,
+  })
   return (
-    <div className="flex flex-col divide-y divide-border overflow-hidden rounded-lg border border-border" role="group" aria-label="Workspace mode" data-testid="workspace.mode.control">
-      {rows.map((tabs) => (
-        <SegmentRow key={tabs[0].mode} tabs={tabs} active={active} />
+    <div ref={setControl} className="flex flex-col divide-y divide-border overflow-hidden rounded-lg border border-border" role="group" aria-label="Workspace mode" data-testid="workspace.mode.control">
+      {rows.map((segments) => (
+        <SegmentRow
+          key={segments[0].mode}
+          tabs={segments.map((segment) => tabOf(choices, segment.mode))}
+          labelShown={!fit.measured || segments.every((segment) => segment.labelShown)}
+          active={active}
+        />
       ))}
     </div>
   )
 }
 
-function useModeRows(): ModeTab[][] {
+/** The tab a laid-out segment stands for (the layout names text classification `text_classification`). */
+function tabOf(choices: ModeChoices, mode: string): ModeTab {
+  if (mode === MEDIA_MODE) return choices.media
+  if (mode === TEXT_CLASSIFICATION_MODE) return choices.textClassification
+  const tab = choices.work.find((work) => work.mode === mode)
+  if (!tab) throw new Error(`no workspace mode ${mode}`)
+  return tab
+}
+
+/** The rail's icons: the work modes, then text classification when the user has such a model, alone in a takeover. */
+function railTabs(choices: ModeChoices): ModeTab[] {
+  if (choices.textClassificationState === 'takeover') return [choices.textClassification]
+  return choices.textClassificationState === 'present' ? [...choices.work, choices.textClassification] : choices.work
+}
+
+function useModeChoices(): ModeChoices {
   const status = useStatus().data
   const models = modelsOnceScanned(useModels().data)
-  const workTabs = useWorkTabs()
-  const textClassificationTab = textClassificationTabFor(status, models)
-  const mediaLabel = useMgglText()('mggl.title')
-  if (jevPresence(status, models) === 'loaded') return [[textClassificationTab]]
-  const mediaRow = [mediaTab(mediaLabel)]
-  return hasTextClassifier(status, models) ? [workTabs, mediaRow, [textClassificationTab]] : [workTabs, mediaRow]
+  const work = useWorkTabs()
+  const textClassification = textClassificationTabFor(status, models)
+  const media = mediaTab(useMgglText()('mggl.title'))
+  return { work, media, textClassification, textClassificationState: textClassificationStateOf(status, models) }
+}
+
+function textClassificationStateOf(status: Status | undefined, models: ModelEntry[] | undefined): TextClassificationState {
+  if (jevPresence(status, models) === 'loaded') return 'takeover'
+  return hasTextClassifier(status, models) ? 'present' : 'none'
 }
 
 /** Switching modes returns to the conversation or session last open in that mode, not to its root. */
@@ -54,14 +95,14 @@ function useWorkTabs(): ModeTab[] {
   // "sysinfo hasn't answered yet", and rendering the tab through it would flash Code onto the Android app.
   const codeEnabled = useCodeFeatureEnabled() === true
   return [
-    { mode: 'chat', href: lastPathIn('/workspace/chat', readLastChatConvId()), label: 'Chat', icon: MessageSquare },
+    { mode: 'chat', href: lastPathIn('/workspace/chat', readLastChatConvId()), label: 'Chat', icon: MessageSquare, testId: 'workspace.mode.chat' },
     ...(codeEnabled ? [codeTab()] : []),
     ...(routinesEnabled ? [routinesTab()] : []),
   ]
 }
 
 function codeTab(): ModeTab {
-  return { mode: 'code', href: lastPathIn('/workspace/code', readLastCodeSessionId()), label: 'Code', icon: SquareTerminal }
+  return { mode: 'code', href: lastPathIn('/workspace/code', readLastCodeSessionId()), label: 'Code', icon: SquareTerminal, testId: 'workspace.mode.code' }
 }
 
 function routinesTab(): ModeTab {
@@ -70,7 +111,7 @@ function routinesTab(): ModeTab {
 
 /** The gallery's name is the text of its string key (MGGL-C-061). */
 function mediaTab(label: string): ModeTab {
-  return { mode: 'media', href: MEDIA_PATH, label, icon: Images }
+  return { mode: 'media', href: MEDIA_PATH, label, icon: Images, testId: 'mggl.nav.entry' }
 }
 
 function lastPathIn(section: string, lastOpenId: string | null): string {
@@ -81,37 +122,38 @@ function lastPathIn(section: string, lastOpenId: string | null): string {
  *  names are kept). */
 function textClassificationTabFor(status: Status | undefined, models: ModelEntry[] | undefined): ModeTab {
   const onOpen = layaIsLoaded(status, models) ? () => track('workspace', 'open_laya_playground') : undefined
-  return { mode: 'text-classification', href: TEXT_CLASSIFICATION_PATH, label: 'Text classification', icon: FlaskConical, onOpen }
+  return { mode: 'text-classification', href: TEXT_CLASSIFICATION_PATH, label: 'Text classification', icon: FlaskConical, testId: 'workspace.mode.text_classification', onOpen }
 }
 
 function layaIsLoaded(status: Status | undefined, models: ModelEntry[] | undefined): boolean {
   return loadedSystemOneModel(status, models)?.checkpoints !== undefined
 }
 
-function SegmentRow({ tabs, active }: { tabs: ModeTab[]; active: WorkspaceMode }) {
+/** One row of equal segments (MGGL-W-001.7); when a label does not fit its share, every segment of the row shows its
+ *  icon only, named by its label (MGGL-W-001.8). */
+function SegmentRow({ tabs, labelShown, active }: { tabs: ModeTab[]; labelShown: boolean; active: WorkspaceMode }) {
   return (
-    <div className="flex">
-      {tabs.map(({ mode, href, label, icon: Icon, onOpen }) =>
-        mode === active ? (
-          <span
-            key={mode}
-            aria-current="page"
-            className="flex flex-auto items-center justify-center gap-1 px-1.5 py-1.5 text-[12px] font-medium"
-            style={{ background: 'var(--accent)', color: 'var(--on-accent)' }}
-          >
-            <Icon size={13} /> {label}
+    <div data-testid="workspace.mode.row" className="flex">
+      {tabs.map(({ mode, href, label, icon: Icon, testId, onOpen }) => {
+        const named = labelShown ? {} : { 'aria-label': label, title: label }
+        const content = (
+          <>
+            <Icon size={13} aria-hidden className="shrink-0" />
+            <span data-mode-label={mode} className={labelShown ? 'whitespace-nowrap' : 'sr-only'}>
+              {label}
+            </span>
+          </>
+        )
+        return mode === active ? (
+          <span key={mode} data-testid={testId} aria-current="page" {...named} className={SEGMENT_CLASS} style={{ background: 'var(--accent)', color: 'var(--on-accent)' }}>
+            {content}
           </span>
         ) : (
-          <Link
-            key={mode}
-            to={href}
-            onClick={onOpen}
-            className="flex flex-auto items-center justify-center gap-1 px-1.5 py-1.5 text-[12px] font-medium text-muted transition-colors hover:bg-panel hover:text-ink"
-          >
-            <Icon size={13} /> {label}
+          <Link key={mode} data-testid={testId} to={href} onClick={onOpen} {...named} className={cn(SEGMENT_CLASS, 'text-muted transition-colors hover:bg-panel hover:text-ink')}>
+            {content}
           </Link>
-        ),
-      )}
+        )
+      })}
     </div>
   )
 }

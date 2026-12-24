@@ -2562,3 +2562,373 @@ From the revision 18 seam plan (`docs/dexter/media-generation-workflows-web-type
 - **Built per the owner's fix-now decision:** `mgwf.section.read_error` shows the failure as the section already shows every failed workflow call (`failureText`: the `mgwf.`/`mgen.` text of the error code when one exists, else the code). `mgwf.section.read_retry` reads `string:mgwf.download.retry`.
 - **Visible consequence:** for `forward_unreachable` there is no key without a machine name, so the message is the code "forward_unreachable".
 - **Ask:** a `string:mgwf.` key for this message (for example "The workflows could not be read." with the reason), or confirm `string:mgen.error.forward_unreachable` with the linked host's name.
+
+## media-generation · web-typescript (planning, contract revision 48): model reload after a render and the backend section rows
+
+Raised while writing the seam plan (`docs/dexter/media-generation-web-typescript-plan.md`, section 11). No code was written. Each item blocks only the code named in it.
+
+### MGEN-R48-SF-1: gpu-guard-split vector gg-029 encodes the dropped reload that MGEN-C-036.4 forbids (MGEN-C-036.4, pr-005; GPGS-C-004.4, GPGS-C-005.6)
+
+- **Conflict:** `specs/gpu-guard-split/validation/vectors/gpgs_guard.json` gg-029 says that when "the refusing holder releases before the refusal settles", the model stays suspended with `holders: []` and nothing loaded, and loads only at a later render's release. `mgen_pending_reload` pr-005 says the attempt starts again at once in exactly that case.
+- **Effect:** building MGEN-C-036.4 makes `turbollm/src/engines/comfy-guard.characterisation.test.ts` (gpu-guard-split, phase reviewed) fail on gg-029. The implementer may not change that test.
+- **Options:**
+  - (a) Revise gg-029 to expect the reload (recommended: gg-029 is the manual-test bug, plan SB-4).
+  - (b) Keep gg-029 and drop pr-005.
+
+  Under (b), MGEN-C-036.4 cannot hold.
+
+### MGEN-R48-SF-2: gpu-guard-split gg-033 and gg-034 say an engine no longer selected is only logged; MGEN pr-012 says it is a reported failure (MGEN-C-036.4, .6, .7; GPGS-C-005.3)
+
+- **Conflict:** gg-033 expects the effect `log not reloading model-m: llama.cpp not selected` and no warning. gg-034 expects the same for a paused load, with its text cleared. pr-012 expects a failure with the reason "its engine is no longer the selected engine": the warn line, the failed-load state, the notice and the event.
+- **Effect:** either suite fails, whichever is built.
+- **Options:**
+  - (a) Revise gg-033 and gg-034 to the failure.
+  - (b) Treat a switched engine as the user's choice: no failure. pr-012 is then rewritten, and MGEN-C-036.4's "never stopped with neither" needs an exception.
+- **Also undecided:** gg-034's case. A paused user load whose engine was switched is "the load the user asked for meanwhile" (MGEN-C-036), so it is a pending reload too.
+
+### MGEN-R48-SF-3: Row layout at 390 px: MGEN-C-009.3 and MGEN-C-009.4 disagree
+
+- **Conflict:** flow:mgen-settings-row-layout wants the shares-GPU checkbox at the row's right content edge at 1280 and 390 px (MGEN-C-009.3). It also wants the control placed as General > Theme places its own, at both widths (MGEN-C-009.4). The Theme row (`SettingsScreen.tsx:480`, `flex-col items-start … sm:flex-row sm:justify-between`) stacks its control under the text, at the left, below 640 px.
+- **Options:**
+  - (a) The shared row keeps the control at the end at every width, and the Theme row changes with it on phones (a visible change to General).
+  - (b) The shares row stacks like Theme on phones, and MGEN-C-009.3's 390 px clause is dropped.
+  - (c) The comparison of MGEN-C-009.4 runs at 1280 only.
+
+### MGEN-R48-SF-4: Is dismiss per browser or for every client, and does it survive a page reload? (MGEN-C-036.7, pr-009)
+
+- **Open:** "the notice stays until the model is running or the user activates dismiss". flow:mgen-reload-failure-notice dismisses in one browser and does not say what the other browser shows, or what a page reload shows.
+- **Options:**
+  - (a) Per browser, in memory: the other browser and a reload show it again until the model runs.
+  - (b) Daemon-wide: a dismiss route clears the reported failure for every client, and the existing failed-load state stays (pr-009).
+  
+  Under (b), the route needs `models:load`, and a credential that dismisses hides the notice from the owner.
+
+### MGEN-R48-SF-5: What "load again" loads after the engine was switched during the render (pr-012, MGEN-C-036.8)
+
+- **Open:** "loads the same model with the same load options". When the failure is that M's engine is no longer selected, the recorded options name the old engine.
+- **Options:**
+  - (a) Load on the recorded engine (against the user's engine selection).
+  - (b) Load M on the selected engine with that engine's profile, as the Engines Restart does (`restartEngine`). Those are then not "the same load options".
+  - (c) Offer no load again for this reason.
+
+### MGEN-R48-SF-6: The outcome of a reload that meets another start (`BusyError`) or the daemon stopping (MGEN-C-116)
+
+- **Open:** MGEN-C-116 allows three outcomes, and everything not refused is failed. Two cases are unclear.
+  - **`BusyError`:** today a start that finds another model starting throws `BusyError` (`manager.ts:501-504`). That other start is a user's or the gateway's load, which MGEN-C-116 says replaces the record. Reporting it as failed shows a notice and the failed-load state while the user's model loads.
+  - **Daemon stopping:** a reload stopped because the daemon is stopping (`comfy-guard-reload.ts:225`, gpgs gg-041) would write the failed-load state and send a notice during shutdown.
+- **Options:**
+  - (a) `BusyError` counts as "replaced by the user's load" (record removed, nothing reported), and shutdown counts as neither, only a log line.
+  - (b) Both are failures as MGEN-C-116 reads literally.
+
+### MGEN-R48-SF-7: Who sees the notice when a credential may load models but may not read the status (MGEN-C-036.7 assumption)
+
+- **Open:** the assumption shows the notice "to every client whose credential may load models". `/api/v1/status` and the invalidations need `config:read` (`auth.ts:819, 822`). The event channel admits `config:read` or `media:generate` only. A remote grant of `models:load` without `config:read` can load models but receives neither the status field nor the event.
+- **Options:**
+  - (a) Also admit `models:load` to the event channel, for the reload events only.
+  - (b) The notice needs `config:read` too: reword the assumption.
+
+## media-generation and gpu-guard-split · web-typescript (implementation, contract revisions 48 and 10): conflicts found while building the reload
+
+### MGEN-R48-IMPL-SF-1: a start rejected for a reason other than its engine is only logged (GPGS-C-005.10, gg-042; MGEN-C-116)
+
+- **Conflict:** MGEN-C-116 says every error that is not a refusal is a reported failure: a log line, the failed-load state, the status field and the event. gpu-guard-split vector gg-042 runs on both builds. It expects a start rejected with `spawn failed: no free port` to write one warn line and report nothing.
+- **Built:** the GPGS reading. A start that throws anything other than "engine gone" or "no longer selected" writes `[comfy-guard] <model>: reload after ComfyUI failed: <reason>` as a warning and reports nothing. Two cases are reported: a start whose engine exits (the failed-load state), and an engine that is gone or no longer selected.
+- **Ask:** say which rule applies to a start that throws before the engine runs (no free port, a preflight error).
+
+### MGEN-R48-IMPL-SF-2: SF-6 (a stop reports nothing) and the guard's "the daemon is stopping" warning (GPGS-C-002.6 / GPGS-C-005.9 / GPGS-C-010.9) — resolved; one parent test update owed
+
+- **Resolved (coordinator, from the approved checks):** not a conflict. SF-6 says a reload stopped by the daemon's shutdown reports no outcome and no notice. gpu-guard-split's approved checks keep the guard's existing warning: `specs/gpu-guard-split/validation/checks.md` line 38 (GPGS-C-010.9: the existing check that throws "the daemon is stopping" logs the existing warning of GPGS-C-005.9 without naming the model, and the check accepts it) and line 143 (`warningsContaining: {"the daemon is stopping": 1}`), plus vectors gg-041 and gg-072 (`warn reload failed: the daemon is stopping`).
+- **Built:** a start the stop cut short writes `[comfy-guard] reload after ComfyUI failed: the daemon is stopping` as a warning, names no model, and reports nothing: no outcome line, no failed-load state, no reload failure record, no notice (`comfy-guard-reload.ts` `thrownEnd`, `STOPPING_WARNING` in `comfy-guard-reload-attempt.ts`). An attempt a new render had already refused before the stop writes no warning (gg-073). A release that arrives after the stop writes the same warning, as before (gg-041, gg-072).
+- **Test update owed (test author):** `turbollm/src/media/test/gpu-reload-pending.test.ts:372` (MGEN-C-036.5 SF-6) asserts that no `[comfy-guard]` line at all follows the announce, so it now fails on exactly this one warning. Per the resolution it should forbid outcome lines (lines naming the model: `reloaded <model>`, `<model>: reload after ComfyUI failed`, `reload of <model> refused`) and accept the stopping warning, which names no model.
+
+### MGEN-R48-IMPL-SF-3: an engine gone during the render is a reported failure (GPGS-C-010.7), but two engine swap tests expect no failure
+
+- **Conflict:** GPGS-C-010.7 and MGEN-C-116 cover an engine that is removed during the render, or moved to a binary that does not exist. Both put it in the failed-load state with the engine gone text. The two engine swap tests "an engine purged during a render" and "an engine moved to a binary that is missing during a render" assert `state: 'stopped'` and `err: null` afterwards.
+- **Built:** GPGS-C-010.7. The two swap tests fail on the state: they get `error` with the engine gone text.
+- **Ask:** update the two swap tests to expect the failed-load state.
+
+### MGEN-R48-IMPL-SF-4: the judge for ERRS-C-001.11 forbids the model name in every log line, including the reload announce (ERRS-C-001.11; MGEN-C-036.5, .6)
+
+- **Conflict:** ERRS-C-001.11 says no restore skip line names the model. The `errs_warn_lines` judge in the error-surfacing restore tests uses `forbidden: [errs-model-7c1a]`, and it checks every captured line, not only the skip lines. MGEN-C-036.5 and .6 need the announce line and the outcome line to name the model. The parent never-dropped test pairs those two lines by the model name.
+- **Built:** the announce `[comfy-guard] ComfyUI released the GPU — reloading <model>.` and one outcome line that names the model. The skip lines do not name it. Cases ro-002, ro-003, ro-006, ro-013, ro-014 and ro-015 fail on `leak`, and every leak comes from the announce or outcome line.
+- **Ask:** either limit `forbidden` for ERRS-C-001.11 to that check's own lines (those containing every `names` entry), or say the announce must not name the model, which means MGEN-C-036.5 must change.
+
+### MGEN-R48-IMPL-SF-5: the event's load options carry only the context size
+
+- **Open:** MGEN-C-116 says the failure is sent with the model's "load options". The recorded start options include absolute paths: the engine binary, the model file, and files named in `extraArgs`, such as a projector. The event reaches remote credentials that hold `models:load`.
+- **Built:** `options: { ctx }`, the context size the model was loaded with. The full options stay on the daemon, and load again uses them.
+- **Ask:** name the load options the event should carry.
+
+### MGEN-R48-IMPL-SF-6: MGEN-C-035.4's held run reads the engine state Stopped while the render holds the GPU, which MGEN-C-036 forbids
+
+- **Conflict:** `src/media/test/gpu-start-paths.test.ts` ("MGEN-C-035.4 a same-engine restart that fails, with no hold or after being held…", line 113) loads M, starts a render, asks for a restart that is held, and then asserts the engine status reads `stopped` while the render runs. Since revision 48, MGEN-C-036 and MGEN-C-116 say that while a reload is pending (from the render's unload of M) the engine state the status reports "never reads Stopped": it reads `reload_pending`. The MGEN-C-035.4 scenario itself asks only for the failed-load state after each run and no success; it does not ask for `stopped` during the hold.
+- **Built:** MGEN-C-036. The test fails at line 113 with `reload_pending` (it passed on 398496a9, before the pending reload existed). Its other assertions are not reached in the held run.
+- **Ask:** update the held run's intermediate assertion to `reload_pending` (or drop it), as MGEN-C-036.3 reads it.
+
+### MGEN-R48-IMPL-SF-7: at 390 px the nsfw-blur row keeps its checkbox at the row's end while the General and shares-GPU rows stack it under the text (MGEN-C-009, MGNB-C-002)
+
+- **Seen:** QA at e8b635b6 (`settings-390-light.png`). At 390 px the General Theme row and the shares-GPU row (both `SETTING_ROW_CLASS` in `turbollm/web/src/components/SettingRow.tsx`: a column below 640 px) put the control under the text, as the owner's SF-3 decided. The "Blur NSFW results" row (`turbollm/web/src/media/nsfw/BlurSetting.tsx:30`) is a `label` with `flex items-center justify-between` at every width, so its checkbox stays at the right end, and its help sits outside the row, not as the row's description.
+- **Not changed here:** MGEN-C-009 says "Rows other features add to this category (media-generation/nsfw-blur's blur setting) are theirs and are not changed here", so the parent target leaves it.
+- **Ask:** should media-generation/nsfw-blur adopt the General row layout (title, description, control: `SettingRow`) for its blur row, as a new MGNB criterion with a layout check? Option A: yes, the category reads as one list at every width; the switch's accessible description becomes the help text. Option B: keep it; the category mixes two row layouts on narrow screens.
+
+## media-generation · web-typescript (implementation, contract revision 48): the owner's render-time clarify
+
+### MGEN-R48-CLR-SF-1: the engine chip's reload pending label is now "Paused for media", but common.md still says "Unloaded for media generation" (MGEN-C-036.9, MGEN-C-083.1)
+
+- **Clarify:** "the reload pending label fits on one line in the 1440 sidebar, shortened to Paused for media if needed."
+- **Why it was needed:** at 1440 px the rail is `xl:w-48` (192 px) with `xl:px-3`, and the chip's block has `xl:pl-3`. The pill's padding, border, dot and gap take 32 px, which leaves about 124 px for the text at 12 px. "Unloaded for media generation" is about 170 px wide. Even with no block padding and a smaller pill it does not fit, and the e2e also requires the pill to end inside the rail. Making the rail wider would change every screen's layout, which the clarify did not ask for. `mgen-engine-chip-layout.spec.ts` failed with "wraps onto 2 lines" and passes with the short label.
+- **Built:** `mgen.engine.reload_pending` = "Paused for media" in `turbollm/web/src/media/mgen-strings.ts`.
+- **Ask:** change the row in `specs/media-generation/common.md` (line 122) to "Paused for media". Until then, two web tests that read their expected text from common.md fail: `src/media/ReloadNotice.test.tsx` "MGEN-C-036.9 the shell engine state reads the reload pending label…" and `src/media/mgen-strings.test.tsx` "MGEN-C-083.1 every visible text…" (catalogue text of mgen.engine.reload_pending).
+
+### MGEN-R48-CLR-SF-2: `mgen.composer.reload_pending` is not in common.md's Strings table
+
+- **Built:** the key, with the clarified text "While the image renders the chat model is unloaded. It loads again when the render ends.", is in `mgen-strings.ts`. The chat composer shows it as its placeholder while the engine reads `reload_pending` with a `pendingReload` and no chat model is loaded.
+- **Ask:** add the row `string:mgen.composer.reload_pending` to common.md's Strings table and add a criterion for it, so the string tests check it the same way as the other keys.
+
+### MGEN-R48-CLR-SF-3: "Send disabled" applies to plain chat text; a forced /image or /video still sends (MGCH-C-055.1, SF-22)
+
+- **Conflict to note:** the clarify says the composer shows the message "with Send disabled". Approved MGCH-C-055.1 (owner SF-22) says that while the model is swapped out, Send stays usable for a forced `/image a fox`.
+- **Built:** both. The ready rule (`ChatScreen.tsx`, `ready` and the Send button's `!ready && !commands.forcedCommand(...)`) is unchanged. Plain text cannot be sent: Send is disabled, and Enter shows "Load a model first." and sends nothing. A typed `/image …` or `/video …` still enables Send. Also unchanged is MGCH-C-050's case: while the queue phase is `reloading` and the status names the model (`useMediaAccess().swappedOut`), the composer takes plain messages, and the daemon holds them until the model is loaded.
+- **Ask:** confirm. If Send should also be disabled for a forced command during the render, MGCH-C-055.1 must change.
+
+### MGEN-R48-CLR-SF-4 (suspected bug, not fixed): nodes ComfyUI answers from its cache are never counted, so a re-run's percent stays low until the job ends (MGEN-C-105, MGEN-C-040.2)
+
+- **Location:** `turbollm/src/media/backend/comfyui/comfyui-backend.ts`, `hear()` and `progress()`. `nodesTotal` is every node of the graph (line 120). `nodesDone` counts only nodes that got an `executing` message. The `execution_cached` message, which lists the nodes ComfyUI did not run again, is ignored.
+- **What happens:** on a second render of the same workflow with only the seed changed, ComfyUI caches the loaders and text encoders and sends no `executing` for them. With the rev 48 unit count (7 nodes, 4 of them cached, 20 steps), the last sampling step reads 20 / 26, about 77%, instead of about 92%. The bar then jumps to 100 when the job ends. Before rev 48 the same gap existed: the old formula topped out near 71%.
+- **Reproduce:** run a default text to image job twice against a real ComfyUI, with the same prompt and a new seed. Read `mgen.job` percent at the last step of the second job.
+- **Severity:** low. The percent is cosmetic, but the bar on repeat renders, which are the common case, stops well short of the end.
+- **Ask:** fix now (count `execution_cached` nodes as done), fix later, or intended.
+
+### MGEN-R48-CLR-SF-5 (open): a workflow with more than one sampler holds the bar during most of the later sampler (MGEN-C-105)
+
+- **Open:** a sampler's step count is known only once its first `progress` arrives. The rev 48 rule counts the running sampler as its steps, and every other node, earlier samplers included, as one unit. When a second sampler starts, the unit total grows. Because the sent percent never decreases (`clampPercent`), the bar holds where the first sampler left it until the second sampler's steps catch up: for 9 nodes with two 20 step samplers, it holds at about 86% for the first 15 of the second sampler's 20 steps. All four shipped default workflows have one `KSampler`, so only imported workflows with several samplers (two pass video, hires fix) are affected.
+- **Options:** (A) keep this. (B) the backend reads each sampler's `steps` input from the graph when the job is accepted, so every step of every sampler is counted from the start. This is exact for `KSampler`, and it is a guess for custom samplers whose steps come from another node. (C) count earlier samplers' steps as done units, which shortens the hold but does not remove it.
+- **Built:** A. It is the plain reading of the clarify. No code was written for B or C.
+
+## media-generation · web-typescript (implementation, contract revision 48): the freeing stage's model and the chip before the first step
+
+### MGEN-R48-FIX-SF-1: what the header chip shows between "rendering" starting and the first reported step (MGEN-C-080.3)
+
+- **Brief:** show the previous stage text or a stage text without counts, using only existing approved strings, then "Rendering, step N of M" once a step is known.
+- **Why not the previous stage:** the previous stage is "Freeing the GPU (unloading {model})". The test (`Shell.media-status-freeing.test.tsx`) requires the chip to leave that text when the job reports `rendering`, and keeping it would also be wrong once the GPU is free.
+- **Built:** while the running stage is `rendering` and the job has not reported both a step and a total, the chip (and its accessible name, and the status panel's "Now: …" line, which share `StatusWords.stage` in `turbollm/web/src/media/mgen-status-text.ts`) shows `string:mgen.status.comfyui_rendering` ("ComfyUI rendering"), an approved string with no placeholders. Once the job reports a step it shows `string:mgen.stage.rendering` with the numbers. The percent next to it is unchanged (the job's percent, whole and rounded down).
+- **Ask:** confirm "ComfyUI rendering" for this window, or name another approved text. The same string is also what the chip shows during a gate-only hold (MGEN-C-080), so the two read the same.
+- **Not changed:** the chat card (`card-view.ts`) still fills `job.step ?? 0`, so it can read "Rendering, step 0 of 0" in the same window (RP-16); it belongs to the chat card feature.
+
+### MGEN-R48-FIX-SF-2: the running job's `model` is set only while the job is freeing the GPU (MGEN-C-030.6, MGEN-C-041)
+
+- **Built:** the job event, the job snapshot (status read and subscriber snapshot), the queue snapshot's `running` and the status's `running` carry `model`: the chat model's name while the job's state is `freeing_gpu`, and null in every other state (the field is always present). The status's top-level `model` is unchanged (the model being reloaded, while the phase is reloading). A job that runs while the gate node already holds the GPU never enters `freeing_gpu`, so its `model` stays null.
+- **Ask:** add `model` to the job event and snapshot shape in common.md (MGEN-C-041, MGEN-C-105) if it should be part of the contract other targets build to.
+## media-generation/chat · web-typescript (implementation contract revision 20, planning)
+
+Raised while planning the revision 20 criteria (docs/dexter/media-generation-chat-web-typescript-plan.md, section 5). Nothing below is built.
+
+### MGCH-R20-SF-1: Details media records name their type `type`, the parent's media read names it `media_type` (MGCH-C-038.3, MGCH-C-038.4, MGCH-C-094)
+
+- **Status:** Open. Blocks the media half of the Details answer and of the client's shape check.
+- **The conflict:** contract:mgch-details-shape requires the answer's `media` to equal the parent's media read (`media_i`, `GET /api/v1/media/:id`) and requires each received body, fed to `tools/reference/mgch_details_answer.py`, to give `shows`. The reference refuses a media record without `type` (`records_of`), and vectors `mgch_details_answer/da-001`, `da-002`, `da-011` use `type`. The parent's media read answers `media_type` and no `type` (`turbollm/src/media/http/media-views.ts` `mediaView`). Both observations cannot hold.
+- **Options:** (1) the Details answer carries the parent's view unchanged, and the reference and vectors read `media_type` (no daemon change beyond the route; spec change in chat validation). (2) The route adds `type` beside the parent's fields; then `media` is not equal to the media read field for field, so the check's equality becomes "every field of the media read, plus `type`". (3) The parent's media view gains `type` (parent-owned, another branch; every media read changes).
+
+### MGCH-R20-SF-2: A call awaiting approval after an earlier call of the same reply expired cannot happen (MGCH-C-090, MGCH-C-091, vector `mgch_unrun_call/uc-008`)
+
+- **Status:** Open. Does not block building; decides one vector and one reading.
+- **The conflict:** the reply's approval wait is shared by its calls (`turbollm/src/tools/execute-with-approval.ts` `ApprovalWaitBudget`): once it has run out, every later Ask call of the reply is answered at once with the no-answer result and never shows the bar. `uc-008` (flow:mgch-turn-end-awaiting-approval, "Concurrent") has `generate_image` expire and then `generate_video` pending at Stop in the same reply.
+- **Options:** (1) keep the shared wait; `uc-008`'s second call is answered at once and stored `expired`, and the plan reads "its approval wait runs out" (MGCH-C-090) as the reply's wait, so a call answered at once after it is `expired`. (2) The generate tools get a wait of their own per call (changes the existing approval flow for them, and the model can again hold the chat through repeated waits, which MGCH-C-092 limits per tool only).
+
+### MGCH-R20-SF-3: What the model receives for a call to a generate tool withheld for the rest of the turn (MGCH-C-092)
+
+- **Status:** Open. Blocks only that branch.
+- **The question:** a withheld tool is not offered, but a model can still name it (small models do). The spec says no further approval request appears; it does not say what the call is answered with or how its row reads.
+- **Options:** (1) answer at once with the result of the earlier not-run call (no-answer or denied) and store the row with the same not-run state; (2) answer as a tool the turn does not offer (`Error: unknown tool "generate_image"`, as an unlisted tool is answered today) with an error row; (3) a new model-facing text saying the user did not run it earlier in this turn.
+
+### MGCH-R20-SF-4: The "visible top" of a text reply in measure:mgch-reply-spacing (MGCH-C-093.5)
+
+- **Status:** Open. Blocks the exact card offset.
+- **The question:** the check compares the gap above a card's visible box with the gap above the text reply's "visible box, the painted extent of the element (border or first painted content)". For text, the element's box and the first line's ink differ by the half-leading and the glyph's internal space (about 5 to 8 px at 15 px type with line height 1.7).
+- **Options:** (1) the `chat.reply.text` element's box (the card then has no top margin when it leads the reply); (2) the first line's ink box (the card is offset by the measured difference, which changes with font and zoom).
+
+### MGCH-R20-SF-5: Which renders MGCH-C-112's image rule covers
+
+- **Status:** Open. Does not block chat replies.
+- **The question:** MGCH-C-112 applies the rule in "the shared reply renderer". That component (`Markdown` in `turbollm/web/src/screens/chat/MessageBubble.tsx`) also renders folder file previews (`folder-files/FilePreview.tsx`), routine run results (`RoutineEditPage.tsx`) and Code transcripts (`CodeTranscript.tsx`). A folder's README with `![diagram](docs/diagram.png)` shows a broken image today and would show its alt text.
+- **Options:** (1) every use of `Markdown` (one rule, the plan's default); (2) chat and Code replies only, through a prop.
+
+### MGCH-R20-SF-6: How the "error" run of flow:mgch-turn-end-awaiting-approval ends the turn (MGCH-C-091, vector `uc-007`)
+
+- **Status:** Open. Test seam question.
+- **The question:** while a call awaits approval the turn has no engine request in flight (`turbollm/src/chat/generation-core.ts` waits in `executeToolCallWithApproval` between rounds), so the harness cannot make "the engine end the reply with an error while the bar is shown". The only ways a turn ends during the wait are its abort controller (Stop, deleting the chat, an engine stop) or the process ending.
+- **Options:** (1) the run stands for an engine stop (the engine's kill switch aborting live turns) and observes the same `stopped` state; (2) the harness makes the sink throw; (3) drop the run, as Stop and restart already cover the turn ending during the wait.
+
+## media-generation/chat · web-typescript (implementation, contract revision 20)
+
+Raised while building on `fix/media-chat-web-typescript` (tests at `609e81ef`). The owner's clarify answers SF-1 to SF-6, SB-8 and SB-9 are built as decided; the items below are what building met.
+
+### MGCH-R20-IMPL-1: CHEF-C-070.2 pins the old flat Details answer (conflicts with MGCH-C-038.3)
+
+- **Status:** Open. One existing test fails by design.
+- **The conflict:** `turbollm/src/chat/test/chef-workflow-details.characterisation.test.ts:35` reads `body.workflow_name` and `body.workflow_version` from the flat Details answer. MGCH-C-038.3 (and SF-1) makes the answer `{job, media}`, so the same facts are now at `job.workflow.name` and `job.workflow.version`, and the test reads `undefined`. It passes at `609e81ef` and fails on the candidate. The CHEF-C-070.3 failures in the same run are git-ancestry checks that fail at `609e81ef` too.
+- **Options:** (1) the chat-engine-fixes owner updates the characterisation test to read `job.workflow` (the facts it pins are unchanged); (2) keep a flat copy of the fields in the answer (MGCH-C-038.3 forbids anything but `job` and `media`).
+
+### MGCH-R20-IMPL-2: the request key format is pinned, so SB-9 adds a position only when the call ID repeats
+
+- **Status:** Open. Built as described; confirm or change.
+- **The conflict:** `turbollm/src/chat/media/test/tool-lifecycle.test.ts:36` pins `request_key` to `chat:<chat>:<reply>:<callId>`. SB-9 says the key includes the message and the call position.
+- **Built:** the key keeps `chat:<chat>:<reply>:<callId>` for a call ID used once in the reply; an empty ID, or an ID already submitted in the reply, gets `#<n>` (its position among the reply's generate calls) appended, so two calls never share a job (`turbollm/src/chat/media/generate-tools.ts`, `callKey`). Part IDs follow the same key.
+- **Options:** (1) keep this; (2) always append the position and update the lifecycle test's expected key.
+
+### MGCH-R20-IMPL-3: the not-run hooks are a separate port, not members of `TurnTool` (plan R2)
+
+- **Status:** Informational.
+- **Why:** `turbollm/src/tools/turn-tool.test.ts:36` pins `TurnTool`'s members to `definition`, `name`, `run`. The not-run hooks (`withheldResult`, `awaitingApproval`, `notRun`) are in `NotRunTurnTool` (`turbollm/src/tools/not-run-tool.ts`), which extends `TurnTool`; the executor checks for it with `showsNotRun`. Other tools keep their existing frames unchanged.
+
+### MGCH-R20-IMPL-4: the stored not-run fields extend `ToolCallRecord` and are not added to it
+
+- **Status:** Informational.
+- **Why:** `turbollm/src/ext/dto.test.ts:16` builds a `Required<ToolCallRecord>` and maps every field to the External Chat API. Adding `notRun` and `awaitingApproval` to `ToolCallRecord` would put them on that API. They are on `GatedToolCallRecord` in `turbollm/src/chat/db.ts`, which the chat turn stores; the External API DTO is unchanged. This also means plan R3 (one `ToolCallRecord` declaration, MGCH-R20-RP-1) was not done here.
+
+### MGCH-R20-IMPL-5: how a video's length and its items' durations read in Details (MGCH-C-038.4)
+
+- **Status:** Open. Presentation choice.
+- **Built:** one Length row: the job's `length_s` in the locale's number format, then each media item's `duration_s` in parentheses with at most two fraction digits, for example `4 (4.04)`. With no `length_s` only the durations show.
+- **Options:** keep this, or name a format (separate Duration row per item, seconds unit text).
+
+### MGCH-R20-IMPL-6: Details reads media from this daemon only
+
+- **Status:** Open. Does not block.
+- **Built:** the `media` records of a Details answer come from this daemon's media store (the live item, or its deleted view). An item a forwarding device holds only on its host is not read again from the host for Details. SF-1 says the records equal "the parent media read"; on a forwarding device that read goes to the host.
+- **Question:** should a forwarding device's Details read media records from the host?
+
+### MGCH-R20-IMPL-7: the result frame reaches over the card's padding to meet the column bound (MGCH-C-093.1, MGCH-C-093.3)
+
+- **Status:** Open. Design choice to confirm.
+- **The conflict:** measure:mgch-result-frame takes the column as the assistant message's content width. The card's 12 px padding and 1 px border make its content box 26 px narrower, so a frame inside it cannot reach the reference width (it measured 678 px against 704 px at 1440 and 332 px against 358 px at 390).
+- **Built:** a frame wider than the card's content box reaches out over the card's padding and border, evenly on both sides, up to the card's outer edges (`turbollm/web/src/media/chat/GenerationResult.tsx`, `frameStyle`; `MGCH_CARD_INSET_PX` in `result-frame.ts`). A wide image therefore spans the card edge to edge. A frame that fits, such as a portrait result at the height bound, stays inside the padding.
+- **Options:** (1) keep edge-to-edge media in the card; (2) the check measures the card's content box as the column; (3) the card loses its side padding.
+
+### MGCH-R20-IMPL-8: the engine-error end of a waiting turn is reachable only through the test hook
+
+- **Status:** Informational, per SF-6.
+- **Built:** `turbollm/src/chat/turn-test-hooks.ts` (`endTurnWithEngineError`) aborts the waiting turn with an `EngineStreamError`. `generation-core.ts` treats an abort whose reason is that error as an engine failure, not a Stop. No production path aborts a turn with that reason today, so the branch exists for the hook's run of flow:mgch-turn-end-awaiting-approval.
+
+### MGCH-R20-IMPL-9: a leading command in a send with output `image` or `video` (MGCH-C-010.1 web composer body, MGCH-C-020)
+
+- **Status:** Open. Spec wording to update; the built behaviour follows the coordinator's brief and the existing MGCH-C-020 text.
+- **The gap:** MGCH-C-103 strips a leading `/image ` or `/video ` only with output `auto`, and MGCH-C-020 says output `image` or `video` uses "the message text as prompt". The web composer posts the typed text with the command and `output: 'image'`, so on 49eab8c1 the job prompt was `/image a red fox`.
+- **Built (`turbollm/src/chat/media/domain/send-route.ts`, `explicitOutputPrompt`):** with output `image` or `video`, a leading command naming that same output (as `leadingCommand` reads it) is not part of the prompt: `/image a red fox` with output `image` gives prompt `a red fox`; `/image` alone with output `image` is refused with `invalid_input` on `prompt`, as `/image` alone is with `auto` (MGCH-C-011.2). The stored user message still reads as typed (MGCH-C-010.3).
+- **Mismatched case:** a leading command naming the other output (`/video waves` with output `image`) is kept as text: the explicit output decides the kind and the whole trimmed text is the prompt, as MGCH-C-020 reads today. No client sends this (the web composer derives `output` from the command). Options: (1) keep the text as is (built); (2) strip any leading command and keep the explicit output; (3) refuse with `invalid_input` on `output`.
+- **Proposed spec change:** MGCH-C-103: "With output `image` or `video`, a leading command naming the same output is not part of the prompt." and a vector in `mgch_send_route` for `/image a red fox` with output `image` and for the mismatched case.
+
+### MGCH-R20-IMPL-10: what a card shows between the change to rendering and the first step (MGCH-C-030.2, MGCH-C-071.3, MGCH-C-109)
+
+- **Status:** Open. Spec wording to confirm; the built behaviour follows the coordinator's brief.
+- **The gap:** the parent sends the change to `rendering` before the backend reports a step (`turbollm/src/media/queue/job-book.ts`), so that snapshot carries no step and total. The only approved rendering text, `string:mgen.stage.rendering`, names both. On 4ad434a5 the card turned the missing numbers into 0 and showed and announced "Rendering, step 0 of 0", the live region keeping it for the whole render.
+- **Built (`turbollm/web/src/media/chat/card-view.ts` `keepsEarlierStage`, `GenerationCard.tsx` `useShownStage`, `useAnnounced`):** no approved string without counts exists, so a rendering snapshot without step and total has no stage text of its own. The card keeps the stage line it showed before (for example `string:mgen.stage.starting_backend`) until the first step arrives, then shows `string:mgen.stage.rendering` with that step and total. The live region announces the rendering stage once, at that first step, with the first step's text. A card opened on a rendering job that has not reported a step yet (nothing shown before) shows no stage line until the step arrives; the title, percent and Cancel are unchanged.
+- **Options:** (1) keep this; (2) add a string such as `mgen.stage.rendering_started` ("Rendering") to the parent's strings, shown and announced at the stage change, then the counted text from the first step on (the announcement stays one per stage).
+
+### MGCH-R20-IMPL-11: Enter on a command typed in full, and the suggestion list after the needs-prompt notice (MGCH-C-011.2)
+
+- **Status:** Informational.
+- **Built (`turbollm/web/src/media/chat/useComposerCommands.ts`, `listKeyOf`, `isTypedInFull`):** while the `/` list is open, Enter on the highlighted `/image` or `/video` entry when the composer already holds exactly that command is the composer's, not the list's: the message goes to the send check, which shows `string:mgch.command.needs_prompt` and sends nothing. Enter on a partial token (`/ima`) still chooses the entry and inserts `/image `. Tab, the arrows and Escape are unchanged.
+- **Also built (owner-reported, no criterion):** while the needs-prompt or one-image notice shows for the composer's text, the suggestion list is closed, so it no longer stays open over the reply; editing the text clears the notice and the list follows the text again.
+## media-generation/gallery · web-typescript (implementation contract revision 26, planning)
+
+Raised while planning the revision 26 criteria (docs/dexter/media-generation-gallery-web-typescript-plan.md, section 7). Nothing below is built.
+
+### MGGL-R26-SF-1: What Media does after a file is picked from its Import (MGGL-W-005.3, MGGL-W-005.4)
+
+- **Status:** Open. Blocks the import wiring in the Media screen; nothing else waits on it.
+- **The gap:** MGGL-W-005 gives Media's toolbar the same controls as Chat's, Import included. MGGL-W-005.4 says choosing Import "opens the existing import picker". Today Media has no Import: `WorkspaceTwoColumnShell` never passes `onImport`, and `ConversationSidebar.tsx:615` hides the button without it. In Chat, a finished import opens the new chat (`ChatScreen` `handleSelect`). Its progress, the skipped-files line (`mggl.import.result`), the refusal dialog on a forwarding device and the model-mismatch banner all live in ChatScreen's state. The spec does not say what Media shows during and after an import.
+- **Options:**
+  1. Media runs the import itself, shows its progress, result line and refusal dialog on the Media screen, and opens the new chat when it succeeds with nothing to report. A skipped-files result then stays on Media with the chat one click away.
+  2. Media runs the upload and, on success, opens the new chat, handing the result (skipped count, model mismatch) to the chat screen through the route's state, so the same lines appear there as after an import from Chat. A refusal dialog stays on Media.
+  3. Media's Import first switches to Chat and opens the picker there. Not possible: a file chooser needs the user's gesture, which a navigation loses.
+- **Recommendation:** option 2, which behaves as Chat's Import does.
+
+### MGGL-R26-SF-2: Which string names the tile menu button (MGGL-C-065.5, MGGL-C-061.1, MGGL-C-109)
+
+- **Status:** Open. Blocks only the button's accessible name; the rest of MGGL-C-065 can be built.
+- **The gap:** MGGL-C-065.5 needs the menu button labelled, and a11y:mggl-tile-menu needs "a non-empty accessible name that names the action". The Strings table has no key for it. Today the button is `aria-hidden` and has no name. Every gallery text must come from a `mggl.` or `mgen.` key (MGGL-C-061.1).
+- **Options:** (1) reuse `string:mggl.sidebar.more` ("More actions"), so each tile's button reads "More actions" and the tile's own label gives the context; (2) a new key such as `string:mggl.tile.menu` ("Actions for this {type}"), filled with the type word; (3) a new key that names the item ("Actions for {label}"), which repeats the long tile label on every button.
+- **Recommendation:** option 1 or 2.
+
+### MGGL-R26-SF-3: The visible text of the items in the More actions menu (MGGL-W-005.4)
+
+- **Status:** Open, low stakes. Does not block the layout.
+- **The gap:** in the toolbar, New chat, New folder and Import are icon buttons whose only text is an English `title` ("New chat (Ctrl+N)", "New folder", "Import chat (.turbollm-chat.json or OpenAI JSON)"), not string keys. Once they move into `string:mggl.sidebar.more`, each needs visible item text. The spec names only the menu's own key.
+- **Options:** (1) the items show the existing `title` texts unchanged (the chat list is not a gallery surface under MGGL-C-061.1); (2) new `mggl.sidebar.*` keys for the three items.
+- **Recommendation:** option 1, with the long Import title shortened to "Import chat" in the menu and the file kinds kept in the tooltip.
+
+### MGGL-R26-SF-4: The shape of the tile's picture area (MGGL-C-065, MGGL-C-111)
+
+- **Status:** Open, low stakes. Does not block; every shape passes the checks.
+- **The gap:** the Assumption fixes "one shape across the grid" but not which shape. Today's tile is 200 px tall in columns of at least 180 px, close to square, with the caption over the picture.
+- **Options:** (1) a square picture area with the caption strip below it, so a tile is a little taller than wide; (2) a 4:3 picture area, which wastes less space on landscape images and more on portrait ones; (3) keep the tile 200 px tall overall, so the picture area is shorter than wide.
+- **Recommendation:** option 1. A square gives every aspect ratio the same worst-case side bars.
+
+### MGGL-R26-SF-5: checks.md's revision 24 feasibility note on the list toolbar is inaccurate (informational)
+
+- **Status:** Informational.
+- **The note:** "Media renders the same sidebar through `components/WorkspaceTwoColumnShell.tsx` … so the two toolbars already hold the same controls" (`validation/checks.md:45`).
+- **The code:** Media's toolbar has no Import, because the shell does not pass `onImport` (see MGGL-R26-SF-1). flow:mggl-web-list-toolbar's "every toolbar control present in Chat is present in Media" fails on the shipped build for that reason, as well as for the field width the note does name.
+
+## media-generation/gallery · web-typescript (implementation, contract revision 26)
+
+Raised while building revision 26 against the test author's tests at `49540282`. Six Vitest tests still fail. The
+entries below explain why the product was not bent to them.
+
+### MGGL-R26-IMPL-1: gallery-viewer.test.tsx expects the chat title in the origin row (MGGL-C-006.1, MGGL-C-066.4)
+
+- **Test:** `web/src/media/gallery/gallery-viewer.test.tsx:64` has `expect(field(viewer, 'origin')).toContain('Trip ideas')` for an item made in a chat.
+- **Spec:** MGGL-C-066 puts the chat title on the `string:mggl.viewer.chat` row (`mggl.viewer.chat`). The origin row `string:mggl.viewer.origin` appears only for an item with no chat, in place of the chat row (MGGL-C-066.4). `gallery-viewer-rows.test.tsx` checks it that way.
+- **Built:** the chat row. The plan's section 6 list of tests to update missed this one.
+- **Asked:** update the test to read `mggl.viewer.chat`.
+
+### MGGL-R26-IMPL-2: gallery-a11y C-060.1 and gallery-tile-menu C-065.5 disagree on Tab from a tile
+
+- **Test:** `gallery-a11y.test.tsx:47` expects the next Tab from the focused tile to leave every tile. `gallery-tile-menu.test.tsx` (MGGL-C-065.5, "reachable by keyboard from its tile") expects Tab from the tile to reach that tile's menu button.
+- **Built:** the tab-stop tile's menu button is in the tab order (`tabIndex` 0), the others' are not. MGGL-C-065.5 passes and C-060.1's last step fails.
+- **Asked:** C-060.1's step should expect the menu button of the same tile, or leave the tile only after it.
+
+### MGGL-R26-IMPL-3: gallery-filters C-002.4 looks for the All item without opening the chat filter (MGGL-C-064)
+
+- **Test:** `gallery-filters.test.tsx:110` calls `findIn(tab.root, 'mggl.filter.chat.all')` with the filter closed.
+- **Built:** MGGL-C-064 asks for a themed list control with no native select. Its items, All among them, exist only while the list is open (Radix menu). The trigger shows "All chats" as its value.
+- **Asked:** open `mggl.filter.chat` first, or read the trigger's value.
+
+### MGGL-R26-IMPL-4: gallery-header-counts C-063.1 and C-063.4 run a word-boundary pattern over textContent
+
+- **Test:** `itemCountsOn` matches `/\b\d[\d,]* items?\b/g` against the `textContent` of `mggl.screen`.
+- **Problem:** `textContent` joins neighbouring elements with no separator. The storage figure "… used by 1 item" is followed directly by the type filter's legend "Type", so the text reads "1 itemType" and `\b` after "item" fails. Any real header with an element after the figure fails the same way. checks.md's `collectText` means visible text, where block elements are separate.
+- **Built:** the figure as the spec words it, in its own `<p>`. Nothing was added only to put whitespace into `textContent`.
+- **Asked:** collect the text per element (each text node or element joined with a space) before matching.
+
+### MGGL-R26-IMPL-5: `mggl.tile.menu_label` is not in common.md's Strings table, so C-061.1 flags it
+
+- **Test:** `gallery-strings.test.tsx` (MGGL-C-061.1) builds its marker catalogue from common.md's Strings table. The owner's SF-2 decision added `mggl.tile.menu_label` ("More actions for {title}"), which the table does not have yet, so "More actions for" shows as unmarked text.
+- **Built:** the key in `mggl-strings.ts`, as decided.
+- **Asked:** add the key to the Strings table (or to the test's catalogue).
+
+### MGGL-R26-IMPL-6: placeholderFits subtracts the field's padding twice in Chrome (MGGL-W-005.1)
+
+- **Helper:** `web/e2e/mggl/test/mggl-layout.ts` `placeholderFits` takes `field.clientWidth - paddingLeft - paddingRight`.
+- **Problem:** for an `<input>` Chrome reports `clientWidth` without the padding. A 103 px field with 1 px borders and 24 + 6 px padding reads `clientWidth` 71, not 101. The test's own reference split (`searchMinimum`) counts the padding once, so the two judges disagree by the padding.
+- **Built:** the split follows the reference. The field's padding is now small (`pl-5 pr-0.5`, a 12 px icon), so both judges hold at every layout the test runs. A wider padding would fail the helper while the placeholder is visibly whole.
+- **Asked:** use `getBoundingClientRect().width` minus borders and padding.
+
+### MGGL-R26-IMPL-7: The tile column minimum is an implementation choice (MGGL-C-065, MGGL-C-003.1)
+
+- **Spec:** no value for tile width.
+- **Found:** at 390 x 844 with the old 180 px minimum the grid has one 358 px column. The fourth band tile then lies outside `value:mggl.prefetch_screens`, and `mggl-tile.e2e.ts` expects its thumbnail without scrolling.
+- **Built:** a 170 px minimum, so a phone-width window shows two columns. Columns are whole pixels (`GalleryGrid.tsx` `tileColumns`), so a thumbnail's edges are not half-covered. The viewer's media area is laid on whole pixels too (`viewer-frame.ts` `wholePixelFrame`).
+- **Asked:** confirm, or give a tile size.
+
+### MGGL-R26-IMPL-8: Notes on the decisions as built
+
+- **SB-3:** built as "the chosen chat is no longer among the chat options". It resets to All chats when the chat is deleted, and also when every item of that chat is deleted, because the options list only chats that have media.
+- **SF-2:** `{title}` is the tile's accessible name. While the tile is blurred, that is the blur's hidden name, so the label never reveals the prompt.
+- **Suspected bug (SF-1):** Media's Import reads a JSON file's model in the page while the upload runs. If that read ends after the upload has finished and the chat has opened, the model-mismatch line is not passed on. Chat's own Import shows it whenever it arrives. Rare on small files. Not fixed: it needs a shared import state that outlives the route.
+
+### MGGL-R26-IMPL-9: The viewer band test failed once under load (MGGL-C-067.1, MGGL-C-067.2)
+
+- **Found:** in a full run of `playwright.mggl.config.ts` on a loaded machine, `mggl-viewer.e2e.ts:28` failed at "1440-light band-1280x720 drawn whole" (`bandsOnEdges` false). Run alone straight after, all three viewer tests passed. The change under test (sidebar toolbar wiring) does not touch the viewer.
+- **Asked:** the test author to check whether `drawnPicture` samples before the picture has finished decoding, and wait for it if so.

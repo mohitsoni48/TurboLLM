@@ -6,6 +6,8 @@ The target covers the TypeScript daemon (`turbollm/src`) and the React web UI (`
 
 This is a plan only. No production code or tests were written. Nothing was run apart from reading the code and the specs, and the Dexter state command (`run_dexter.py media-generation --target web-typescript --full`).
 
+**Revision 48 addendum.** Section 11 plans the criteria contract revision 48 adds (target revision 13): MGEN-C-036.1 to .10 with engineering MGEN-C-116, and MGEN-C-009.1 to .6 with MGEN-W-001.2. MGEN-C-001.2 and MGEN-W-001.1 are retired. Suspected bugs SB-4 to SB-9 come from that pass. Sections 1 to 10 are unchanged and still describe the revision 38 plan. For the revision 48 pass, too, nothing was run except reading code, specs and vectors and the Dexter state command.
+
 ## 1. Assessment of the area
 
 The area is **weak**, so all new code goes into a new module behind seams.
@@ -378,6 +380,211 @@ Yes, the plan changes existing screens' structure:
   - a new Media generation section is added (placement SF-5; one option adds a settings category to the rail)
   - the ComfyUI section becomes a deep-link and focus target
 
+## 11. Revision 48: model reload after a render, and the backend section rows
+
+Bound to contract revision 48. Only the new and changed criteria need new tests. Every other criterion keeps its existing tests. The sub-features (chat, gallery, workflows) are changing in parallel on other branches, so this section touches parent-owned code only. The files it names are not files those branches own, with one exception: `Shell.tsx` mounts the chip that chat's and gallery's screens sit under, and the change there is one new sibling element (11.4).
+
+### 11.1 Criteria and the existing tests they change
+
+| Criteria | Method (checks.md) | Status |
+|---|---|---|
+| MGEN-C-036.1, .9 | flow:mgen-reload-after-queue | new |
+| MGEN-C-036.2, .9 | flow:mgen-reload-after-gate | new |
+| MGEN-C-036.3, .4, .9 | flow:mgen-reload-refused-kept | new |
+| MGEN-C-036.4, .5 | flow:mgen-reload-never-dropped | new |
+| MGEN-C-036.6, .7, .8, .9 | flow:mgen-reload-failure-notice | new |
+| MGEN-C-036.10 | a11y:mgen-reload-notice | new |
+| MGEN-C-036.1 to .9 | vector `mgen_pending_reload` (pr-001 to pr-014) | new |
+| MGEN-W-001.2, MGEN-C-009.1, .2 | flow:mgen-settings-backend-web | rewritten (was MGEN-C-001.2, MGEN-W-001.1) |
+| MGEN-C-009.3, .4 | flow:mgen-settings-row-layout | new |
+| MGEN-C-009.5 | a11y:mgen-shares-gpu-description | new |
+| MGEN-C-009.6 | flow:mgen-settings-backend-choice | new |
+| MGEN-C-009.1, .2, .3, .6, MGEN-W-001.2 | vector `mgen_backend_section` (bs-001 to bs-004) | new |
+| MGEN-C-084.1 (existing) | a11y:mgen-settings-keyboard | check changed: the backend choice left the Tab list; the read-only row is not a Tab stop |
+| MGEN-C-083.1 (existing) | inspect:mgen-status-strings-from-keys | check changed: also the notice, the backend line, the modes line and the shares-GPU description |
+
+Existing tests the test author must retire or update (they encode the retired behaviour):
+
+- `turbollm/web/src/screens/SettingsScreen.media-generation.test.tsx:107` (MGEN-C-001.2) and `:127` (MGEN-W-001.1): retired criteria. They assert the radio `mgen.settings.backend.option.comfyui`.
+- Same file `:195` (MGEN-C-084.1): lists `mgen.settings.backend.option.comfyui` among the section's controls. The revised check drops it.
+- `turbollm/src/engines/comfy-guard.characterisation.test.ts`, which replays the gpu-guard-split vector `gpgs_guard`. Cases gg-029, gg-033 and gg-034 encode behaviour that MGEN-C-036 now forbids, so they fail once MGEN-C-036 is built. This is a cross-feature conflict for the owner (SPEC-FEEDBACK MGEN-R48-SF-1 and R48-SF-2). The implementer must not change those tests. The log wording in 11.3 B keeps every other `gpgs_guard` case green.
+
+### 11.2 Assessment of the area
+
+- `turbollm/src/engines/comfy-guard-reload.ts`: **weak**. The state "what to load when the hold ends" is spread across several places:
+  - `suspended`, `isSuspendedLoad`, `deferred` and `reloading`
+  - each run's `ReloadRun.isRefused`
+  - the Manager's error text, which is compared to `LOAD_PAUSED` in `hasPausedLoad`
+
+  Failures are `console.warn` only (`:211`). A model that crashes after its spawn is not logged by the guard at all. An engine that is no longer selected is only logged (`:268-272`). The refusal path drops the reload in one race (SB-4).
+- `turbollm/src/engines/comfy-guard-holders.ts`: **healthy**. Counting and leases are clear. It is not changed beyond reading the new pending record through `hasSomethingToLoad`.
+- `turbollm/src/media/gpu-hold.ts` (`GuardGpuHold`): **weak at the seam**. It decides "is there something to free" from the Manager's state, not from the guard (SB-5), and it reports any reload that ends without a running model as `reload_failed` (SB-6).
+- `turbollm/src/media/domain/gpu-hold.ts`: **a pure model that production does not use**. Only `vectors-gpu-hold.test.ts` imports it, so its vectors can pass while the daemon fails (MGEN-R48-RP-1).
+- `turbollm/web/src/components/StateChip.tsx`: **healthy**, small. Its labels are hard-coded English (MGEN-R48-RP-2).
+- `turbollm/web/src/components/Shell.tsx`: **weak**. `NavRail` is over the complexity limits (RP-22). The chip button's accessible name is the raw enum (`Engine: ${engineState} — open Engines`, `:322`; SB-8).
+- `turbollm/web/src/media/MediaGenerationSection.tsx`: **weak**. The platform's backend list is decided on the client from `bundledEnginesOnly` (SB-7). It shows defaults as stored values (RP-8). There is no row structure.
+- `turbollm/web/src/screens/SettingsScreen.tsx`: **weak** (RP-22). Only a test hook and the shared row are touched there.
+- The new parts are **greenfield**: the pending-reload decisions, the reload notice and the shared settings row.
+
+### 11.3 Daemon (proposal)
+
+**A. `turbollm/src/engines/pending-reload.ts` (new, pure, no imports from the engine or the network).** The one pending-reload record of MGEN-C-116, and the vector function `mgen_pending_reload`:
+
+- **State:** the model and its load options. Phase is one of:
+  - `waiting`: a holder remains, or a refused attempt waits
+  - `loading`: an attempt is under way
+  - `failed`: reported, kept only as the failure to show
+- **`apply(op)` operations:**
+  - `acquire` and `release`, with a holder count. The real guard feeds it "first holder unloaded" and "no holder remains" from `GpuHolders`, so the counting is not done twice in production.
+  - `outcome loaded | refused | failed(reason)`
+  - `user_load`, `load_again`, `dismiss`
+- **What it returns:** the effects:
+  - start an attempt now
+  - log line (announce or outcome)
+  - report a failure
+  - clear the notice
+- **Reads:**
+  - `shownEngineState(managerState)`: `reload_pending` while `waiting`; `starting` while `loading`, even when the Manager still reads `stopped` before the spawn (pr-003 shows `starting` during the paused start); otherwise the Manager's state
+  - `failure()`
+- **Rules from MGEN-C-116:**
+  - Refused keeps the record whatever else the gate keeps.
+  - If no holder remains when a refusal settles, an attempt starts again at once (pr-005).
+  - Every attempt has exactly one outcome.
+  - A user load replaces the record (pr-011).
+- Production uses this class, so the vectors test the code that ships. This is the opposite of `media/domain/gpu-hold.ts` (MGEN-R48-RP-1).
+
+**B. `comfy-guard-reload.ts` `ModelReload` (refactor under the characterisation suites first, proposal).**
+
+- **Record:** `suspended` and `isSuspendedLoad` become the `PendingReload` record. `settleFailure` is replaced by classifying the outcome:
+  - `LoadPausedError` from the checks, with `run.isRefused`, means **refused**.
+  - Every other throw means **failed**.
+  - So does a start that resolves with the Manager in `error` (the spawned model died; today nothing is logged).
+  - So does `!isReloadable(opts)` (pr-012; conflicts with gg-033, see R48-SF-2).
+- **Log lines** go through an injected log port. This is RTMD-INT-RP-1 as an in-scope fix, wired to the console at the composition root so `guard-rig.ts`'s console capture still sees them. Wording chosen so `guard-rig.ts:guardLogEffect` maps them as today:
+
+  | Line | Level |
+  |---|---|
+  | `[comfy-guard] ComfyUI released the GPU — reloading <model name>.` | log; replaces "the previous model" |
+  | `[comfy-guard] reloaded <model name>.` | log |
+  | `[comfy-guard] reload of <model name> refused: the GPU is held again.` | log |
+  | `[comfy-guard] <model name>: reload after ComfyUI failed: <reason>` | warn; the rig's unanchored `/reload after ComfyUI failed: (.*)$/` still captures only the reason, so gg-035, gg-036, gg-041 and gg-042 keep their effects |
+
+- **A failure that never reached the Manager's state** (thrown before the spawn: engine gone, no port, no such model) is recorded with a new `Manager.recordLoadFailure(opts, err)`. It sets `state = 'error'` and `errInfo` as `load()`'s catch does, so the existing failed-load state (`EngineLoadErrorBanner`, `engines.card.load_error`) shows it (MGEN-C-036.6, MGEN-C-033).
+- **New collaborator `onReloadFailed({ model, options, reason })`.** The guard wires it to the status and the event channel (D, E).
+- **`BusyError`** (another start got in first) and the daemon stopping (gg-041): their outcome is an open question (R48-SF-6). No code for it until the owner answers.
+
+**C. `comfy-guard.ts` `ComfyGuard`.**
+
+- **New reads:**
+  - `pendingReload(): { modelKey, modelName, phase } | null`
+  - `reloadFailure(): { modelKey, modelName, options, reason } | null`
+  - `onReloadFailure(listener)`
+- **New writes:**
+  - `loadAgain()`: the recorded options through the ordinary start path. It runs under the router swap lock and through `heldOrLoad`/`deferLoad`, so while a holder remains it is deferred and reads `reload_pending` (pr-013).
+  - `dismissReloadFailure()`, only if dismiss is daemon-wide (R48-SF-4).
+- `snapshot().suspendedModelKey` keeps its meaning (the record's model while `waiting`). `gpgs_guard` reads it.
+
+**D. Status (`turbollm/src/contract/status.ts`, `turbollm/src/services/status-view.ts`, `turbollm/src/api/status-routes.ts`).**
+
+- `EngineState` gains `'reload_pending'`.
+- `EngineRuntime` gains `pendingReload?: { modelKey, modelName }`.
+- `EngineRuntime` also gains `reloadFailure?: { modelKey, modelName, reason }`, sent only to a reader holding `models:load` (the owner key always holds it).
+- `buildModelStatus` takes the shown state from `PendingReload.shownEngineState`, so `/api/v1/status` and the Turbo Link façade agree (MGEN-C-112).
+- **Consumers of `engine.state` to check for the new value:**
+  - web: `ChatScreen`, `ModelsScreen`, `EnginesScreen`, `CodeSessionScreen`, `CodeHomeScreen`, `RemoteEngines`, `MonitorTab`, `EngineStatusHeader`, `TuneOfferStep`, `Shell`, `EngineLoadErrorBanner`, `lib/remote-models`, `lib/models-poll`, `lib/queries`
+  - daemon: `cli-launch.ts:1202-1218, 1512, 1658`, `chat/held-chat-model.ts:39`, `bench/bench.ts`
+  - outside this target: the Android `EngineService.kt:49` reads `LOADED_STATES`; `reload_pending` reads as "no model", as `stopped` does today
+  - an older Turbo Link peer's UI shows an empty `StateChip` for an unknown state (`LABELS[state]` is undefined)
+
+**E. Event channel.** The reload failure is sent as a payload event: proposed name `engine.reload_failed` with `{ model, model_key, options, reason }`, and `engine.reload_cleared` when the notice goes. Readers holding `models:load` get it, through a second channel feed:
+
+- `events-routes.ts` `EventsRouteOptions.feed` takes one feed today. The proposal is a list (small change, under `events-routes.test.ts`).
+- It must not ride the media feed, which needs `media:generate` (`media-channel.ts:15`).
+- A `status` invalidation is also emitted, so polling clients re-read.
+- A reader with `models:load` but without `config:read` gets neither the status nor the invalidations (R48-SF-7).
+
+**F. Routes (proposal; the test author fixes the names).**
+
+- `POST /api/v1/engine/reload-again` calls `guard.loadAgain()`. It answers 202, or 409 `nothing_to_reload` when no failure is recorded.
+- `POST /api/v1/engine/reload-failure/dismiss`, only if dismiss is daemon-wide (R48-SF-4).
+- `auth.ts` `requiredCapability`: both map to `models:load`. `/api/v1/engine/*` maps to nothing today, so a scoped remote credential cannot reach the Engines Restart either.
+
+**G. `media/gpu-hold.ts` `GuardGpuHold`.**
+
+- `acquire` counts "something to free" when the guard has a pending reload (`guard.pendingReload() !== null` or `guard.modelKeyReloading() !== null`), not only a running Manager. Then a job accepted while the reload has not spawned takes the hold, and the attempt is refused (pr-004, SB-5).
+- `tellReload` tells the queue status `reload_failed` only on a reported failure (`onReloadFailure`), not when the reloading flag drops after a refusal (SB-6).
+
+**H. Offered backends (MGEN-C-009.1, .6).**
+
+- `MediaGenerationStatus` gains `offered: string[]`, computed by the daemon from the module's `platform`: `['comfyui']` on desktop, `['forward']` on Android.
+- A test-builds-only boot option `media.offeredBackends` (next to `media.backends` in `media-boot.ts`) gives the two-backend configuration of flow:mgen-settings-backend-choice.
+- Whether the settings write should refuse a backend that is not offered is an owner decision (SB-9).
+
+### 11.4 Web (proposal)
+
+- **`web/src/media/shell-engine-state.ts` (new, pure):** maps `status.engine` to `{ tone, labelKey }`. `reload_pending` maps to `mgen.engine.reload_pending`; every other state keeps the existing label.
+- **`StateChip.tsx`** takes an optional `label` (and tone). Shell passes the `mgen.` string for `reload_pending`. The Engines screen keeps its labels.
+  - The dot colour for `reload_pending` is a visual choice no check measures. Proposed: muted, no pulse, as `stopped`. Owner to confirm.
+- **`Shell.tsx` `NavRail`:**
+  - `data-testid="shell.engine_state"` on the existing chip button.
+  - Its accessible name is built from the shown label (`Engine: <label> — open Engines`), so the sampler reads the same text in the label and the name.
+- **`web/src/media/ReloadNotice.tsx` (new):**
+  - Mounted in the `Shell` header row next to `MediaStatusChip`, inside the same `!onOnboarding` guard.
+  - Test IDs: `mgen.reload.notice`, `mgen.reload.notice.text`, `mgen.reload.load_again`, `mgen.reload.dismiss`.
+  - Text: `mgen.error.reload_failed` with `{model}`, then the reason, then two buttons: `mgen.reload.load_again` (`Load {model} again`) and `mgen.reload.dismiss`.
+  - Data: `useStatus()`'s `engine.reloadFailure`, plus the `engine.reload_failed` event for immediacy.
+  - Announced once through a polite live region keyed by the failure. It never takes focus.
+  - After dismiss, focus moves to the shell's `main` (made focusable with `tabIndex={-1}`), a visible element.
+- **`web/src/lib/api.ts`:** `reloadAgain()` and, if R48-SF-4 says daemon-wide, `dismissReloadFailure()`.
+- **`web/src/media/mgen-strings.ts`:** add the following keys and drop the stale "provisional keys" comment:
+  - `mgen.reload.load_again`
+  - `mgen.reload.dismiss`
+  - `mgen.engine.reload_pending`
+  - `mgen.settings.backend_line`
+  - `mgen.settings.modes_line`
+  - `mgen.settings.shares_gpu_hint`
+- **`web/src/components/settings/SettingRow.tsx` (new, presentational):**
+  - Title (14 px, medium, ink) over a description (12 px, muted), with a control slot at the row's end.
+  - The parts carry `data-part="title|description|control"` for the `measure` step.
+  - The description's `id` is the control's `aria-describedby` (MGEN-C-114).
+  - **Refactor it depends on (proposal):** General > Theme (`SettingsScreen.tsx:480-484`) is rendered through `SettingRow` and gets `data-testid="settings.general.theme_row"`. Then MGEN-C-009.4 compares two uses of one component. Its look at 1280 px is unchanged. Its look at 390 px depends on R48-SF-3.
+- **`MediaGenerationSection.tsx`:**
+  - The radio fieldset and the unlabelled modes line are replaced by:
+    - `BackendRow` (`mgen.settings.backend_row`, title `mgen.settings.backend_row.title` = `Backend: {backend}`, description `mgen.settings.modes` = `Can make: {modes}`, no focusable element) when `status.offered` has one entry.
+    - `BackendChoice` (`mgen.settings.backend`, a radio group named by its visible `mgen.settings.backend` label, options `mgen.settings.backend.option.<id>`) plus the same modes description when it has more.
+    - `SharesGpuRow` (`mgen.settings.shares_gpu_row`, description `mgen.settings.shares_gpu_row.description`, checkbox `mgen.settings.shares_gpu` last).
+  - `backendsFor(bundledEnginesOnly)` is removed.
+  - `BlurSetting` (nsfw-blur's) is untouched.
+
+### 11.5 Entry points the tests drive
+
+| Method | Entry points | Seams |
+|---|---|---|
+| vector `mgen_pending_reload` | `PendingReload.apply` / reads (pure) | none |
+| vector `mgen_backend_section` | the rendered `MediaGenerationSection` over the web fake daemon's status (`offered`, `backend`, `modes`) | `web/src/test/mgen-fake-daemon.ts` scene |
+| flow:mgen-reload-after-queue | real daemon (`media/test/test-support/gpu-rig.ts` `GpuRig.boot`): `submit`, `/api/v1/status`, a model request through the router; web: `shell.engine_state` in the real `App` over the fake daemon | slow load: the rig's stand-in engine delay; sampler: status polled every 100 ms |
+| flow:mgen-reload-after-gate | `POST /api/v1/comfyui/acquire` / `release` (`gpu-gate-node.ts` driver) | same |
+| flow:mgen-reload-refused-kept | as above, plus `pause_before_spawn` | **`Manager.addStartListener`** (existing static seam, `manager.ts:241`): a listener that awaits a test gate. It runs inside `startInternal` after the load gate and before the guard's `beforeSpawn` check, which is exactly where checks.md places the pause. No new production hook. |
+| flow:mgen-reload-never-dropped | seeded random ops over the same rig; log lines from the injected log port or the console capture | seed printed on failure |
+| flow:mgen-reload-failure-notice | the rig with the stand-in made to fail its next load; `engine.reload_failed` on `/api/v1/events`; `POST /api/v1/engine/reload-again`; web: `mgen.reload.*` in the real `App`, local and remote credential scenes | the stand-in's failure switch (gpu-stand-in.ts) |
+| a11y:mgen-reload-notice | `ReloadNotice` in the real `App` shell, jsdom live-region log, `user.tab()`, axe | `web/src/test/mgen-a11y.ts` |
+| flow:mgen-settings-backend-web / -choice | real `App` > Settings > Media generation; `settings_read` through the fake daemon's settings route | fake daemon `offered` |
+| flow:mgen-settings-row-layout | computed styles and boxes of `data-part` children in a browser run (jsdom computes no layout: this flow needs the Playwright suite or QA's browser run) | `settings.general.theme_row` |
+| a11y:mgen-shares-gpu-description | real `App`, `toHaveAccessibleDescription`, Space toggles, settings write observed | none |
+
+Test IDs added to the DOM: `mgen.settings.backend_row`, `.backend_row.title`, `.shares_gpu_row`, `.shares_gpu_row.description`, `settings.general.theme_row`, `shell.engine_state`, `mgen.reload.notice`, `.notice.text`, `mgen.reload.load_again`, `mgen.reload.dismiss`. The existing `mgen.settings.backend`, `.backend.option.*` and `.modes` stay, with the meaning test-ids.json now gives them.
+
+### 11.6 Blocked until the owner answers (`R48-SF-n` is SPEC-FEEDBACK `MGEN-R48-SF-n`)
+
+- R48-SF-1 and R48-SF-2: the gpu-guard-split vectors gg-029, gg-033 and gg-034 conflict with MGEN-C-036.4 and .6. Building the pending reload breaks an approved feature's tests.
+- R48-SF-3: the row layout at 390 px. MGEN-C-009.3 puts the control at the row's end. MGEN-C-009.4 wants the Theme row's placement, and that row stacks its control under the text below 640 px.
+- R48-SF-4: whether dismiss is per browser or daemon-wide, and whether it survives a page reload.
+- R48-SF-5: what "load again" loads after the engine was switched (pr-012).
+- R48-SF-6: the outcome of a `BusyError` and of a reload stopped by the daemon shutting down.
+- R48-SF-7: who sees the notice when a credential has `models:load` but not `config:read`.
+
+Code that depends on none of these may go ahead: A, the refusal half of B, C, D, G, H and the web rows at 1280 px.
+
 ## Suspected bugs
 
 The sweep covered the code paths this feature and its refactors touch:
@@ -392,8 +599,21 @@ The sweep covered the code paths this feature and its refactors touch:
 - `config/config.ts` (ComfyUI block), `engines/auto-load.ts`
 - `comfyui/gate-template.ts`, `comfyui/gate-version.ts`, `api/status-routes.ts` (ComfyUI part)
 - web `components/Shell.tsx`, `screens/SettingsScreen.tsx` (ComfyUI section), `lib/live-events.ts`
+- revision 48 pass:
+  - `engines/comfy-guard-reload.ts`, `comfy-guard-holders.ts`, `comfy-guard-reverse-gate.ts`, `comfy-guard.ts`, and `manager.ts` (`start`, `startInternal`, `stopAndWait`, `status`)
+  - `media/gpu-hold.ts`, `media/domain/queue-phase.ts`, `media/queue/generation-queue.ts` (`drain`, `runOne`), `media/swap-reload.ts`
+  - `services/engine-lifecycle.ts` (`heldOrLoad`, `restartEngine`), `api/lifecycle-routes.ts`, `api/status-routes.ts`
+  - `media/http/media-channel.ts`, `events/events-routes.ts`, `config/settings-schema.ts` (`mediaGeneration`), `sysinfo/sysinfo.ts` (`bundledEnginesOnly`)
+  - web `components/StateChip.tsx`, `components/Shell.tsx` (`NavRail` chip), `components/EngineLoadErrorBanner.tsx`, `media/MediaGenerationSection.tsx`, `media/mgen-strings.ts`, `screens/SettingsScreen.tsx` (General > Theme)
 
 None is fixed in this plan. The owner decides each one.
+
+Already covered by revision 48 criteria, so not listed again as SB entries:
+
+- a reload failure is only a console warning, with no failed-load state when it fails before the spawn (MGEN-C-036.6, .7)
+- an engine no longer selected leaves the model unloaded with only a log line (pr-012)
+- a spawned reload that crashes is not logged by the guard (MGEN-C-036.6)
+- a pending reload reads Stopped in the shell (MGEN-C-036.9)
 
 ### SB-1: Engines "Restart" reloads a model under a running ComfyUI render, outside the swap lock, and hides failures
 
@@ -455,3 +675,85 @@ None is fixed in this plan. The owner decides each one.
   3. The file `<id>` is deleted although the message still names it.
 - **Severity:** Low. It needs a malformed row, but the result is irreversible data loss.
 - **Suggested disposition:** fix later as tracked work (a characterisation test, then keep files on parse failure and log the row). Or decide it is intended.
+
+### SB-4: A refused reload whose hold is released before the refusal settles is never started again
+
+- **Location:** `turbollm/src/engines/comfy-guard-reload.ts`:
+  - `reloadForRelease` `:69-83` forgets `suspended` before the attempt
+  - `checksFor` `:223-233` refuses
+  - `settleFailure` `:209-219` puts the model back into `suspended`
+  - `turbollm/src/engines/comfy-guard-holders.ts` `release` `:63-71`
+- **What the code does today:**
+  1. The last release forgets `suspended` and starts the reload.
+  2. A new acquire lands before the spawn, and the check refuses the attempt (`LoadPausedError`).
+  3. That holder releases while the rejection is still travelling through `start`, the swap lock and `underSwapLock`'s `finally`. `reloadForRelease` finds nothing to load (`suspended` is null, no deferred load, and the Manager is `stopped`, not in the paused error), so it starts nothing.
+  4. Then `settleFailure` writes the model back into `suspended`. No holder remains and no release will come.
+  5. The engine stays `stopped`. No line, failed-load state or notice tells the user.
+- **Why it looks wrong:** this is the manual-test symptom: the log says the previous model is being reloaded, and the engine stays stopped with nothing reported. MGEN-C-036.4 (pr-005) requires a new attempt at once. The approved gpu-guard-split vector gg-029 encodes the dropped state (`holders: []`, `suspended_model_key: model-m`, nothing loaded), so its suite passes on this bug (SPEC-FEEDBACK MGEN-R48-SF-1).
+- **How to reproduce:**
+  - Unit: the gg-029 op sequence through `engines/test/test-support/guard-rig.ts`: `release` with `acquire_before_spawn: queue` and `release_before_settle: queue`. Then read `status()`: nothing is loading and nothing holds the GPU.
+  - Live: register `Manager.addStartListener(() => gate)` to pause the reload's start. Release the queue. Send `POST /api/v1/comfyui/acquire`, resume the start, and send `POST /api/v1/comfyui/release` in the same tick. `/api/v1/status` then reads `engine.state: stopped` and `comfyui.held: false` indefinitely.
+- **Severity:** High. The chat model is silently left unloaded after a render; any further chat waits on nothing or fails.
+
+### SB-5: A job accepted while the reload has not spawned yet renders with no GPU hold, and the reload spawns during the render
+
+- **Location:** `turbollm/src/media/gpu-hold.ts` `acquire` `:42-55`. Also `turbollm/src/engines/manager.ts` `startInternal` `:501-645`: `state` stays `stopped` until the spawn.
+- **What the code does today:**
+  1. `GuardGpuHold.acquire` reads the Manager. Until the reload's process is spawned, the Manager reads `stopped`, so `loaded` is null. `gpuClaimed()` is false after the last release.
+  2. `acquire` returns without taking a hold, and the job renders.
+  3. The reload's `beforeSpawn` check then finds nothing claiming the GPU and spawns the chat model into the VRAM the render uses.
+  4. The reload also skips the reverse `/free` request: it is not in `checksFor`.
+- **Why it looks wrong:** MGEN-C-035 says no load puts a model on the GPU during a render. MGEN-C-036.3 (pr-004, the job_lands run) expects this attempt to be refused and kept. The guard already knows a reload is under way (`modelKeyReloading()`), but the queue does not ask it.
+- **How to reproduce:** in `GpuRig` with M loaded and shares GPU on:
+  1. Pause the reload's start with `Manager.addStartListener`.
+  2. Let job j1 end.
+  3. Submit j2 and resume the start.
+  4. The stand-in's starts log shows M started while j2 renders, and `status.mediaGeneration.hold_reason` is null during j2.
+- **Severity:** Medium-High. VRAM contention or OOM on either side; the render runs without the hold the user turned on.
+
+### SB-6: A refused reload is reported to the queue status as `reload_failed`, so the phase and the swapped-out model are cleared while the reload is still pending
+
+- **Location:** `turbollm/src/media/gpu-hold.ts`:
+  - `observe` `:72-94`: when `modelKeyReloading()` turns null, it calls `tellReload(state === 'running')`
+  - `tellReload` `:97-101`
+- Also `turbollm/src/media/queue/queue-status.ts` `apply` `:34-38` (`swapped = null`) and `media/domain/queue-phase.ts` `startReloadIfFree` `:58-62`.
+- **What the code does today:**
+  1. A refused attempt ends with the Manager `stopped`, so the queue status gets `reload_failed`.
+  2. The phase tracker leaves `reloading` for `idle`, and `swapped` is cleared.
+  3. When the hold that refused it is released and the model loads, nothing moves the phase back to `reloading`: `reloadPending` was already consumed.
+- **Why it looks wrong:** a refusal is not a failure (MGEN-C-116). The status chip, which shows while the phase is not idle (MGEN-C-080), and the status panel say nothing is happening while the chat model is still waiting for, or doing, its reload. The model-wait state loses the model's name.
+- **How to reproduce:** the gate_lands run of flow:mgen-reload-refused-kept, with a subscriber on `mgen.queue`. After the refusal, the phase reads `idle` and `model` reads `null` while the gate node holds. After the gate releases, the phase stays `idle` while M loads.
+- **Severity:** Low-Medium. The status is wrong; nothing is lost.
+
+### SB-7: The parent's own label for which backends a platform offers is decided in the browser from an unrelated flag, and can disagree with the daemon
+
+- **Location:**
+  - `turbollm/web/src/media/MediaGenerationSection.tsx:14-16, 23` (`backendsFor(!!useSysInfo().data?.bundledEnginesOnly)`)
+  - `turbollm/src/sysinfo/sysinfo.ts:61` (`process.platform === 'android' && !!process.env.TURBOLLM_ANDROID_NATIVE_LIB_DIR`)
+  - `turbollm/src/media/media-boot.ts:66` (`platform: … process.platform === 'android' ? 'android' : 'desktop'`)
+- **What the code does today:** the section lists ComfyUI unless sysinfo says `bundledEnginesOnly`. The daemon decides whether it is a forwarding device from the boot option or `process.platform` alone. Before sysinfo answers, every device shows the desktop list.
+- **Why it looks wrong:** MGEN-W-001 and MGEN-A-001 make the offered backends a property of the daemon's platform. The browser's guess disagrees in two cases:
+  - the link-pair test device F (`media.platform: 'android'` on a desktop host)
+  - an Android daemon started without the native library variable
+  
+  It also flashes a ComfyUI option on the phone while sysinfo loads.
+- **How to reproduce:** boot a daemon with `media: { platform: 'android' }` on the test host and open Settings > Media generation. It shows the ComfyUI option selected, while the daemon forwards every job. Or throttle `/api/v1/sysinfo` on the phone and open the section.
+- **Severity:** Low. A wrong label, not a wrong render.
+
+### SB-8: The Engines chip in the navigation rail is named by the raw engine state, not by the label it shows
+
+- **Location:** `turbollm/web/src/components/Shell.tsx:322` (`aria-label={`Engine: ${engineState} — open Engines`}`), compared with `StateChip.tsx:4-10` (`LABELS`).
+- **What the code does today:** the visible pill reads `Running` or `Stopped`, while a screen reader hears `Engine: running — open Engines`, the wire enum.
+- **Why it looks wrong:** a control's name should match its visible label. With `reload_pending` the name would read the enum `reload_pending`, not `string:mgen.engine.reload_pending`, so the a11y and pseudo-locale checks of MGEN-C-036.9/.10 would fail on it unless it changes.
+- **How to reproduce:** render `App` with any status and read the accessible name of the rail's Engines button.
+- **Severity:** Low (accessibility).
+
+### SB-9: The settings write accepts a backend this platform does not offer, which leaves media generation not configured with no way back once the choice is a read-only line
+
+- **Location:**
+  - `turbollm/src/config/settings-schema.ts:337-340` accepts `comfyui` or `forward` on every platform
+  - `turbollm/src/media/backend/backend-switch.ts:22-28`: `selected()` is null for a name the platform lacks, so availability reads `not_configured`
+- **What the code does today:** a `PATCH /api/v1/settings` with `mediaGeneration.backend: 'forward'` on a desktop daemon is saved. Every submission is then refused as not configured. Today the user can click the ComfyUI radio to recover. After MGEN-C-009.1 there is no control, and the backend line names ComfyUI while the stored value is `forward`.
+- **Why it looks wrong:** the stored choice can name a backend the platform does not offer. The UI then misreports it and cannot correct it.
+- **How to reproduce:** as the owner, `curl -X PATCH …/api/v1/settings -d '{"mediaGeneration":{"backend":"forward"}}'` on a desktop daemon. Then `GET /api/v1/media-generation/status` reads `not_configured`, and Settings shows the ComfyUI radio unselected.
+- **Severity:** Low-Medium (needs an API write or an old client; the result is a dead feature until fixed by API).

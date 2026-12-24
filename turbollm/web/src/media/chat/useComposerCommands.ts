@@ -52,6 +52,26 @@ function suggestionsFor(input: string, skills: readonly SkillOption[], enabledSk
   return [...commands, ...skillEntries]
 }
 
+type ListKey = 'next' | 'previous' | 'complete' | 'choose' | 'dismiss'
+
+/** What a key does to the open list, or undefined when the key is not the list's. Enter on a command already typed in
+ *  full is the composer's: it sends, and the check says what is missing (MGCH-C-011.2). */
+function listKeyOf(event: KeyboardEvent<HTMLTextAreaElement>, current: Suggestion, input: string): ListKey | undefined {
+  switch (event.key) {
+    case 'ArrowDown': return 'next'
+    case 'ArrowUp': return 'previous'
+    case 'Tab': return 'complete'
+    case 'Enter': return event.shiftKey || isTypedInFull(current, input) ? undefined : 'choose'
+    case 'Escape': return 'dismiss'
+    default: return undefined
+  }
+}
+
+/** Whether the input already is the suggested command's token, so choosing it would add nothing but a space. */
+function isTypedInFull(suggestion: Suggestion, input: string): boolean {
+  return suggestion.command !== undefined && input === `/${suggestion.command}`
+}
+
 export function useComposerCommands({ input, setInput, skills, enabledSkillIds, live, onSkillChosen }: {
   input: string
   setInput: (text: string) => void
@@ -66,7 +86,8 @@ export function useComposerCommands({ input, setInput, skills, enabledSkillIds, 
   const [index, setIndex] = useState(0)
   const forced = useForcedSend()
 
-  const suggestions = live ? [] : suggestionsFor(input, skills, enabledSkillIds, t)
+  const shownNotice = notice && notice.forInput === input ? notice.text : null
+  const suggestions = live || shownNotice ? [] : suggestionsFor(input, skills, enabledSkillIds, t)
   const open = suggestions.length > 0
   const highlighted = Math.min(index, suggestions.length - 1)
   const slash = input.startsWith('/')
@@ -79,13 +100,16 @@ export function useComposerCommands({ input, setInput, skills, enabledSkillIds, 
 
   /** The list's keys while it is open; true when the key was the list's. */
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>, complete: (suggestion: Suggestion) => void, dismiss: () => void): boolean => {
-    if (!open) return false
-    if (event.key === 'ArrowDown') setIndex(Math.min(highlighted + 1, suggestions.length - 1))
-    else if (event.key === 'ArrowUp') setIndex(Math.max(highlighted - 1, 0))
-    else if (event.key === 'Tab') complete(suggestions[highlighted])
-    else if (event.key === 'Enter' && !event.shiftKey) choose(suggestions[highlighted])
-    else if (event.key === 'Escape') dismiss()
-    else return false
+    const key = open ? listKeyOf(event, suggestions[highlighted], input) : undefined
+    if (!key) return false
+    const actions: Record<ListKey, () => void> = {
+      next: () => setIndex(Math.min(highlighted + 1, suggestions.length - 1)),
+      previous: () => setIndex(Math.max(highlighted - 1, 0)),
+      complete: () => complete(suggestions[highlighted]),
+      choose: () => choose(suggestions[highlighted]),
+      dismiss,
+    }
+    actions[key]()
     event.preventDefault()
     return true
   }
@@ -116,7 +140,7 @@ export function useComposerCommands({ input, setInput, skills, enabledSkillIds, 
     setHighlighted: setIndex,
     choose,
     onKeyDown,
-    notice: notice && notice.forInput === input ? notice.text : null,
+    notice: shownNotice,
     check,
     sendForced: forced.sendForced,
     sendTyped,

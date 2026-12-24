@@ -28,8 +28,8 @@ function cardJob(part: GenerationPart, snapshot: ReturnType<typeof useJobCard>['
   return {
     state: job.state as CardJobState,
     ahead: job.jobs_ahead ?? 0,
-    step: job.step ?? 0,
-    total: job.total ?? 0,
+    step: job.step ?? undefined,
+    total: job.total ?? undefined,
     model: job.model ?? undefined,
     machine: job.machine ?? undefined,
     reason: job.end?.reason,
@@ -42,10 +42,23 @@ function doneItems(part: GenerationPart, mediaIds: readonly string[], kind: 'ima
   return mediaIds.map((id) => ({ id, type: kind }))
 }
 
-/** The text a card's live region holds: the stage when the state changed, kept while only the step moves. */
-function useAnnounced(state: string, text: string): string {
-  const [said, setSaid] = useState<{ state: string; text: string } | null>(null)
-  if (nextAnnouncement(said?.state ?? null, { state }) && said?.state !== state) setSaid({ state, text })
+interface ShownStage {
+  state: string
+  text: string
+}
+
+/** The stage the card shows: the job's, or the one shown before while the job has no stage text of its own yet. */
+function useShownStage(stage: ShownStage, keepsEarlierStage: boolean): ShownStage {
+  const [shown, setShown] = useState(stage)
+  if (!keepsEarlierStage && (shown.state !== stage.state || shown.text !== stage.text)) setShown(stage)
+  return keepsEarlierStage ? shown : stage
+}
+
+/** The text a card's live region holds: the stage when the state changed, kept while only the step moves. A stage
+ *  with no text yet is not announced, so its text is announced once it has one. */
+function useAnnounced({ state, text }: ShownStage): string {
+  const [said, setSaid] = useState<ShownStage | null>(null)
+  if (text && nextAnnouncement(said?.state ?? null, { state }) && said?.state !== state) setSaid({ state, text })
   return said?.text ?? text
 }
 
@@ -108,8 +121,8 @@ function CardProgress({ card, part, partRef, view, stage, running }: {
   const snapshot = card.entry?.snapshot
   return (
     <>
-      {view.text && <p data-testid="mgch.card.stage" className="mt-1.5 text-ink">{stage}</p>}
-      {running && <CardPercent entry={card.entry} label={t(view.title)} />}
+      {stage && <p data-testid="mgch.card.stage" className="mt-1.5 text-ink">{stage}</p>}
+      {running && <CardPercent entry={card.entry} label={t(view.title.key, view.title.args)} />}
       {card.preview && (
         <BlurredMedia surface="preview" jobId={card.jobId ?? part.jobId} media="image" className="mt-2 inline-block max-w-full rounded-lg align-top">
           {({ blurred, withheld }) => (
@@ -132,21 +145,22 @@ export function GenerationCard({ part, convId, messageId }: { part: GenerationPa
   const job = cardJob(part, card.entry)
   const view = cardView({ kind, job, queuePhase: 'idle', linkDown: false, partKind: part.kind })
   const owning = part.kind === 'owning' && !access.denied
-  const stage = view.text ? t(view.text.key, view.text.args) : ''
-  const announced = useAnnounced(job.state, job.state === 'done' ? t('mgen.state.done') : stage)
+  const stage = useShownStage({ state: job.state, text: view.text ? t(view.text.key, view.text.args) : '' }, view.keepsEarlierStage)
+  const announced = useAnnounced({ state: stage.state, text: job.state === 'done' ? t('mgen.state.done') : stage.text })
 
   const setup = partSetup(part, card, job.state)
   if (setup) {
     return <SetupCard view={setup.view} reason={setup.reason} values={access.machine ? { machine: access.machine } : undefined} onRetry={owning ? card.retry : undefined} retrying={card.retrying} />
   }
+  const title = t(view.title.key, view.title.args)
   return (
-    <fieldset data-testid="mgch.card" aria-label={t(view.title)} className={CARD_CLASS}>
-      <p data-testid="mgch.card.title" className="font-medium text-ink">{t(view.title)}</p>
+    <fieldset data-testid="mgch.card" aria-label={title} className={CARD_CLASS}>
+      <p data-testid="mgch.card.title" className="font-medium text-ink">{title}</p>
       <p data-testid="mgch.card.prompt" className="mt-0.5 text-muted">{prompt}</p>
       {access.denied ? (
         <p className="mt-1.5 text-muted">{t('mgen.error.permission_denied', { capability: 'media:generate' })}</p>
       ) : (
-        <CardProgress card={card} part={part} partRef={ref} view={view} stage={stage} running={!isEndState(job.state)} />
+        <CardProgress card={card} part={part} partRef={ref} view={view} stage={stage.text} running={!isEndState(job.state)} />
       )}
       <div data-testid="mgch.card.live_region" aria-live="polite" className="sr-only">{access.denied ? '' : announced}</div>
       {owning && <CardActions card={card} canCancel={view.canCancel} canRetry={view.canRetry} />}

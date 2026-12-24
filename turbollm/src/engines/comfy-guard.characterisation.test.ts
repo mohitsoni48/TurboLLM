@@ -1,13 +1,16 @@
 // characterisation: today's ComfyUI GPU guard as its callers observe it (gpu-guard-split GPGS-C-001 to GPGS-C-009).
 // Written before any code moves; every test here passes against the unchanged guard and then, with the same
 // assertions, against the split one. Only the rig's builder (engines/test/test-support/comfy-guard-builder.ts) knows
-// which guard it built. Methods: flow:gpgs-replay-guard-vectors and the flows of checks.md listed per test.
+// which guard it built. Methods: flow:gpgs-replay-guard-vectors and the flows of checks.md listed per test. A vector
+// case runs here when its `input.build` is absent (both builds) or names the build the builder makes; the split-only
+// cases (`build: split`, GPGS-C-010) are replayed by comfy-guard.reload-outcome.test.ts.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { type GuardCase, GuardRig, loadVectors, MODEL_M, replayGuardCase, rigInput, vectorOpts } from './test/test-support/guard-rig'
+import { builtGuard, type GuardCase, GuardRig, loadVectors, MODEL_M, replayGuardCase, rigInput, runsOn, vectorOpts } from './test/test-support/guard-rig'
 import { settle } from './test/test-support/manual-clock'
 
-const GUARD_CASES = loadVectors<GuardCase>('gpgs_guard')
+const BUILD = builtGuard()
+const CHARACTERISATION_CASES = loadVectors<GuardCase>('gpgs_guard').filter((guardCase) => guardCase.input.build !== 'split' && runsOn(guardCase, BUILD))
 
 /** The restore skip lines error surfacing added after these vectors were written (ERRS-C-001.4: the moved engine's
  *  reload runs another cache key, reported as a different model). Every other case writes none. */
@@ -18,7 +21,7 @@ function criteriaOf(guardCase: GuardCase): string {
   return (guardCase.note.match(/GPGS-C-\d{3}\.\d+|MGEN-C-\d{3}\.\d+/g) ?? ['Values']).join(' ')
 }
 
-for (const guardCase of GUARD_CASES) {
+for (const guardCase of CHARACTERISATION_CASES) {
   test(`${criteriaOf(guardCase)} characterisation vector ${guardCase.id}: ${guardCase.note}`, async (t) => {
     const rig = await replayGuardCase(t, guardCase)
     assert.deepEqual(rig.effects, guardCase.expect.effects, `${guardCase.id}: effects in order`)
@@ -212,16 +215,9 @@ test('GPGS-C-003.8 GPGS-C-003.9 characterisation: change notices and status inva
   assert.deepEqual(unsubscribedNotices, [], 'an unsubscribed listener is told nothing')
 })
 
-test('GPGS-C-005.3 GPGS-C-005.4 GPGS-C-005.5 characterisation: the reload checks the selected engine and the registry', async (t) => {
-  const rig = await GuardRig.build(t, rigInput())
-  await rig.acquire('gateNode')
-  rig.settings.selected = 'e2'
-  await rig.guard.release('gateNode')
-  await settle()
-  assert.equal(rig.engine.starts.length, 0)
-  const notSelected = rig.logs.filter((line) => line.text.includes('model-m') && line.text.includes('llama.cpp') && line.text.includes('no longer the selected engine'))
-  assert.equal(notSelected.length, 1, 'one log line names the model and the engine')
-
+// flow:gpgs-reload-engine-checks. The engine no longer selected is GPGS-C-010.5 and GPGS-C-010.6 (split only); how
+// the split reports a removed engine is GPGS-C-010.7. What both builds share is asserted here.
+test('GPGS-C-005.4 GPGS-C-005.5 characterisation: an engine moved to an existing binary reloads there; a removed engine is not started and its text names it', async (t) => {
   const moved = await GuardRig.build(t, rigInput())
   await moved.acquire('gateNode')
   moved.registry.register('e1', '/engines/e1-b2/llama-server', true)
@@ -234,9 +230,10 @@ test('GPGS-C-005.3 GPGS-C-005.4 GPGS-C-005.5 characterisation: the reload checks
   removed.registry.remove('e1')
   await removed.guard.release('gateNode')
   await settle()
-  assert.equal(removed.engine.starts.length, 0)
-  assert.equal(removed.engine.state, 'stopped', 'the model stays unloaded')
-  assert.equal(removed.warnings('llama.cpp was updated or removed while ComfyUI was rendering, so the model was not loaded again. Load it from Models.').length, 1)
+  assert.equal(removed.engine.starts.length, 0, 'not started')
+  assert.notEqual(removed.engine.state, 'running', 'the model stays unloaded')
+  const goneText = 'llama.cpp was updated or removed while ComfyUI was rendering, so the model was not loaded again. Load it from Models.'
+  assert.equal(removed.logs.filter((line) => line.text.includes(goneText)).length, 1, 'one line carries the engine gone text with the engine name')
 })
 
 test('GPGS-C-005.7 characterisation: the reload starts inside the swap lock, and a gateway load of M waits and finds it running', async (t) => {

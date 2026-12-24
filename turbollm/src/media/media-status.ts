@@ -82,6 +82,8 @@ export class MediaStatusBoard {
       availability: availability.state,
       modes: [...availability.modes],
       backend: this.deps.backend(),
+      // Forwarding is the Android app's only backend; a desktop daemon offers ComfyUI (MGEN-W-001.2).
+      offered: this.deps.forwarding ? ['forward'] : ['comfyui'],
       phase: typeof queue.phase === 'string' ? queue.phase : 'idle',
       hold_reason: (queue.hold_reason ?? null) as MediaHoldReason,
       queue_length: queued,
@@ -105,7 +107,8 @@ function runningFrom(value: unknown): MediaRunningJob | null {
   if (!value || typeof value !== 'object') return null
   const job = value as Record<string, unknown>
   const numberOrNull = (field: unknown) => (typeof field === 'number' ? field : null)
-  return { id: String(job.id), stage: String(job.stage), step: numberOrNull(job.step), total: numberOrNull(job.total), percent: numberOrNull(job.percent) }
+  const model = typeof job.model === 'string' ? job.model : null
+  return { id: String(job.id), stage: String(job.stage), model, step: numberOrNull(job.step), total: numberOrNull(job.total), percent: numberOrNull(job.percent) }
 }
 
 function summaryFrom(body: unknown): MediaStorageSummary | null {

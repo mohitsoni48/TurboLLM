@@ -1,6 +1,8 @@
-"""Today's ComfyUI GPU guard as its callers observe it (GPGS-C-001 to GPGS-C-009); the split keeps every case.
+"""The ComfyUI GPU guard as its callers observe it: today's guard (GPGS-C-001 to GPGS-C-009) and the split guard,
+which keeps all of it and follows MGEN-C-036 and MGEN-C-116 for the reload outcome (GPGS-C-010).
 
 Input: {
+  "build": "today" | "split" | absent,                          absent: both builds give the same effects and reads
   "settings": {"gate": bool, "gate_node_path": bool, "cache": bool, "selected": engine id},
   "engines": {engine id: {"binary": path, "exists": bool}},      the engine registry
   "engine": {"state": "stopped" | "starting" | "running" | "stopping", "opts": opts | null, "unreported": bool},
@@ -13,10 +15,11 @@ Ops:
       "held": the unload this acquire starts ends only at the next unload_done
   {"op": "unload_done"}
   {"op": "release", "holder", "user_load_before_spawn": opts, "acquire_before_spawn": holder,
-   "release_before_settle": holder, "acquire_before_running": holder, "start_rejects": text}
-      before the reload spawns, a user load of opts runs and then an acquire by the named holder lands; that
-      holder releases again before the refused reload settles; or an acquire lands after the spawn and before
-      the model runs; start_rejects: the engine's start of the reload rejects with that message
+   "stop_before_settle": bool, "release_before_settle": holder, "acquire_before_running": holder,
+   "start_rejects": text}
+      before the reload spawns, a user load of opts runs and then an acquire by the named holder lands; the guard
+      is stopped and that holder releases again before the refused reload settles; or an acquire lands after the
+      spawn and before the model runs; start_rejects: the engine's start of the reload rejects with that message
   {"op": "renew", "holder"}  {"op": "advance", "ms"}  {"op": "stop_guard"}
   {"op": "set", "gate" | "selected": value}  {"op": "engine_removed", "engine"}
   {"op": "engine_moved", "engine", "binary", "exists"}
@@ -25,6 +28,9 @@ Ops:
   {"op": "routine_restore", "routine_model", "opts"}
   {"op": "read"}  {"op": "read_lease"}
 Output: {"effects": [text, ...], "reads": [object, ...]}. The manual clock starts at 1 000 000 ms.
+The split reports a reload that cannot run on its engine as the effect "reload failed <model> (<options>): <reason>":
+one log line naming the model and the reason, the engine's failed-load state with the reason, and a reload failure
+with the model, its load options and the reason (MGEN-C-116). Today's guard only logs it.
 """
 import math
 
@@ -40,6 +46,10 @@ def evaluate(scenario: dict) -> dict:
     for op in scenario["ops"]:
         guard.apply(op)
     return {"effects": guard.effects, "reads": guard.reads}
+
+
+def not_selected_text(engine_name: str) -> str:
+    return f"{engine_name} is no longer the selected engine"
 
 
 def engine_gone_text(engine_name: str) -> str:
@@ -65,6 +75,10 @@ def cache_key(opts: dict) -> str:
 
 class GuardModel:
     def __init__(self, scenario: dict):
+        build = scenario.get("build", "split")
+        if build not in ("today", "split"):
+            raise ValueError(f"unknown build {build!r}")
+        self.follows_reload_outcome_rule = build == "split"
         self.settings = dict(scenario["settings"])
         self.engines = {engine_id: dict(entry) for engine_id, entry in scenario.get("engines", {}).items()}
         engine = scenario["engine"]
@@ -188,19 +202,34 @@ class GuardModel:
         if self.has_paused_load():
             self.resume_paused_load(render, op)
             return
-        if opts is None or not self.is_on_selected_engine(opts):
+        if opts is None or not self.is_reloadable(opts):
             return
         start = self.on_engine_now(opts)
         outcome = self.check_spawn(start, op)
         if outcome == "render":
-            if op.get("release_before_settle"):
-                self.release({"holder": op["release_before_settle"]})
-            if not self.suspended:
-                self.suspended, self.suspended_reports, self.cached = opts, reports, cached
+            self.keep_refused_reload(opts, cached, reports, op)
         if outcome != "spawned":
             return
         self.effects.append(f"start {start['model']} on {start['binary']}{' reported' if reports else ''}")
         self.settle_start(start, cached, reports, render, op)
+
+    def keep_refused_reload(self, opts: dict, cached: str | None, reports: bool, op: dict) -> None:
+        """A refused reload stays the one to load, unless the refusing acquire suspended a model loaded since. The
+        split starts it again when no holder is left by the time the refusal settles (MGEN-C-116)."""
+        if op.get("stop_before_settle"):
+            self.stop()
+        if op.get("release_before_settle"):
+            self.release({"holder": op["release_before_settle"]})
+        if not self.suspended:
+            self.suspended, self.suspended_reports, self.cached = opts, reports, cached
+        if self.follows_reload_outcome_rule and self.may_start_kept_reload():
+            kept, kept_reports, kept_cache = self.suspended, self.suspended_reports, self.cached
+            self.suspended, self.suspended_reports, self.cached = None, False, None
+            self.reload(kept, kept_cache, kept_reports, {})
+
+    def may_start_kept_reload(self) -> bool:
+        """No holder is left, nothing is unloading and the guard still runs."""
+        return not (self.holders or self.is_held or self.is_unloading or self.is_stopped)
 
     def settle_start(self, start: dict, cached: str | None, reports: bool, render: int, op: dict) -> None:
         self.state, self.running, self.is_unreported = "starting", start, reports
@@ -218,8 +247,7 @@ class GuardModel:
 
     def resume_paused_load(self, render: int, op: dict) -> None:
         recorded = self.restart
-        if not self.is_on_selected_engine(recorded):
-            self.clear_paused_load()
+        if not self.is_reloadable(recorded):
             return
         resume = self.on_engine_now(recorded)
         self.restart = resume
@@ -244,6 +272,9 @@ class GuardModel:
             return "render"
         registered = self.engines.get(start["engine"])
         if registered is None or registered["binary"] != start["binary"]:
+            if self.follows_reload_outcome_rule:
+                self.report_reload_failure(start, engine_gone_text(start["engine_name"]))
+                return "failed"
             return self.fail_reload(engine_gone_text(start["engine_name"]))
         if op.get("start_rejects"):
             return self.fail_reload(op["start_rejects"])
@@ -259,17 +290,31 @@ class GuardModel:
         if self.acquires == render and self.state == "running":
             self.effects.append(f"notice reloaded {opts['model']} {opts['engine']}")
 
-    def is_on_selected_engine(self, opts: dict) -> bool:
+    def is_reloadable(self, opts: dict) -> bool:
+        """Only on the selected engine; a paused load's text is cleared either way when it is not."""
         if self.settings["selected"] == opts["engine"]:
             return True
+        if self.follows_reload_outcome_rule:
+            self.clear_paused_load_if_any()
+            self.report_reload_failure(opts, not_selected_text(opts["engine_name"]))
+            return False
         self.effects.append(f"log not reloading {opts['model']}: {opts['engine_name']} not selected")
+        self.clear_paused_load_if_any()
         return False
+
+    def report_reload_failure(self, opts: dict, reason: str) -> None:
+        self.state, self.running, self.error = "error", None, reason
+        self.effects.append(f"reload failed {opts['model']} ({opts['options']}): {reason}")
 
     def on_engine_now(self, opts: dict) -> dict:
         registered = self.engines.get(opts["engine"])
         if registered is None or registered["binary"] == opts["binary"] or not registered["exists"]:
             return opts
         return {**opts, "binary": registered["binary"]}
+
+    def clear_paused_load_if_any(self) -> None:
+        if self.has_paused_load():
+            self.clear_paused_load()
 
     def clear_paused_load(self) -> None:
         self.state, self.error = "stopped", None

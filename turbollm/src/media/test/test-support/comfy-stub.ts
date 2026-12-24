@@ -54,6 +54,10 @@ export interface StubScript {
   holdBeforeStep: number | null
   /** Milliseconds between steps (real time; 0 = as fast as the socket allows). */
   stepDelayMs: number
+  /** Runs the prompt's graph as ComfyUI does: `execution_cached` (nothing cached), then an `executing` message for
+   *  every node in dependency order, with `stepsPerPass` sampling steps on each sampler node, and `executed` on each
+   *  output node. Off: the stub's short form, one `executing` per sampling pass. */
+  executesEveryNode: boolean
 }
 
 export function defaultStubScript(): StubScript {
@@ -65,6 +69,7 @@ export function defaultStubScript(): StubScript {
     error: null,
     holdBeforeStep: null,
     stepDelayMs: 0,
+    executesEveryNode: false,
   }
 }
 
@@ -288,6 +293,7 @@ export class ComfyStub {
 
   private async run(prompt: Prompt): Promise<void> {
     if (prompt.deleted) return
+    if (prompt.script.executesEveryNode) return this.runEveryNode(prompt)
     const { script } = prompt
     this.send(prompt, { type: 'execution_start', data: { prompt_id: prompt.id } })
     for (let pass = 0; pass < script.passes; pass++) {
@@ -314,6 +320,38 @@ export class ComfyStub {
       return { filename: output.filename, subfolder: '', type: 'output' }
     })
     this.send(prompt, { type: 'executed', data: { node: '9', output: { images }, prompt_id: prompt.id } })
+    this.send(prompt, { type: 'executing', data: { node: null, prompt_id: prompt.id } })
+    this.send(prompt, { type: 'execution_success', data: { prompt_id: prompt.id } })
+    prompt.done = true
+  }
+
+  /** The message sequence ComfyUI sends for a graph it runs from scratch (`executesEveryNode`). */
+  private async runEveryNode(prompt: Prompt): Promise<void> {
+    const { script } = prompt
+    this.send(prompt, { type: 'execution_start', data: { prompt_id: prompt.id } })
+    this.send(prompt, { type: 'execution_cached', data: { nodes: [], prompt_id: prompt.id } })
+    for (const node of executionOrder(prompt.graph)) {
+      this.send(prompt, { type: 'executing', data: { node, prompt_id: prompt.id } })
+      const classType = String((prompt.graph[node] as { class_type?: unknown } | undefined)?.class_type ?? '')
+      if (classType.includes('Sampler')) {
+        for (let step = 1; step <= script.stepsPerPass; step++) {
+          await this.untilReleased(prompt)
+          if (prompt.interrupted) return this.endInterrupted(prompt)
+          prompt.step++
+          this.send(prompt, { type: 'progress', data: { value: step, max: script.stepsPerPass, prompt_id: prompt.id, node } })
+          if (step <= script.previews) this.sendPreview(prompt)
+        }
+      }
+      if (OUTPUT_NODE_TYPES.has(classType)) {
+        const files = script.outputs.map((output) => {
+          this.outputsByName.set(output.filename, output)
+          return { filename: output.filename, subfolder: '', type: 'output' }
+        })
+        this.send(prompt, { type: 'executed', data: { node, output: { images: files }, prompt_id: prompt.id } })
+      }
+    }
+    await this.untilReleased(prompt)
+    if (prompt.interrupted) return this.endInterrupted(prompt)
     this.send(prompt, { type: 'executing', data: { node: null, prompt_id: prompt.id } })
     this.send(prompt, { type: 'execution_success', data: { prompt_id: prompt.id } })
     prompt.done = true
@@ -405,6 +443,23 @@ export class ComfyStub {
     }
     res.end(Buffer.from(output.bytes ?? new Uint8Array()))
   }
+}
+
+/** Node types whose `executed` message carries the files ComfyUI wrote. */
+const OUTPUT_NODE_TYPES = new Set(['SaveImage', 'SaveAnimatedWEBP', 'SaveVideo', 'SaveWEBM', 'VHS_VideoCombine'])
+
+/** The graph's node IDs in an order where every node comes after the nodes its inputs link to, as ComfyUI runs them. */
+function executionOrder(graph: Record<string, unknown>): string[] {
+  const order: string[] = []
+  const visit = (id: string, path: Set<string>): void => {
+    if (order.includes(id) || path.has(id) || !(id in graph)) return
+    path.add(id)
+    const inputs = ((graph[id] as { inputs?: Record<string, unknown> }).inputs ?? {}) as Record<string, unknown>
+    for (const value of Object.values(inputs)) if (Array.isArray(value) && typeof value[0] === 'string') visit(value[0], path)
+    order.push(id)
+  }
+  for (const id of Object.keys(graph)) visit(id, new Set())
+  return order
 }
 
 function filesIn(folder: string): string[] {

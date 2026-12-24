@@ -47,6 +47,7 @@ import { ApiError, authHeaders, getAuthToken, track, type DaemonSettings, type D
 import { TELEMETRY_UI_ENABLED } from '../lib/flags'
 import { useDocumentScroll } from '../lib/scroll-mode'
 import { toast } from '../components/ui/sonner'
+import { SETTING_DESCRIPTION_CLASS, SETTING_ROW_CLASS, SETTING_TITLE_CLASS } from '../components/SettingRow'
 
 /** localStorage key for the client-only default thinking budget: -1 = unlimited
  *  (default), 0 = off, N>0 = a real sampler-enforced token cap — same key ChatScreen's
@@ -478,12 +479,13 @@ export function SettingsScreen() {
               {/* Theme */}
               <section className="rounded-lg border border-border bg-panel p-4">
                 <h2 className="mb-3 text-[13px] font-semibold uppercase tracking-wide text-faint">Appearance</h2>
-                <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
+                {/* The reference row of the settings row layout (SettingRow.tsx, MGEN-C-009.4). */}
+                <div data-testid="settings.general.theme_row" className={SETTING_ROW_CLASS}>
                   <div>
-                    <div className="text-[14px] font-medium text-ink">Theme</div>
-                    <div className="text-[12px] text-muted">Choose light, dark, or follow your system setting</div>
+                    <div data-part="title" className={SETTING_TITLE_CLASS}>Theme</div>
+                    <div data-part="description" className={SETTING_DESCRIPTION_CLASS}>Choose light, dark, or follow your system setting</div>
                   </div>
-                  <div className="flex overflow-hidden rounded-lg border border-border">
+                  <div data-part="control" className="flex overflow-hidden rounded-lg border border-border">
                     {([
                       { value: 'light', label: 'Light', Icon: Sun },
                       { value: 'system', label: 'System', Icon: Monitor },

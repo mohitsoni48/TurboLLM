@@ -7,14 +7,15 @@ import { useId, useState } from 'react'
 import { toast } from 'sonner'
 import type { ExportPlan } from '@contract/media-gallery'
 import { GalleryRefusal, readExportPlan, requestExportAddress } from '../../../lib/mggl-api'
-import { browserLocale, formatCount, formatSize, type MgenText } from '../../mgen-strings'
+import { browserLocale, formatSize, type MgenText } from '../../mgen-strings'
+import type { MgglCountText } from '../count-text'
 import { ModalShell } from '../../workflows/ModalShell'
-import { useMgglText } from '../mggl-strings'
+import { useMgglCountText, useMgglText } from '../mggl-strings'
 import { saveFromAddress } from '../../../lib/save-from-address'
 import { pageTimeZone } from '../use-gallery-queries'
 
 /** Why a with-media export was refused, from the daemon's refusal and the plan's own figures. */
-function refusalText(t: MgenText, error: unknown, plan: ExportPlan | undefined): string {
+function refusalText(t: MgenText, count: MgglCountText, error: unknown, plan: ExportPlan | undefined): string {
   if (!(error instanceof GalleryRefusal)) return error instanceof Error ? error.message : String(error)
   const locale = browserLocale()
   if (error.category === 'host_unreachable' || error.category === 'forward_unreachable') {
@@ -22,7 +23,7 @@ function refusalText(t: MgenText, error: unknown, plan: ExportPlan | undefined):
   }
   if (error.category === 'too_large') {
     const size = formatSize(error.details.max_bytes ?? plan?.max_bytes ?? 0, locale)
-    return t('mggl.export.too_large', { size, count: formatCount(error.details.max_entries ?? plan?.max_entries ?? 0, locale) })
+    return count('mggl.export.too_large', error.details.max_entries ?? plan?.max_entries ?? 0, { size })
   }
   if (error.status === 403) return t('mgen.error.permission_denied', { capability: 'media:generate' })
   return error.message
@@ -30,6 +31,7 @@ function refusalText(t: MgenText, error: unknown, plan: ExportPlan | undefined):
 
 export function ExportDialog({ convId, onClose }: { convId: string; onClose(): void }) {
   const t = useMgglText()
+  const count = useMgglCountText()
   const plan = useQuery({ queryKey: ['mggl-export-plan', convId], queryFn: ({ signal }) => readExportPlan(convId, signal), staleTime: 0 }).data
   const [includeMedia, setIncludeMedia] = useState(false)
   const [refusal, setRefusal] = useState<string | null>(null)
@@ -44,8 +46,8 @@ export function ExportDialog({ convId, onClose }: { convId: string; onClose(): v
       saveFromAddress((await requestExportAddress(convId, withMedia, pageTimeZone())).url)
       onClose()
     } catch (error) {
-      if (withMedia) setRefusal(refusalText(t, error, plan))
-      else toast.error(refusalText(t, error, plan))
+      if (withMedia) setRefusal(refusalText(t, count, error, plan))
+      else toast.error(refusalText(t, count, error, plan))
     } finally {
       setBusy(false)
     }
@@ -87,6 +89,7 @@ export function ExportDialog({ convId, onClose }: { convId: string; onClose(): v
 }
 
 function ExportPlanLines({ plan, hasMedia, t }: { plan: ExportPlan | undefined; hasMedia: boolean; t: MgenText }) {
+  const count = useMgglCountText()
   if (!plan) return null
   const locale = browserLocale()
   const line = 'mt-1 pl-6 text-[12px] text-muted'
@@ -94,7 +97,7 @@ function ExportPlanLines({ plan, hasMedia, t }: { plan: ExportPlan | undefined; 
   return (
     <>
       <p data-testid="mggl.export.include_media_detail" className={line}>
-        {t('mggl.export.include_media_detail', { count: formatCount(plan.files, locale), size: formatSize(plan.bytes, locale) })}
+        {count('mggl.export.include_media_detail', plan.files, { size: formatSize(plan.bytes, locale) })}
       </p>
       <p data-testid="mggl.export.metadata_notice" className={line}>{t('mggl.metadata_notice')}</p>
     </>

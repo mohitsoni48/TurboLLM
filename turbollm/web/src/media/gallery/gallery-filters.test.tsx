@@ -45,6 +45,12 @@ async function pickChat(root: HTMLElement, title: string): Promise<void> {
   await userEvent.setup().click(option)
 }
 
+/** Opens the chat filter and returns its list entry `testId`; a themed list exists only while open (MGGL-C-064). */
+async function openChatOption(root: HTMLElement, testId: string): Promise<HTMLElement> {
+  await userEvent.setup().click(await findIn(root, 'mggl.filter.chat'))
+  return screen.findByTestId(testId)
+}
+
 function isSelected(element: Element): boolean {
   return (
     element.getAttribute('aria-pressed') === 'true' ||
@@ -107,7 +113,7 @@ describe('type and chat filters', () => {
     await tab.navigateTo('/workspace/media')
     await gridShows(tab.root, ['p1', 'b2', 'b1', 'a2', 'a1'])
     expect(isSelected(await findIn(tab.root, 'mggl.filter.type.all'))).toBe(true)
-    expect(isSelected(await findIn(tab.root, 'mggl.filter.chat.all'))).toBe(true)
+    expect(isSelected(await openChatOption(tab.root, 'mggl.filter.chat.all'))).toBe(true)
   })
 
   it('MGGL-C-002.2 the chat filter offers only chats with a listed item, most recently updated first (SF-15)', async () => {

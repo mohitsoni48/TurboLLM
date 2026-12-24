@@ -32,6 +32,16 @@ function seedThree(d: GalleryDaemon): void {
   ])
 }
 
+/**
+ * Tabs past the focused tile's own controls (its menu button, MGGL-C-065.5) until focus leaves the tile, so the next
+ * stop shows whether the grid is one tab stop.
+ */
+async function tabOutOf(user: ReturnType<typeof userEvent.setup>, tile: HTMLElement): Promise<void> {
+  const ownControls = tile.querySelectorAll('button, [href], [tabindex]').length
+  for (let press = 0; press <= ownControls && tile.contains(document.activeElement); press++) await user.tab()
+  expect(tile.contains(document.activeElement), 'focus left the tile').toBe(false)
+}
+
 describe('tiles by keyboard and screen reader', () => {
   it('MGGL-C-060.1 every tile is reachable by keyboard and named by its type, mode, prompt and date, plus its duration for a video', async () => {
     const { tab } = await openGalleryApp('/workspace/media', {}, seedThree)
@@ -43,7 +53,7 @@ describe('tiles by keyboard and screen reader', () => {
     expect(tileOf(tab.root, 'i1')).not.toHaveAccessibleName(new RegExp(literal(galleryText('mggl.tile.duration', { seconds: 4 }))))
     const user = userEvent.setup()
     await tabUntilFocused(user, tileOf(tab.root, 'i2'))
-    await user.tab()
+    await tabOutOf(user, tileOf(tab.root, 'i2'))
     expect(document.activeElement?.closest('[data-testid="mggl.tile"]')).toBeNull()
     expect(await accessibilityViolations(within(tab.root).getByTestId('mggl.grid'))).toEqual([])
   })

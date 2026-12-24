@@ -19,8 +19,18 @@ export class EventLog {
   private resume: (() => void) | null = null
   readonly opened: Promise<number>
 
-  constructor(url: string, headers: Record<string, string> = {}, private readonly now: () => number = Date.now) {
-    this.opened = this.read(url, headers)
+  /** `source` is the channel's URL, fetched with `headers`, or a function opening the stream on any other path (a
+   *  remote credential through the daemon's ingress) with the log's own abort signal. */
+  constructor(
+    source: string | ((signal: AbortSignal) => Promise<Response>),
+    headers: Record<string, string> = {},
+    private readonly now: () => number = Date.now,
+  ) {
+    const open =
+      typeof source === 'string'
+        ? (signal: AbortSignal) => fetch(source, { headers: { accept: 'text/event-stream', ...headers }, signal })
+        : source
+    this.opened = this.read(open)
   }
 
   /** Subscribes to the daemon event channel of `origin` (owner on loopback unless `headers` carry a credential). */
@@ -80,8 +90,8 @@ export class EventLog {
     this.abort.abort()
   }
 
-  private async read(url: string, headers: Record<string, string>): Promise<number> {
-    const res = await fetch(url, { headers: { accept: 'text/event-stream', ...headers }, signal: this.abort.signal })
+  private async read(open: (signal: AbortSignal) => Promise<Response>): Promise<number> {
+    const res = await open(this.abort.signal)
     if (!res.ok || !res.body) return res.status
     void this.pump(res.body.getReader()).catch((error: unknown) => {
       if (!this.abort.signal.aborted) throw error

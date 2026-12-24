@@ -113,13 +113,16 @@ class StatusWords {
     return this.t('mgen.status.storage', { count: formatCount(total.count, this.locale), size: formatSize(total.bytes, this.locale) })
   }
 
-  /** A stage key's text, its placeholders filled from the status. */
+  /** A stage key's text, its placeholders filled from the status. A rendering stage before the job reports a step
+   *  reads as ComfyUI rendering, so no step is shown without its numbers. */
   private stage(key: string): string {
     const { running, model, queued, link } = this.status
+    const stepKnown = running?.step != null && running.total != null
+    if (key === 'mgen.stage.rendering' && !stepKnown) return this.t('mgen.status.comfyui_rendering')
     return this.t(key, {
       step: running?.step ?? '',
       total: running?.total ?? '',
-      model: model ?? '',
+      model: running?.model ?? model ?? '',
       ahead: formatCount(queued, this.locale),
       machine: link?.machine ?? '',
     })

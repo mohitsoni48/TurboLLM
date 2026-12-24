@@ -6,7 +6,9 @@ import { chmodSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { ConfigStore } from '../config/config'
+import type { ComfyGuard } from './comfy-guard'
 import { buildQuietGuard } from './test/test-support/comfy-guard-builder'
+import { captureReloadFailures, type ReloadFailureRecord } from './test/test-support/reload-failure-capture'
 import { Manager, type StartOpts } from './manager'
 import { freePort } from '../test-support/stand-in-engine'
 import { tmpDir } from '../test-support/tmp'
@@ -403,7 +405,7 @@ function fakeLlamaEngine(dir: string, port: number) {
   return { opts, registered, spawns, purge, moveBinary, moved }
 }
 
-test('an engine purged during a render: release does not start its missing binary, and the model stays unloaded', {
+test('MGEN-C-116 GPGS-C-010.7 an engine purged during a render: release does not start its missing binary, and reports a failed reload with the engine gone text', {
   skip: process.platform === 'win32' && 'uses a POSIX shell wrapper as the fake engine binary',
 }, async (t) => {
   const dir = tmpDir('tllm-comfy-purged-')
@@ -413,6 +415,7 @@ test('an engine purged during a render: release does not start its missing binar
   t.after(() => manager.stopAndWait({ force: true }))
   const guard = buildQuietGuard(store, manager, [], { leaseMinutes: 30, http: async () => ({ ok: true, status: 200 }), engineLookup: (id) => e.registered.get(id) })
   t.after(() => guard.stop())
+  const failures = reportedReloadFailures(guard)
   await manager.load(e.opts('A'))
 
   // A render while the engine is still registered on the same binary (as after an update in place): A is reloaded.
@@ -424,10 +427,10 @@ test('an engine purged during a render: release does not start its missing binar
   await guard.acquire()
   e.purge()
   await guard.release()
+  await untilSettled(manager)
 
-  assert.equal(manager.status().state, 'stopped', 'nothing was started')
-  assert.equal(manager.status().err, null)
-  assert.equal(e.spawns(), 2)
+  assert.equal(e.spawns(), 2, 'GPGS-C-010.7: the missing binary was not started')
+  assertEngineGoneReported(manager, failures, 'A')
   assert.equal(guard.isBlocked(), false)
   assert.equal(guard.snapshot().suspendedModelKey, null)
 })
@@ -505,7 +508,7 @@ test('a paused load whose engine moved to a new path during the render is starte
   assert.equal(e.spawns(), 1)
 })
 
-test('an engine moved to a binary that is missing during a render: release does not start the old, deleted binary', {
+test('MGEN-C-116 GPGS-C-010.7 an engine moved to a binary that is missing during a render: release does not start the old, deleted binary, and reports a failed reload with the engine gone text', {
   skip: process.platform === 'win32' && 'uses a POSIX shell wrapper as the fake engine binary',
 }, async (t) => {
   const dir = tmpDir('tllm-comfy-moved-missing-')
@@ -515,15 +518,40 @@ test('an engine moved to a binary that is missing during a render: release does 
   t.after(() => manager.stopAndWait({ force: true }))
   const guard = buildQuietGuard(store, manager, [], { leaseMinutes: 30, http: async () => ({ ok: true, status: 200 }), engineLookup: (id) => e.registered.get(id) })
   t.after(() => guard.stop())
+  const failures = reportedReloadFailures(guard)
   await manager.load(e.opts('A'))
 
   await guard.acquire()
   e.moveBinary({ missing: true })
   await guard.release()
+  await untilSettled(manager)
 
-  assert.equal(manager.status().state, 'stopped', 'nothing was started')
-  assert.equal(manager.status().err, null)
-  assert.equal(e.spawns(), 1)
+  assert.equal(e.spawns(), 1, 'GPGS-C-010.7: neither the old, deleted binary nor the missing new one was started')
+  assertEngineGoneReported(manager, failures, 'A')
   assert.equal(guard.isBlocked(), false)
   assert.equal(guard.snapshot().suspendedModelKey, null)
 })
+
+/** Every reload failure `guard` reports from now on, in order (MGEN-C-116). */
+function reportedReloadFailures(guard: ComfyGuard): ReloadFailureRecord[] {
+  const failures: ReloadFailureRecord[] = []
+  captureReloadFailures(guard, (failure) => failures.push(failure))
+  return failures
+}
+
+/** The reload of `modelKey` failed because its engine is gone (owner decision SF-5): the failed-load state shows the
+ *  engine gone text pointing to Models, never Stopped (MGEN-C-116), and that one failure is reported as a failed
+ *  reload with the same text (GPGS-C-010.7). */
+function assertEngineGoneReported(manager: Manager, failures: readonly ReloadFailureRecord[], modelKey: string): void {
+  const engineGone = 'Fake llama.cpp was updated or removed while ComfyUI was rendering, so the model was not loaded again. Load it from Models.'
+  assert.deepEqual(
+    { state: manager.status().state, reason: manager.status().err?.message },
+    { state: 'error', reason: engineGone },
+    'MGEN-C-116: the failed-load state with the engine gone text',
+  )
+  assert.deepEqual(
+    failures.map((failure) => ({ model: failure.modelKey, reason: failure.reason })),
+    [{ model: modelKey, reason: engineGone }],
+    'GPGS-C-010.7: reported once as a failed reload with the engine gone text',
+  )
+}

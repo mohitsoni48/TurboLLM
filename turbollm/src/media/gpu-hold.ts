@@ -39,14 +39,17 @@ export class GuardGpuHold implements QueueGpuHold {
     }
   }
 
-  async acquire(freeing: () => void): Promise<void> {
+  async acquire(freeing: (model: string) => void): Promise<void> {
     const st = this.d.manager.status()
     const loaded = st.state === 'running' || st.state === 'starting' ? this.d.manager.currentOpts() : null
     const claimed = this.d.guard.gpuClaimed()
+    // A reload still to load the model ComfyUI unloaded would put it back on the GPU under this job: the job holds the
+    // GPU, so the reload waits for (or is refused by) its hold and loads after it (SB-5, MGEN-C-030, GPGS-C-003).
+    const reloadAhead = this.d.guard.pendingReload() !== null || this.d.guard.modelKeyReloading() !== null
     // Nothing to free and nobody holding: the queue runs without a hold (MGEN-C-032.1).
-    if (!loaded && !claimed) return
+    if (!loaded && !claimed && !reloadAhead) return
     if (loaded && !claimed) {
-      freeing()
+      freeing(loaded.model.name)
       this.d.swapRecord.write(loaded)
       this.status?.swappedOut(loaded.model.name)
     }

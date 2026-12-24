@@ -2,7 +2,7 @@
 // gpu-guard-split checks.md that need the engine's own pre-start, pre-spawn, outcome-report and slot paths.
 // characterisation: flow:gpgs-paused-load-checks, flow:gpgs-report-once, flow:gpgs-reload-refused-by-render,
 // flow:gpgs-cache-save-order and flow:gpgs-cache-restore-match pass on today's guard (GPGS-C-003.1, 003.2, 004.2,
-// 004.3, 004.4, 005.6, 006.1 to 006.6). flow:gpgs-restore-failure-logged (GPGS-C-103.5) is engineering and fails on
+// 004.3, 005.6, 006.1 to 006.6; GPGS-C-004.4 is retired, its race is GPGS-C-010.2). flow:gpgs-restore-failure-logged (GPGS-C-103.5) is engineering and fails on
 // today's guard, whose failed restore warns without the model's name.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
@@ -115,7 +115,7 @@ test('GPGS-C-004.2 characterisation stand-in: a primary still stopping for a swa
   assert.deepEqual(standIn.spawns().map((spawn) => spawn.model), ['model-m'], 'model N never spawned')
 })
 
-test('GPGS-C-004.4 GPGS-C-005.6 GPGS-C-006.6 characterisation stand-in: an acquire before the reload spawns refuses it; M and its saved cache are the next release\'s', { skip }, async (t) => {
+test('GPGS-C-005.6 GPGS-C-006.6 characterisation stand-in: an acquire before the reload spawns refuses it; M and its saved cache are the next release\'s', { skip }, async (t) => {
   const standIn = SlotStandIn.build(t, { cachePersist: true })
   const m = await standIn.model('model-m')
   await standIn.load(m)

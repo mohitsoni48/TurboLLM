@@ -24,6 +24,8 @@ export type EngineState =
   | 'running'
   | 'stopping'
   | 'error'
+  /** The model ComfyUI unloaded waits for the GPU to be free before it is loaded again (MGEN-C-036.9). */
+  | 'reload_pending'
 
 export type EngineError = {
   code: string
@@ -70,7 +72,14 @@ export type EngineRuntime = {
   /** How many generations the engine can serve at once (llama.cpp `--parallel N`). Omitted, not defaulted to 1, when the
    *  engine advertises no slot count: "unknown" and "exactly one" are different answers. */
   parallelSlots?: number
+  /** The model unloaded for a render that is to be loaded again, while that reload is pending (MGEN-C-116). */
+  pendingReload?: { modelKey: string; modelName: string }
+  /** The reported failed reload the shell's notice shows (MGEN-C-036.7), for a caller that may load models (SF-7). */
+  reloadFailure?: ReloadFailureView
 }
+
+/** A failed reload as the status and the `engine.reload_failed` event carry it: no path, only the load options. */
+export type ReloadFailureView = { modelKey: string; modelName: string; reason: string }
 
 /** Loaded model from GET /api/v1/status (null when none). */
 export type LoadedModel = {

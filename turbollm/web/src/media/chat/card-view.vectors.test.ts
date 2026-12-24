@@ -1,5 +1,7 @@
 // mgch_card_view over the planned web/src/media/chat/card-view.ts (plan section 2, GenerationCard): what a card shows
-// for one job snapshot, for an owning part and for a fork's or an edit's copy (a reference part).
+// for one job snapshot, for an owning part and for a fork's or an edit's copy (a reference part). Revision 20 (MGCH-C-039,
+// plan section 2): the title follows the state and may be a keyed text (the state text with its args once the job
+// ended otherwise than done); the vector names its key.
 import { describe, expect, it } from 'vitest'
 import { chatCaseCriteria, chatVectorTestName, loadChatVectors } from '../../test/mgch-spec'
 
@@ -19,7 +21,7 @@ interface KeyedText {
 }
 
 interface CardView {
-  title: string
+  title: string | KeyedText
   text: KeyedText | null
   showsResult: boolean
   canCancel: boolean
@@ -61,7 +63,9 @@ describe('mgch_card_view (web)', () => {
 
       const view = cardView({ kind, job, queuePhase: queue_phase, linkDown: link_down ?? false, partKind: part ?? 'owning' })
 
-      expect({ title: view.title, text: view.text, shows_result: view.showsResult, cancel: view.canCancel, retry: view.canRetry }).toEqual(entry.expect)
+      const title = typeof view.title === 'string' ? view.title : view.title.key
+
+      expect({ title, text: view.text, shows_result: view.showsResult, cancel: view.canCancel, retry: view.canRetry }).toEqual(entry.expect)
     })
   }
 })

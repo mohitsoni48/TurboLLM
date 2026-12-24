@@ -3,7 +3,7 @@
 // reply is read, so a reference copied by a fork, a part retried, and a job a restart interrupted all show what their
 // job is now. Reads go through ChatMediaPort only.
 import { mediaKind } from '../../media/domain/content-type'
-import type { ConversationStore, Message, MessageTimelineBlock } from '../db'
+import type { ConversationStore, GatedToolCallRecord, Message, MessageTimelineBlock } from '../db'
 import type { ChatMediaPort } from './chat-media-port'
 import type { GenerationPart, PartMediaItem } from './domain/generation-part'
 import { type ReplyPart, replyParts } from './domain/reply-parts'
@@ -21,11 +21,25 @@ export function mediaItemsOf(port: ChatMediaPort, ids: readonly string[]): PartM
 export function addPart(db: ConversationStore, messageId: string, part: GenerationPart, replyText: string): void {
   const message = db.getMessage(messageId)
   if (!message) return
-  const timeline: MessageTimelineBlock[] = [...(message.timeline ?? [])]
-  const placed = timeline.reduce((sum, block) => sum + (block.type === 'text' ? block.text.length : 0), 0)
-  if (replyText.length > placed) timeline.push({ type: 'text', text: replyText.slice(placed) })
-  timeline.push({ type: 'generation', id: part.partId })
+  const timeline = placedAfter(message.timeline, replyText, { type: 'generation', id: part.partId })
   db.updateMessage(messageId, { generationParts: [...(message.generationParts ?? []), part], timeline })
+}
+
+/** Places generate call `call` in reply `messageId`'s timeline after the text written before it, once per call ID, so
+ *  a call that never ran shows at its place in the reply (MGCH-C-091.5). */
+export function placeCall(db: ConversationStore, messageId: string, call: { id: string; replyText: string }): void {
+  const message = db.getMessage(messageId)
+  if (!message || message.timeline?.some((block) => block.type === 'tool' && block.id === call.id)) return
+  db.updateMessage(messageId, { timeline: placedAfter(message.timeline, call.replyText, { type: 'tool', id: call.id }) })
+}
+
+/** The timeline with `block` appended after the part of `replyText` it does not hold yet. */
+function placedAfter(timeline: readonly MessageTimelineBlock[] | undefined, replyText: string, block: MessageTimelineBlock): MessageTimelineBlock[] {
+  const blocks = [...(timeline ?? [])]
+  const placed = blocks.reduce((sum, existing) => sum + (existing.type === 'text' ? existing.text.length : 0), 0)
+  if (replyText.length > placed) blocks.push({ type: 'text', text: replyText.slice(placed) })
+  blocks.push(block)
+  return blocks
 }
 
 /** Applies `patch` to part `partId` of reply `messageId`; answers the part as stored, or null. */
@@ -48,11 +62,14 @@ export function partNow(port: ChatMediaPort, part: GenerationPart): GenerationPa
   return { ...part, lastState: snapshot.state, mediaItems }
 }
 
-/** A message as the conversation read returns it: its parts as their jobs stand now, and the reply's ordered view. */
+/** A message as the conversation read returns it: its parts as their jobs stand now, and the reply's ordered view,
+ *  which also places its generate calls that never ran (MGCH-C-090, MGCH-C-091). */
 export function messageView<M extends Message>(port: ChatMediaPort | null, message: M): M & { parts?: ReplyPart[] } {
-  if (!message.generationParts?.length) return message
-  const generationParts = port ? message.generationParts.map((part) => partNow(port, part)) : message.generationParts
-  return { ...message, generationParts, parts: replyParts({ content: message.content, timeline: message.timeline, generationParts }) }
+  const toolCalls: readonly GatedToolCallRecord[] = message.toolCalls ?? []
+  if (!message.generationParts?.length && !toolCalls.some((call) => call.notRun)) return message
+  const stored = message.generationParts ?? []
+  const generationParts = port ? stored.map((part) => partNow(port, part)) : stored
+  return { ...message, generationParts, parts: replyParts({ content: message.content, timeline: message.timeline, generationParts, toolCalls }) }
 }
 
 /** The `parts` frame a viewer attaching to reply `replyId`'s run gets first (MGCH-C-022.2): each part with its job's

@@ -5,8 +5,9 @@
 // when this machine does not have it, as before.
 import { useRef, useState } from 'react'
 import { GalleryRefusal, readFileText, uploadChatImport } from '../../../lib/mggl-api'
-import { browserLocale, formatCount, formatSize, type MgenText } from '../../mgen-strings'
-import { useMgglText } from '../mggl-strings'
+import { browserLocale, formatSize, type MgenText } from '../../mgen-strings'
+import type { MgglCountText } from '../count-text'
+import { useMgglCountText, useMgglText } from '../mggl-strings'
 
 /** A chat file larger than this is not read for its model (the daemon still imports it). */
 const MODEL_READ_LIMIT = 64 * 1024 * 1024
@@ -20,8 +21,8 @@ export type ImportState =
   | { phase: 'refused'; kind: ImportRefusalKind; message: string }
 
 export interface ChatImportCallbacks {
-  /** The daemon made chat `id` from the file. */
-  onImported(id: string): void
+  /** The daemon made chat `id` from the file; `notice` is the result line the import says, or null. */
+  onImported(id: string, notice: string | null): void
   /** The file names `model`; true when this machine has it. */
   hasModel(model: string): boolean
   onModelMissing(model: string): void
@@ -59,7 +60,7 @@ async function namedModel(file: File): Promise<string | null> {
 }
 
 /** What a refused import shows: the refusal dialog for a forwarding device's media host, else a result line. */
-function refusedState(t: MgenText, error: unknown): ImportState {
+function refusedState(t: MgenText, count: MgglCountText, error: unknown): ImportState {
   if (!(error instanceof GalleryRefusal)) return { phase: 'said', text: error instanceof Error ? error.message : String(error) }
   const locale = browserLocale()
   const machine = error.details.machine ?? ''
@@ -69,15 +70,17 @@ function refusedState(t: MgenText, error: unknown): ImportState {
   }
   if (error.category === 'too_large') {
     const size = formatSize(error.details.max_bytes ?? 0, locale)
-    return { phase: 'said', text: t('mggl.import.too_large', { size, count: formatCount(error.details.max_entries ?? 0, locale) }) }
+    return { phase: 'said', text: count('mggl.import.too_large', error.details.max_entries ?? 0, { size }) }
   }
   if (error.category === 'invalid') return { phase: 'said', text: t('mggl.import.invalid') }
   return { phase: 'said', text: error.message }
 }
 
-export function useChatImport(callbacks: ChatImportCallbacks): ChatImport {
+/** `notice` is a result line an import made elsewhere hands to this screen (imported-chat-handoff.ts), shown first. */
+export function useChatImport(callbacks: ChatImportCallbacks, notice: string | null = null): ChatImport {
   const t = useMgglText()
-  const [state, setState] = useState<ImportState>({ phase: 'idle' })
+  const count = useMgglCountText()
+  const [state, setState] = useState<ImportState>(() => (notice === null ? { phase: 'idle' } : { phase: 'said', text: notice }))
   const picked = useRef<File | null>(null)
   const sending = useRef<AbortController | null>(null)
 
@@ -94,11 +97,12 @@ export function useChatImport(callbacks: ChatImportCallbacks): ChatImport {
     try {
       const created = await uploadChatImport({ file, withoutMedia, onProgress, signal: controller.signal })
       const skipped = created.skipped ?? 0
-      setState(skipped > 0 ? { phase: 'said', text: t('mggl.import.skipped', { count: formatCount(skipped, browserLocale()) }) } : { phase: 'idle' })
-      callbacks.onImported(created.id)
+      const notice = skipped > 0 ? count('mggl.import.skipped', skipped) : null
+      setState(notice === null ? { phase: 'idle' } : { phase: 'said', text: notice })
+      callbacks.onImported(created.id, notice)
     } catch (error) {
       if (controller.signal.aborted) return
-      setState(refusedState(t, error))
+      setState(refusedState(t, count, error))
     }
   }
 

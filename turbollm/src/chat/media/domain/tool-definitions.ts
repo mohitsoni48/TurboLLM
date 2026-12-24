@@ -1,5 +1,6 @@
 // The JSON schemas of the two generate tools (MGCH-C-001.1, MGCH-C-101): the panel's fields, `prompt` required,
-// `length_s` on generate_video only.
+// `length_s` on generate_video only. Each description ends with the shown note (MGCH-C-008.1).
+import { SHOWN_NOTE } from './shown-note'
 import { GENERATE_VIDEO, type GenerateToolName } from './tool-names'
 
 export interface GenerateToolDefinition {
@@ -27,9 +28,11 @@ const VIDEO_FIELDS: Record<string, Record<string, unknown>> = {
 
 const DESCRIPTIONS: Record<GenerateToolName, string> = {
   generate_image:
-    'Generate an image from a text prompt, or edit an image of this chat when input_image is given. The user sees the result in the chat; the tool result says what was made.',
+    'Generate an image from a text prompt, or edit an image of this chat when input_image is given. The user sees the result in the chat; the tool result says what was made. ' +
+    SHOWN_NOTE,
   generate_video:
-    'Generate a short video from a text prompt, or animate an image of this chat when input_image is given. The user sees the result in the chat; the tool result says what was made.',
+    'Generate a short video from a text prompt, or animate an image of this chat when input_image is given. The user sees the result in the chat; the tool result says what was made. ' +
+    SHOWN_NOTE,
 }
 
 export function generateToolDefinition(name: GenerateToolName): GenerateToolDefinition {

@@ -141,7 +141,7 @@ describe('an item shared by a source chat and two forks', () => {
     await waitFor(() => expect(tileChat()).toBe('Owl notes'))
     fireEvent.click(tileOf(tab.root, 's1'))
     let viewer = await findIn(tab.root, 'mggl.viewer')
-    expect(normalisedText(within(viewer).getByTestId('mggl.viewer.origin'))).toContain('Owl notes')
+    expect(normalisedText(within(viewer).getByTestId('mggl.viewer.chat'))).toContain('Owl notes')
     fireEvent.click(within(viewer).getByTestId('mggl.viewer.close'))
     const marker = placePageMarker()
 
@@ -150,7 +150,7 @@ describe('an item shared by a source chat and two forks', () => {
     expect(daemon.galleryRequestsTo('POST', /\/gallery\/chats$/).length).toBeGreaterThan(0)
     fireEvent.click(tileOf(tab.root, 's1'))
     viewer = await findIn(tab.root, 'mggl.viewer')
-    expect(normalisedText(within(viewer).getByTestId('mggl.viewer.origin'))).toContain('Owl notes fork two')
+    expect(normalisedText(within(viewer).getByTestId('mggl.viewer.chat'))).toContain('Owl notes fork two')
     expect(marker.isConnected).toBe(true)
 
     fireEvent.click(within(viewer).getByTestId('mggl.viewer.open_in_chat'))
