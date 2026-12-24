@@ -46,7 +46,7 @@ for (const [id, title] of SKIPS) {
       await rig.end().finally(() => capture.restore())
     }
     assert.deepEqual(rig.restores(), [], 'no restore request')
-    assertDaemonWarnLines(capture, `${id} the skip`, { count: 1, names: SKIP, forbidden: [SAVED_MODEL] })
+    assertDaemonWarnLines(capture, `${id} the skip`, { count: 1, names: SKIP, forbiddenInSiteLines: [SAVED_MODEL] })
     const [line] = skipLines(capture)
     assert.match(line, REASON[entry.expect.warn as string], `${id}: the line names the reason ${entry.expect.warn}`)
   })

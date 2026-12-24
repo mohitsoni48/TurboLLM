@@ -8,7 +8,8 @@ import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { captureDaemonLog } from '../../media/test/test-support/jobs-capture'
+import { captureDaemonLog, type LogCapture, type LogEntry } from '../../media/test/test-support/jobs-capture'
+import { assertDaemonWarnLines, PLANTED_TEXTS } from '../test-support/errs/warn-lines'
 
 const TURBOLLM = fileURLToPath(new URL('../../../', import.meta.url))
 
@@ -54,11 +55,22 @@ test('ERRS-C-101.1 every in-scope warn-line site has a test that forces its fail
 })
 
 test('ERRS-C-101.2 the forcing tests judge their lines with the planted secrets forbidden', () => {
-  const warnLines = readFileSync(join(TURBOLLM, 'src/test/test-support/errs/warn-lines.ts'), 'utf8')
-  assert.match(warnLines, /forbidden: PLANTED_TEXTS, \.\.\.expect/, 'assertDaemonWarnLines forbids every planted secret unless a test adds more')
+  for (const secret of PLANTED_TEXTS) {
+    const capture = capturedLines([
+      { stream: 'stdout', level: 'log', text: `[comfy-guard] reloading ${secret}.` },
+      { stream: 'stderr', level: 'warn', text: '[comfy-guard] prompt-cache restore skipped: the engine failed' },
+    ])
+    const siteRule = { count: 1, names: ['comfy-guard', 'restore skipped'], forbidden: ['errs-site-token'], forbiddenInSiteLines: ['errs-model-7c1a'] }
+    assert.throws(() => assertDaemonWarnLines(capture, 'privacy', siteRule), /leak/, `${secret} in a line around the site fails even when a test adds its own forbidden texts`)
+  }
   const unforbidding = SITES.filter((site) => /forbidden: \[\]/.test(readFileSync(join(TURBOLLM, site.file), 'utf8')))
   assert.deepEqual(unforbidding.map((s) => s.file), [], 'no forcing test drops the planted secrets')
 })
+
+function capturedLines(entries: readonly Omit<LogEntry, 'at'>[]): LogCapture {
+  const captured = entries.map((entry) => ({ ...entry, at: 0 }))
+  return { entries: captured, lines: captured.map((entry) => entry.text), restore: () => {} }
+}
 
 /** Test files of this feature (named errs), and its helpers. */
 function featureFiles(dir: string, found: string[] = []): string[] {

@@ -3177,3 +3177,13 @@ Status of RTMD-IMPL-CX-RP-1 after the integration: the Code (`readCodeBody`), ex
 - **Safety net:** `gallery-media-import.test.tsx` and the Chat import tests.
 - **Size and risk:** three files. Low.
 - **Blocks this feature?** No.
+
+## ERRS-RP-17: The forward-delete queue cases sometimes hang until the 60 s test timeout
+
+- **Where:** `turbollm/src/media/test/errs-forward-delete.test.ts` `queueCase` (lines 25-63), cases `dq-006` and `dq-007`.
+- **Problem:** a case waits on the link pair (`deleteOnF`, `hostQuiet`, `within`) with no per-step deadline shorter than the test timeout, so a missed signal shows up only as `test timed out after 60000ms` with no step named (Structure: concurrency is not explicit about who waits for what; Errors: the failure is not reported at the step that failed).
+- **Evidence:** at `2ad7a40b`, with the warn-line helper of that commit, `dq-006` timed out in one of two runs of `--test-name-pattern="dq-00[67]\)"`; with contract 12's helper, `dq-007` timed out in three of five whole-file runs and `dq-006` in one full ERRS run. The refusal lines for the hung case are written after the timeout, so the deletes do go out late.
+- **Proposal:** give each wait in `queueCase` its own named deadline (as `within` already does for the link events) and have `hostQuiet` report which request is still open; then find the late flush in the forwarding queue.
+- **Safety net:** the file's own 13 tests, run ten times in a row.
+- **Size and risk:** one test file and possibly `forward-delete` queue code. Low.
+- **Blocks this feature?** No, but QA runs of this file can be red for timing alone.

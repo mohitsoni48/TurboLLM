@@ -1,5 +1,5 @@
 // Judge self-check: the TypeScript `errs_warn_lines` the error-surfacing suites judge their captured logs with agrees
-// with every approved case (wl-001 to wl-020), so a check that passes it passes the reference.
+// with every approved case in the file (wl-001 to wl-024 at contract 12), so a check that passes it passes the reference.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { type JudgedLine, judgeWarnLines, type WarnLineExpectation } from '../test-support/errs/warn-lines'
