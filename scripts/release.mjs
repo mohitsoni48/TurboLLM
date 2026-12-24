@@ -808,6 +808,18 @@ export function isUnavailableMacJob(job) {
 // every REQUIRED_GATE_JOBS entry is listed and finished (so no job that needs core is still unlisted).
 export function gateChecksState(jobs, ignore = ANDROID_JOB, runStatus = undefined) {
   const gating = jobs.filter((j) => !ignore.test(j.name));
+  const state = gateStateOfListed(gating, runStatus);
+  const tooEarly = state.conclusion === 'success' && runStatus !== 'completed' && macTetherStillUnlisted(gating);
+  return tooEarly ? { done: false, conclusion: null } : state;
+}
+
+// The macOS tether job needs only the macOS core build, so GitHub lists it a moment after that build passes.
+function macTetherStillUnlisted(jobs) {
+  const macBuildPassed = jobs.some((j) => /\bdarwin-arm64\b/.test(j.name) && j.conclusion === 'success');
+  return macBuildPassed && !jobs.some((j) => /^Process tether \(macos/i.test(j.name));
+}
+
+function gateStateOfListed(gating, runStatus) {
   const skipped = gating.filter(isUnavailableMacJob).map((j) => j.name);
   const relevant = gating.filter((j) => !isUnavailableMacJob(j));
   if (skipped.length > 0) return stateWithoutMacJobs(relevant, { skipped, runStatus });
@@ -820,9 +832,10 @@ export function gateChecksState(jobs, ignore = ANDROID_JOB, runStatus = undefine
   return everyRequiredFinished ? { done: true, conclusion: 'success' } : { done: false, conclusion: null };
 }
 
-// A macOS core build that never ran leaves the jobs that need it skipped, so here "completed" proves nothing:
-// every required job must have really passed.
-function stateWithoutMacJobs(jobs, { skipped, runStatus }) {
+// A macOS core build that never ran leaves the macOS tests that need it skipped, so here "completed" proves nothing:
+// every required job must have really passed, and the skipped tests are named with the build.
+function stateWithoutMacJobs(jobs, { skipped: withoutRunner, runStatus }) {
+  const skipped = [...withoutRunner, ...jobs.filter((j) => j.conclusion === 'skipped' && MAC_JOB.test(j.name)).map((j) => j.name)];
   const bad = jobs.find((j) => j.status === 'completed' && !['success', 'skipped', 'neutral'].includes(j.conclusion));
   if (bad) return { done: true, conclusion: bad.conclusion || 'unknown' };
   const running = jobs.some((j) => j.status !== 'completed');
@@ -841,8 +854,9 @@ export function prChecksVerdict(checks, jobFor, ignore = ANDROID_JOB) {
   const excused = notGreen.filter((c) => MAC_JOB.test(c.name) && isUnavailableMacJob(jobFor(c)));
   const failed = notGreen.filter((c) => !excused.includes(c)).map((c) => c.name);
   const unproven = excused.length > 0 ? unprovenRequirements(checks) : [];
+  const skippedWithThem = excused.length > 0 ? checks.filter((c) => c.bucket === 'skipping' && MAC_JOB.test(c.name)) : [];
   const ignored = checks.filter((c) => ignore.test(c.name) && !['pass', 'skipping'].includes(c.bucket)).map((c) => c.name);
-  return { blockers: [...failed, ...unproven], skipped: excused.map((c) => c.name), unproven, ignored };
+  return { blockers: [...failed, ...unproven], skipped: [...excused, ...skippedWithThem].map((c) => c.name), unproven, ignored };
 }
 
 function unprovenRequirements(checks) {

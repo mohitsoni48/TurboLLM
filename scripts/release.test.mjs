@@ -1269,6 +1269,24 @@ test('a missing macOS job does not excuse required jobs that were skipped becaus
   assert.equal(gateChecksState(jobs).done, false);
 });
 
+const MAC_BUILD = 'Core for Mac / Core (Node addon darwin-arm64)';
+
+test('gate jobs name the macOS tests that were skipped because their build got no runner', () => {
+  const jobs = [...requiredDone(), neverStarted(MAC_BUILD), job('Process tether (macos-latest)', 'completed', 'skipped')];
+  assert.deepEqual(gateChecksState(jobs), {
+    done: true,
+    conclusion: 'success',
+    skipped: [MAC_BUILD, 'Process tether (macos-latest)'],
+  });
+});
+
+test('gate jobs wait for the macOS tether job, which GitHub lists only after its build passed', () => {
+  const built = [...requiredDone(), job(MAC_BUILD, 'completed', 'success')];
+  assert.equal(gateChecksState(built, undefined, 'in_progress').done, false);
+  assert.equal(gateChecksState([...built, neverStarted('Desktop wrapper unit tests (macos-latest)')], undefined, 'in_progress').done, false);
+  assert.equal(gateChecksState([...built, job('Process tether (macos-latest)', 'completed', 'success')]).conclusion, 'success');
+});
+
 const check = (name, bucket) => ({ name, bucket });
 const passingRequired = () => requiredDone().map((j) => check(j.name, 'pass'));
 const jobsByName = (...jobs) => (c) => jobs.find((j) => j.name === c.name) ?? { name: c.name, status: 'unknown' };
@@ -1281,6 +1299,13 @@ test('PR checks verdict skips macOS checks that never got a runner and blocks on
     prChecksVerdict([...passingRequired(), macCheck, check('Typecheck & Lint', 'fail')], jobFor).blockers,
     ['Typecheck & Lint'],
   );
+});
+
+test('PR checks verdict names the macOS tests that were skipped because their build got no runner', () => {
+  const checks = [...passingRequired(), check(MAC_BUILD, 'cancel'), check('Process tether (macos-latest)', 'skipping')];
+  const verdict = prChecksVerdict(checks, jobsByName(neverStarted(MAC_BUILD)));
+  assert.deepEqual(verdict.blockers, []);
+  assert.deepEqual(verdict.skipped, [MAC_BUILD, 'Process tether (macos-latest)']);
 });
 
 test('PR checks verdict blocks a macOS check that failed, or whose job cannot be read', () => {
