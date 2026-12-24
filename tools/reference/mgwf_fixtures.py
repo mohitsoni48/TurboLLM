@@ -13,10 +13,15 @@ Committed (specs/media-generation/workflows/validation/fixtures/):
   editor-format.json      a graph as ComfyUI's editor saves it, nodes and links lists (MGWF-C-041.1)
   truncated.json          the first bytes of t2i-basic.json, not valid JSON (MGWF-C-042.1)
   object-info.json        node definition listing of the node types the graphs use, in ComfyUI's format
-  manifest-v1.json        test manifest: four defaults at version 1
+  manifest-v1.json        test manifest: four defaults at version 1; each entry states its model's native size and
+                          presets, the image modes at the SD 1.5 native 512 x 512 with their graphs holding it (MGWF-C-066)
   manifest-v2-same-models.json   text to image raised to version 2, steps changed, no new model file (MGWF-C-002.1)
   manifest-v2-new-model.json     text to image version 2 adds a LoRA file (MGWF-C-002.3, MGWF-C-005)
   manifest-v3-new-model.json     text to image version 3 with the LoRA, for an update that skips version 2 (MGWF-C-005.4)
+  cards-all-ready.json    section state for the layout goldens: four defaults, active and ready (MGWF-C-074.1, .3)
+  cards-mixed.json        section state for the layout goldens: an imported active workflow beside a ready default and a
+                          models_missing import, a models_missing default, a nodes_missing import with long node names,
+                          and a default whose previous version is in effect while version 2 waits (MGWF-C-074.2 to .7)
   index.json              sha256 of every committed fixture
 
 Generated at test time, never committed:
@@ -34,11 +39,14 @@ import json
 import sys
 from pathlib import Path
 
-from mgwf_spec_tables import number
+from mgwf_presets import native_presets
+from mgwf_spec_tables import VIDEO_MODES, default_preset_name, number, side_range, size, standard_presets
 
 FIXTURES = Path(__file__).resolve().parents[2] / "specs" / "media-generation" / "workflows" / "validation" / "fixtures"
 MODEL_HOST = "http://models.mgwf.test"
 MARKER = "MGWF-MARKER-4c1e"
+IMAGE_NATIVE = size("mgwf.native.sd15")
+VIDEO_NATIVE = [832, 480]
 
 
 def main(argv=None) -> int:
@@ -64,6 +72,8 @@ def committed_files() -> dict[str, bytes]:
     files["object-info.json"] = as_json(OBJECT_INFO)
     for name, manifest in manifests().items():
         files[name] = as_json(manifest)
+    for name, section in card_states().items():
+        files[name] = as_json(section)
     files["index.json"] = as_json({"generator": "tools/reference/mgwf_fixtures.py",
                                    "sha256": {name: sha256(content) for name, content in sorted(files.items())}})
     return files
@@ -348,12 +358,39 @@ def model_entry(name: str) -> dict:
             "address": f"{MODEL_HOST}/{name}", "licence": licence}
 
 
-def default_entry(mode: str, version: int, graph: dict, mapping: dict, models: list[str], video: bool) -> dict:
+def default_entry(mode: str, version: int, graph: dict, mapping: dict, models: list[str]) -> dict:
+    """A manifest entry in the shape of MGWF-C-102: an image mode at its native size, so its graph holds its default."""
+    video = mode in VIDEO_MODES
+    native = VIDEO_NATIVE if video else IMAGE_NATIVE
+    if not video:
+        graph = with_size(graph, mapping, native)
     entry = {"id": f"default.{mode}", "version": version, "name": f"TurboLLM {mode.replace('_', ' ')}",
-             "graph": graph, "mapping": mapping, "models": [model_entry(name) for name in models]}
+             "graph": graph, "mapping": mapping, "native": {"width": native[0], "height": native[1]},
+             "presets": entry_presets(mode, native), "models": [model_entry(name) for name in models]}
     if video:
         entry.update(frames_per_second=16, frame_rule={"multiple": 4, "offset": 1})
     return entry
+
+
+def with_size(graph: dict, mapping: dict, side_sizes: list[int]) -> dict:
+    """The graph with every width and height target holding the given size."""
+    sized = copy.deepcopy(graph)
+    for field, value in zip(("width", "height"), side_sizes):
+        for node_id, name in mapping[field]:
+            sized[node_id]["inputs"][name] = value
+    return sized
+
+
+def entry_presets(mode: str, native: list[int]) -> list[dict]:
+    if mode in VIDEO_MODES:
+        offered, default = standard_presets(mode), default_preset_name(mode)
+    else:
+        bounds = side_range(mode)
+        offered = native_presets(native, {"width": list(bounds), "height": list(bounds),
+                                          "multiple": number("mgwf.size.multiple")})
+        default = "square"
+    return [{"name": preset["name"], "width": preset["size"][0], "height": preset["size"][1],
+             "default": preset["name"] == default} for preset in offered]
 
 
 def manifests() -> dict[str, dict]:
@@ -362,31 +399,32 @@ def manifests() -> dict[str, dict]:
     image = {**prompts, **sampler, "width": [["5", "width"]], "height": [["5", "height"]]}
     entries = {
         "text_to_image": default_entry("text_to_image", 1, text_to_image_graph(), image,
-                                       ["mgwf_base_xl.safetensors"], False),
-        "image_to_image": default_entry("image_to_image", 1, image_to_image_graph(),
-                                        {**prompts, **sampler, "input_image": [["12", "image"]]},
-                                        ["mgwf_edit_xl.safetensors"], False),
+                                       ["mgwf_base_xl.safetensors"]),
+        "image_to_image": default_entry("image_to_image", 1, scaled_image_to_image_graph(),
+                                        {**prompts, **sampler, "input_image": [["12", "image"]],
+                                         "width": [["14", "width"]], "height": [["14", "height"]]},
+                                        ["mgwf_edit_xl.safetensors"]),
         "text_to_video": default_entry("text_to_video", 1, text_to_video_graph(),
                                        {**prompts, **sampler, "width": [["40", "width"]], "height": [["40", "height"]],
                                         "length": [["40", "length"]]},
                                        ["mgwf_t2v_1b.safetensors", "mgwf_umt5_text.safetensors",
-                                        "mgwf_video_vae.safetensors"], True),
+                                        "mgwf_video_vae.safetensors"]),
         "image_to_video": default_entry("image_to_video", 1, image_to_video_graph(),
                                         {**prompts, **sampler, "input_image": [["52", "image"]],
                                          "width": [["50", "width"]], "height": [["50", "height"]],
                                          "length": [["50", "length"]]},
                                         ["mgwf_i2v_14b.safetensors", "mgwf_umt5_text.safetensors",
-                                         "mgwf_video_vae.safetensors", "mgwf_clip_vision.safetensors"], True),
+                                         "mgwf_video_vae.safetensors", "mgwf_clip_vision.safetensors"]),
     }
     lora_models = ["mgwf_base_xl.safetensors", "mgwf_detail_lora.safetensors"]
-    same_models = default_entry("text_to_image", 2, graphs_with_steps(30), image, ["mgwf_base_xl.safetensors"], False)
+    same_models = default_entry("text_to_image", 2, graphs_with_steps(30), image, ["mgwf_base_xl.safetensors"])
     return {
         "manifest-v1.json": manifest(entries),
         "manifest-v2-same-models.json": manifest({**entries, "text_to_image": same_models}),
         "manifest-v2-new-model.json": manifest({**entries, "text_to_image": default_entry(
-            "text_to_image", 2, lora_graph(), image, lora_models, False)}),
+            "text_to_image", 2, lora_graph(), image, lora_models)}),
         "manifest-v3-new-model.json": manifest({**entries, "text_to_image": default_entry(
-            "text_to_image", 3, lora_graph(), image, lora_models, False)}),
+            "text_to_image", 3, lora_graph(), image, lora_models)}),
     }
 
 
@@ -398,6 +436,45 @@ def manifest(entries: dict) -> dict:
     return {"comfyui_version": "target", "built_in_listing": "object-info.json",
             "defaults": [entries[mode] for mode in ("text_to_image", "text_to_video", "image_to_image",
                                                     "image_to_video")]}
+
+
+def card_states() -> dict[str, dict]:
+    """The Workflows section states the layout goldens render and the app's test hook loads by name (MGWF-C-074)."""
+    defaults = {mode: card_workflow(f"default.{mode}", "default", f"TurboLLM {mode.replace('_', ' ')}", 1, ready())
+                for mode in ("text_to_image", "text_to_video", "image_to_image", "image_to_video")}
+    all_ready = {mode: {"active": workflow["id"], "workflows": [workflow]} for mode, workflow in defaults.items()}
+    waiting_default = {**defaults["image_to_video"], "waiting": {"version": 2, "readiness": missing(
+        [("mgwf_i2v_motion_lora.safetensors", "loras")])}}
+    mixed = {
+        "text_to_image": {"active": "imported.portraits", "workflows": [
+            defaults["text_to_image"],
+            card_workflow("imported.portraits", "imported", "My portraits", 3, ready()),
+            card_workflow("imported.lora", "imported", "Detail LoRA test", 1,
+                          missing([("mgwf_detail_lora.safetensors", "loras")]))]},
+        "text_to_video": {"active": "default.text_to_video", "workflows": [{**defaults["text_to_video"], "readiness": missing(
+            [("mgwf_t2v_1b.safetensors", "diffusion_models"), ("mgwf_video_vae.safetensors", "vae")])}]},
+        "image_to_image": {"active": "imported.inpaint", "workflows": [
+            defaults["image_to_image"],
+            card_workflow("imported.inpaint", "imported", "Inpaint with custom nodes", 2,
+                          {**ready(), "state": "nodes_missing",
+                           "missing_nodes": ["MgwfUltraSharpenAdvanced", "MgwfFaceRestoreWithCodeFormer"]})]},
+        "image_to_video": {"active": "default.image_to_video", "workflows": [waiting_default]},
+    }
+    return {"cards-all-ready.json": {"may_write": True, "modes": all_ready},
+            "cards-mixed.json": {"may_write": True, "modes": mixed}}
+
+
+def card_workflow(workflow_id: str, kind: str, name: str, version: int, readiness: dict) -> dict:
+    return {"id": workflow_id, "kind": kind, "name": name, "version": version, "readiness": readiness, "waiting": None}
+
+
+def ready() -> dict:
+    return {"state": "ready", "missing_models": [], "missing_nodes": [], "reason": None}
+
+
+def missing(files: list[tuple[str, str]]) -> dict:
+    return {**ready(), "state": "models_missing",
+            "missing_models": [{"name": name, "folder_kind": folder} for name, folder in files]}
 
 
 def model_files() -> dict[str, bytes]:

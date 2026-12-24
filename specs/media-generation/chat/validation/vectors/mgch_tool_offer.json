@@ -1,10 +1,10 @@
 {
   "function": "mgch_tool_offer",
-  "description": "Which generate tools a turn offers the model. Proves MGCH-C-001.1, MGCH-C-001.4, MGCH-C-001.5, MGCH-C-001.6 (MGCH-C-101).",
+  "description": "Which generate tools a turn offers the model and the note each description carries, with tools withheld for the rest of a turn after they expired or were declined. Proves MGCH-C-001.1, MGCH-C-001.4, MGCH-C-001.5, MGCH-C-001.6, MGCH-C-008.1, MGCH-C-092.1, MGCH-C-092.2, MGCH-C-092.3, MGCH-C-092.4 (MGCH-C-101, MGCH-C-113).",
   "cases": [
     {
       "id": "to-001",
-      "note": "MGCH-C-001.1 both tools, length_s on video only",
+      "note": "MGCH-C-001.1 both tools, length_s on video only; MGCH-C-008.1 each description carries the shown note",
       "input": {
         "chat_allows_tools": true,
         "model_supports_tools": true,
@@ -26,7 +26,8 @@
               "steps",
               "workflow",
               "input_image"
-            ]
+            ],
+            "note": "The media is already shown to the user in the chat. Do not embed it as an image or link to it; refer to it in words."
           },
           "generate_video": {
             "required": [
@@ -41,7 +42,8 @@
               "workflow",
               "input_image",
               "length_s"
-            ]
+            ],
+            "note": "The media is already shown to the user in the chat. Do not embed it as an image or link to it; refer to it in words."
           }
         }
       }
@@ -74,7 +76,8 @@
               "workflow",
               "input_image",
               "length_s"
-            ]
+            ],
+            "note": "The media is already shown to the user in the chat. Do not embed it as an image or link to it; refer to it in words."
           }
         }
       }
@@ -117,7 +120,8 @@
               "steps",
               "workflow",
               "input_image"
-            ]
+            ],
+            "note": "The media is already shown to the user in the chat. Do not embed it as an image or link to it; refer to it in words."
           },
           "generate_video": {
             "required": [
@@ -132,7 +136,8 @@
               "workflow",
               "input_image",
               "length_s"
-            ]
+            ],
+            "note": "The media is already shown to the user in the chat. Do not embed it as an image or link to it; refer to it in words."
           }
         }
       }
@@ -161,7 +166,8 @@
               "steps",
               "workflow",
               "input_image"
-            ]
+            ],
+            "note": "The media is already shown to the user in the chat. Do not embed it as an image or link to it; refer to it in words."
           },
           "generate_video": {
             "required": [
@@ -176,7 +182,8 @@
               "workflow",
               "input_image",
               "length_s"
-            ]
+            ],
+            "note": "The media is already shown to the user in the chat. Do not embed it as an image or link to it; refer to it in words."
           }
         }
       }
@@ -218,6 +225,245 @@
         "allowed_tools": [],
         "has_media_generate": true,
         "availability": "ready"
+      },
+      "expect": {
+        "offered": {}
+      }
+    },
+    {
+      "id": "to-009",
+      "note": "MGCH-C-092.1 generate_image expired earlier in the turn: withheld",
+      "input": {
+        "chat_allows_tools": true,
+        "model_supports_tools": true,
+        "allowed_tools": null,
+        "has_media_generate": true,
+        "availability": "ready",
+        "earlier_in_turn": [
+          {
+            "tool": "generate_image",
+            "answer": "expired"
+          }
+        ]
+      },
+      "expect": {
+        "offered": {
+          "generate_video": {
+            "required": [
+              "prompt"
+            ],
+            "fields": [
+              "prompt",
+              "size",
+              "negative_prompt",
+              "seed",
+              "steps",
+              "workflow",
+              "input_image",
+              "length_s"
+            ],
+            "note": "The media is already shown to the user in the chat. Do not embed it as an image or link to it; refer to it in words."
+          }
+        }
+      }
+    },
+    {
+      "id": "to-010",
+      "note": "MGCH-C-092.2 generate_video declined earlier in the turn: withheld",
+      "input": {
+        "chat_allows_tools": true,
+        "model_supports_tools": true,
+        "allowed_tools": null,
+        "has_media_generate": true,
+        "availability": "ready",
+        "earlier_in_turn": [
+          {
+            "tool": "generate_video",
+            "answer": "declined"
+          }
+        ]
+      },
+      "expect": {
+        "offered": {
+          "generate_image": {
+            "required": [
+              "prompt"
+            ],
+            "fields": [
+              "prompt",
+              "size",
+              "negative_prompt",
+              "seed",
+              "steps",
+              "workflow",
+              "input_image"
+            ],
+            "note": "The media is already shown to the user in the chat. Do not embed it as an image or link to it; refer to it in words."
+          }
+        }
+      }
+    },
+    {
+      "id": "to-011",
+      "note": "MGCH-C-092.3 generate_image declined: generate_video still offered",
+      "input": {
+        "chat_allows_tools": true,
+        "model_supports_tools": true,
+        "allowed_tools": null,
+        "has_media_generate": true,
+        "availability": "ready",
+        "earlier_in_turn": [
+          {
+            "tool": "generate_image",
+            "answer": "declined"
+          }
+        ]
+      },
+      "expect": {
+        "offered": {
+          "generate_video": {
+            "required": [
+              "prompt"
+            ],
+            "fields": [
+              "prompt",
+              "size",
+              "negative_prompt",
+              "seed",
+              "steps",
+              "workflow",
+              "input_image",
+              "length_s"
+            ],
+            "note": "The media is already shown to the user in the chat. Do not embed it as an image or link to it; refer to it in words."
+          }
+        }
+      }
+    },
+    {
+      "id": "to-012",
+      "note": "MGCH-C-092.4 next turn: last turn's expiry is not carried, both offered",
+      "input": {
+        "chat_allows_tools": true,
+        "model_supports_tools": true,
+        "allowed_tools": null,
+        "has_media_generate": true,
+        "availability": "ready",
+        "earlier_in_turn": [],
+        "earlier_turns": [
+          {
+            "tool": "generate_image",
+            "answer": "expired"
+          }
+        ]
+      },
+      "expect": {
+        "offered": {
+          "generate_image": {
+            "required": [
+              "prompt"
+            ],
+            "fields": [
+              "prompt",
+              "size",
+              "negative_prompt",
+              "seed",
+              "steps",
+              "workflow",
+              "input_image"
+            ],
+            "note": "The media is already shown to the user in the chat. Do not embed it as an image or link to it; refer to it in words."
+          },
+          "generate_video": {
+            "required": [
+              "prompt"
+            ],
+            "fields": [
+              "prompt",
+              "size",
+              "negative_prompt",
+              "seed",
+              "steps",
+              "workflow",
+              "input_image",
+              "length_s"
+            ],
+            "note": "The media is already shown to the user in the chat. Do not embed it as an image or link to it; refer to it in words."
+          }
+        }
+      }
+    },
+    {
+      "id": "to-013",
+      "note": "MGCH-C-092 negative: an allowed call earlier in the turn withholds nothing",
+      "input": {
+        "chat_allows_tools": true,
+        "model_supports_tools": true,
+        "allowed_tools": null,
+        "has_media_generate": true,
+        "availability": "ready",
+        "earlier_in_turn": [
+          {
+            "tool": "generate_image",
+            "answer": "allowed"
+          }
+        ]
+      },
+      "expect": {
+        "offered": {
+          "generate_image": {
+            "required": [
+              "prompt"
+            ],
+            "fields": [
+              "prompt",
+              "size",
+              "negative_prompt",
+              "seed",
+              "steps",
+              "workflow",
+              "input_image"
+            ],
+            "note": "The media is already shown to the user in the chat. Do not embed it as an image or link to it; refer to it in words."
+          },
+          "generate_video": {
+            "required": [
+              "prompt"
+            ],
+            "fields": [
+              "prompt",
+              "size",
+              "negative_prompt",
+              "seed",
+              "steps",
+              "workflow",
+              "input_image",
+              "length_s"
+            ],
+            "note": "The media is already shown to the user in the chat. Do not embed it as an image or link to it; refer to it in words."
+          }
+        }
+      }
+    },
+    {
+      "id": "to-014",
+      "note": "MGCH-C-092 both expired: neither offered for the rest of the turn",
+      "input": {
+        "chat_allows_tools": true,
+        "model_supports_tools": true,
+        "allowed_tools": null,
+        "has_media_generate": true,
+        "availability": "ready",
+        "earlier_in_turn": [
+          {
+            "tool": "generate_image",
+            "answer": "expired"
+          },
+          {
+            "tool": "generate_video",
+            "answer": "declined"
+          }
+        ]
       },
       "expect": {
         "offered": {}

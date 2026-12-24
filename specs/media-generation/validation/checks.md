@@ -11,7 +11,7 @@ Pass rules for every method: a criterion passes only when every listed observati
 - **comfy-launcher**: a fixture working folder holding a start program that, run as the start command in that folder, starts comfy-stub on the configured port after a set delay, or never answers. It records each run with its working directory, its full command line and the user it ran as. Its command line is typed into Settings > ComfyUI as `${string:mgen.settings.comfyui_start_command}` and its folder as `${string:mgen.settings.comfyui_working_folder}` through the local browser (`config: {set: {comfyui_start_command, comfyui_working_folder}}`). Broken variants: a start command whose program does not exist, and a working folder path that does not exist.
 - **process probe**: lists every process the daemon starts, with start time, command line and working directory, and every model process the engine starts, with start time.
 - **test-backend**: an in-process backend implementing only the backend contract (availability, modes, accept, ordered events, interrupt, remove, shares GPU). Scripted like comfy-stub, with no ComfyUI present on the machine.
-- **chat-model**: the project's smallest chat model fixture, loaded with recorded load options (context size and the rest, set to a non-default context size so a reload with default options is visible). The harness reads the engine's load and unload events with timestamps, and can delay a model load by a set time (a slow-loading wrapper around the fixture) so the queue phase `reloading` lasts long enough to observe, and can delay an unload (the step that frees the GPU, prompt-cache save included) by a set time, so a release can arrive while an acquire is still unloading. It can also be made to fail its next load (its file made unreadable, or removed from the model library) for failure runs.
+- **chat-model**: the project's smallest chat model fixture, loaded with recorded load options (context size and the rest, set to a non-default context size so a reload with default options is visible). The harness reads the engine's load and unload events with timestamps, and can delay a model load by a set time (a slow-loading wrapper around the fixture) so the queue phase `reloading` lasts long enough to observe, and can delay an unload (the step that frees the GPU, prompt-cache save included) by a set time, so a release can arrive while an acquire is still unloading. It can also be made to fail its next load (its file made unreadable, or removed from the model library) for failure runs. It can pause the next model start at the engine's last check before the model process is spawned (the start has passed the load gate and waits there) until the test resumes it (`model: {pause_before_spawn: M}`, `model: {resume: M}`), so a gate node acquire or a new job can land between the last release and the spawn, which is how a reload is refused.
 - **link-pair**: two daemons, host H (desktop, ComfyUI backend on comfy-stub) and forwarding device F (forwarding backend), paired over Turbo Link through a network proxy the test can cut and restore. F is always the phone daemon, the only one that offers the forwarding backend (MGEN-W-001, MGEN-A-001): the Android app on a device or emulator in Android flows, and the same daemon build run on the test host with its Android configuration elsewhere.
 - **contract client**: calls the contract surface of `common.md` (submit, availability read, queue snapshot including the queue phase, job status read, job event stream, cancel, model wait state, media read, list, delete, register, storage summary, and the `media.added` and `media.deleted` notices on the daemon event channel) as a chosen credential: owner key, remote-access credential with a grant, or link token.
 - **chat turn**: a chat request through the daemon's own chat route, the one the web UI sends (`call: chat_turn`), and a model request made through the engine's model router by the contract client (`call: model_request`). Neither is a `/v1` route: how `/v1` routes carry a held request on the wire belongs to media-generation/api and is validated there.
@@ -25,6 +25,8 @@ Pass rules for every method: a criterion passes only when every listed observati
 - **engine restart**: `call: engine_restart` sends the request the Engines card's Restart sends, on the engine the model last ran on unless a step names another engine; `ui` steps press `engines.card.restart` on the existing Engines card and read its existing failed-load state, `engines.card.load_error`.
 - **notification probe**: reads the Android engine foreground service notification (title and text) from the system notification service, with the time of every post.
 - **build inspector**: unpacks the release build of the daemon and the web UI exactly as shipped and searches every file in it, and lists the routes the started release daemon answers.
+- **engine-state sampler**: reads the engine state the app shell shows, the existing engine state chip of the navigation rail (`shell.engine_state`, its visible label and its accessible name), and the engine state the status read reports, every 100 ms, with time.
+- **daemon log reader**: every line the daemon writes to its log, with time, kept per run.
 - Restarts use the daemon's real stop, and a hard kill for crash cases.
 
 ## Feasibility in the shipped app
@@ -53,6 +55,14 @@ Checked again at revision 41 for the criteria added or reworded then:
 - `turbollm/src/chat/retention.ts` (lines 1-22) and `turbollm/src/chat/routine-repo.ts` (`ROUTINE_RUN_CONTINUED`, lines 10-24): the sweep keeps the newest runs per routine by count (`routineRunsKept`, smallest allowed value 10), never removes ordinary chats, and keeps a run whose conversation got a message after it ended; the chat fixture's routine runs respect that (MGEN-C-053.3, MGEN-C-053.10, MGEN-C-057.4).
 - `turbollm/src/routines/`: the run-now route exists, so routine runs can be made on demand.
 
+Checked again at revision 46 for the criteria added then (MGEN-C-009, MGEN-C-036, MGEN-W-001.2):
+
+- `turbollm/src/engines/comfy-guard-reload.ts` (`reloadModel` lines 193-205, `reload` and `settleFailure` lines 160-219, `isReloadable` lines 268-272): the reload logs "reloading the previous model" and then, when the start is refused because a hold is in place, keeps the model only if nothing else is suspended and reports nothing, and any other failure is only a console warning with no failed-load report, notice or event; an engine switched during the render is only logged. flow:mgen-reload-refused-kept pauses the start before its spawn so an acquire lands exactly there, and flow:mgen-reload-never-dropped and flow:mgen-reload-failure-notice fail on the shipped code for the reasons MGEN-C-036 names.
+- `turbollm/web/src/components/Shell.tsx` (lines 146, 316-330) and `turbollm/web/src/components/StateChip.tsx`: the navigation rail's engine state chip is the app shell's engine state; it maps the status read's engine state to Stopped, Starting, Running, Stopping or Error, so a pending reload reads Stopped today and the engine-state sampler fails MGEN-C-036.9 on it. It gets the test hook `shell.engine_state`.
+- `turbollm/web/src/media/MediaGenerationSection.tsx` (lines 38-75): the backend is a fieldset with one radio button, the modes are an unlabelled line, and the GPU sharing row is a label wrapping the checkbox with no description, so flow:mgen-settings-backend-web, flow:mgen-settings-row-layout and a11y:mgen-shares-gpu-description fail on it.
+- `turbollm/web/src/screens/SettingsScreen.tsx` (General, Appearance, Theme row, lines 480-484): a General row is a title (14 px, medium, ink) over a description (12 px, muted) with the control at the end of the row; flow:mgen-settings-row-layout measures that row in the same run as its reference, through the test hook `settings.general.theme_row`.
+- No app shell notice exists for a failed reload; the notice is new UI selected by test ID only.
+
 ## Methods
 
 ### flow:mgen-test-backend-four-modes
@@ -68,17 +78,53 @@ Checked again at revision 41 for the criteria added or reworded then:
 **Observed:** each of the four jobs passes from `queued` to `done` with at least one media item; net-capture shows no connection to any ComfyUI address. Negative: with test-backend reporting only three modes, a submission of the fourth is refused and Settings lists three modes.
 
 ### flow:mgen-settings-backend-web
-**Criteria:** MGEN-C-001.2, MGEN-W-001.1
-**Preconditions:** desktop daemon; comfy-stub running; ComfyUI backend selected and ready.
+**Criteria:** MGEN-W-001.2, MGEN-C-009.1, MGEN-C-009.2
+**Preconditions:** desktop daemon; comfy-stub running; ComfyUI backend selected and ready, reporting text to image, text to video, image to image and image to video.
 **Steps:**
 ```yaml
 - ui: {open: "Settings > Media generation"}
-- assertVisible: {id: mgen.settings.backend, text: "${string:mgen.settings.backend}"}
-- assertVisible: {id: mgen.settings.backend.option.comfyui, text: "${string:mgen.settings.backend_comfyui}", selected: true}
+- assertVisible: {id: mgen.settings.backend_row, within: mgen.settings.section}
+- readText: {id: mgen.settings.backend_row.title, save: title}
+- readText: {id: mgen.settings.modes, within: mgen.settings.backend_row, save: modes}
+- a11yTree: {snapshot: mgen.settings.backend_row}
+- assertNotVisible: {id: mgen.settings.backend}
+- assertNotVisible: {id: mgen.settings.backend.option.comfyui}
 - assertNotVisible: {id: mgen.settings.backend.option.forward}
-- assertVisible: {id: mgen.settings.modes}
 ```
-**Observed:** the backend list has exactly one option, the ComfyUI one, marked selected (MGEN-W-001.1); `mgen.settings.modes` lists text to image, text to video, image to image and image to video, the modes the backend reports (MGEN-C-001.2). Repeated from a remote browser with the same result.
+**Observed:** `title` reads `${string:mgen.settings.backend_line}` with `{backend}` filled by `${string:mgen.settings.backend_comfyui}` (MGEN-W-001.2, MGEN-C-009.1); the accessibility tree of the backend row holds no radio button, radio group, select, listbox, switch or other control that chooses a backend, and the backend row has no focusable element (MGEN-C-009.1); `modes` is the backend row's description and reads `${string:mgen.settings.modes_line}` with `{modes}` filled by `${string:mgen.mode.text_to_image}`, `${string:mgen.mode.text_to_video}`, `${string:mgen.mode.image_to_image}` and `${string:mgen.mode.image_to_video}`, so the list carries its visible label (MGEN-C-009.2; vector `mgen_backend_section/bs-001`). Negative: with comfy-stub reporting only text to image and image to video, `modes` reads the label with exactly those two names (vector `mgen_backend_section/bs-004`). Repeated from a remote browser with the same result. The shipped section renders a single radio button in a fieldset and an unlabelled mode list (`MediaGenerationSection.tsx` lines 38-56), so this flow fails on it.
+
+### flow:mgen-settings-backend-choice
+**Criteria:** MGEN-C-009.6
+**Preconditions:** a test configuration of the daemon that offers two backends, ComfyUI and forwarding (test builds only), ComfyUI selected; comfy-stub running.
+**Steps:**
+```yaml
+- ui: {open: "Settings > Media generation"}
+- assertVisible: {id: mgen.settings.backend, within: mgen.settings.section}
+- a11yTree: {snapshot: mgen.settings.backend}
+- assertVisible: {id: mgen.settings.backend.option.comfyui, text: "${string:mgen.settings.backend_comfyui}", selected: true}
+- assertVisible: {id: mgen.settings.backend.option.forward, text: "${string:mgen.settings.backend_forward}", selected: false}
+- assertNotVisible: {id: mgen.settings.backend_row.title, text: "${string:mgen.settings.backend_line}"}
+- tapOn: {id: mgen.settings.backend.option.forward}
+- ui: {reload: true}
+- ui: {open: "Settings > Media generation"}
+- api: {call: settings_read, save: saved}
+```
+**Observed:** the choice is a group whose accessible name and visible label are `${string:mgen.settings.backend}`, with ComfyUI marked selected and forwarding not, and no read-only backend line is shown (MGEN-C-009.6; vector `mgen_backend_section/bs-003`); after choosing forwarding and reloading the page, forwarding is the marked option and `saved` names the forwarding backend. Negative: with the test configuration back to one backend, the choice is gone and the backend line is shown, so the switch between the two forms can fail.
+
+### flow:mgen-settings-row-layout
+**Criteria:** MGEN-C-009.3, MGEN-C-009.4
+**Preconditions:** desktop browser at a width of 1280 CSS pixels and again at 390; Settings open; ComfyUI backend selected; ComfyUI shares this computer's GPU on.
+**Steps:**
+```yaml
+- ui: {open: "Settings > General"}
+- measure: {id: settings.general.theme_row, parts: [title, description, control], save: reference}
+- ui: {open: "Settings > Media generation"}
+- measure: {id: mgen.settings.backend_row, parts: [title, description], save: backend}
+- measure: {id: mgen.settings.shares_gpu_row, parts: [title, description, control], save: shares}
+- readText: {id: mgen.settings.shares_gpu_row.description, save: hint}
+```
+`measure` reads each part's computed font size, font weight, line height and colour, and its bounding box within the row.
+**Observed:** `hint` reads `${string:mgen.settings.shares_gpu_hint}`, shown on one line directly under the row's title (its box starts below the title's box and at the same left edge, and its height is one line height at 1280 pixels), and the checkbox `mgen.settings.shares_gpu` is the last element of the row, its right edge at the row's right content edge (MGEN-C-009.3; vector `mgen_backend_section/bs-001`, `shares_gpu_row`); the title parts of `backend` and `shares` have the same font size, weight, line height and colour as `reference`'s title, their description parts the same as `reference`'s description, and the shares row's control sits at the row's end as `reference`'s control does, at both widths (MGEN-C-009.4). The values are compared with those of the General row measured in the same run, never with stored numbers, so a change to the General style moves both. Negative control: the harness restyles the shares row's title to the description style and the comparison fails. The shipped shares row has no description and the shipped backend part is a fieldset with a legend (`MediaGenerationSection.tsx` lines 38-75), so the flow fails on it.
 
 ### flow:mgen-settings-category
 **Criteria:** MGEN-C-001.4
@@ -985,7 +1031,7 @@ Checked again at revision 41 for the criteria added or reworded then:
 - keyboard: {tabThrough: mgen.settings.section}
 - a11yTree: {snapshot: mgen.settings.section}
 ```
-**Observed:** every interactive element of the section (backend choice, `mgen.settings.shares_gpu`, `mgen.settings.setup.open_settings`, `mgen.settings.setup.open_link_settings`, `mgen.settings.link.option`) is reached by Tab in visual order, operated with Enter or Space, and has a non-empty accessible name; an automated accessibility scan of the section reports no violations at the project's configured level.
+**Observed:** every interactive element of the section (`mgen.settings.shares_gpu`, `mgen.settings.setup.open_settings`, `mgen.settings.setup.open_link_settings`, `mgen.settings.link.option`) is reached by Tab in visual order, operated with Enter or Space, and has a non-empty accessible name; an automated accessibility scan of the section reports no violations at the project's configured level. The read-only backend row is not a Tab stop.
 
 ### a11y:mgen-availability-announcement
 **Criteria:** MGEN-C-084.2
@@ -1037,7 +1083,9 @@ Checked again at revision 41 for the criteria added or reworded then:
 **Steps:**
 ```yaml
 - ui: {open: "Settings > Media generation"}
-- assertVisible: {id: mgen.settings.backend.option.forward, text: "${string:mgen.settings.backend_forward}", selected: true}
+- readText: {id: mgen.settings.backend_row.title, save: title}
+- a11yTree: {snapshot: mgen.settings.backend_row}
+- assertNotVisible: {id: mgen.settings.backend}
 - assertNotVisible: {id: mgen.settings.backend.option.comfyui}
 - assertNotVisible: {id: mgen.settings.comfyui_address}
 - assertNotVisible: {id: mgen.settings.comfyui_start_command}
@@ -1047,7 +1095,7 @@ Checked again at revision 41 for the criteria added or reworded then:
 - api: {call: availability, on: phone}
 - tapOn: {id: mgen.settings.setup.open_link_settings}
 ```
-**Observed:** only the forwarding backend is listed and no ComfyUI address, start command or working folder field exists anywhere in the phone's Settings (MGEN-A-001.1); both links are listed with their link states, online and offline (MGEN-A-001.2); availability reads `forward_not_configured`, and activating `${string:mgen.setup.open_link_settings}` opens Settings > Media generation (MGEN-A-001.3). The phone daemon never launches a ComfyUI process (process list).
+**Observed:** `title` reads `${string:mgen.settings.backend_line}` naming `${string:mgen.settings.backend_forward}`, the read-only backend line of MGEN-C-009 with no control for choosing a backend in its accessibility tree (vector `mgen_backend_section/bs-002`), and no ComfyUI address, start command or working folder field exists anywhere in the phone's Settings (MGEN-A-001.1); both links are listed with their link states, online and offline (MGEN-A-001.2); availability reads `forward_not_configured`, and activating `${string:mgen.setup.open_link_settings}` opens Settings > Media generation (MGEN-A-001.3). The phone daemon never launches a ComfyUI process (process list).
 
 ### flow:mgen-android-background-follow
 **Criteria:** MGEN-A-002.1
@@ -1440,7 +1488,7 @@ Checked again at revision 41 for the criteria added or reworded then:
 
 ### inspect:mgen-status-strings-from-keys
 **Criteria:** MGEN-C-083.1
-**Procedure:** run the web UI with a pseudo-locale catalogue in which every `mgen.` string is wrapped in the markers `⟦` and `⟧` and lengthened by a third; show each parent-owned surface in each of its states: the Settings > Media generation category (its sidebar entry `settings.category.media_generation`, and its section with ComfyUI ready, not configured; on the phone, forwarding with and without a link), the status chip (rendering, reloading, ComfyUI rendering during a gate-only hold), the status panel (desktop and phone), the Settings > ComfyUI status block (also during a gate-only hold), and the start command and working folder fields in Settings > ComfyUI (empty, filled, and read-only in a remote browser with `${string:mgen.settings.local_only}`); collect every visible text node and accessible name inside `settings.category.media_generation`, `mgen.settings.section`, `mgen.status.chip`, `mgen.status.panel`, `mgen.status.block`, `mgen.settings.comfyui_start_command`, `mgen.settings.comfyui_working_folder`, `mgen.settings.comfyui_start_hint` and `mgen.settings.local_only`.
+**Procedure:** run the web UI with a pseudo-locale catalogue in which every `mgen.` string is wrapped in the markers `⟦` and `⟧` and lengthened by a third; show each parent-owned surface in each of its states: the Settings > Media generation category (its sidebar entry `settings.category.media_generation`, and its section with ComfyUI ready, not configured; on the phone, forwarding with and without a link; its backend line, its modes line with the four mode names, and the GPU sharing row with its description), the reload-failed notice (with its two actions, MGEN-C-083), the status chip (rendering, reloading, ComfyUI rendering during a gate-only hold), the status panel (desktop and phone), the Settings > ComfyUI status block (also during a gate-only hold), and the start command and working folder fields in Settings > ComfyUI (empty, filled, and read-only in a remote browser with `${string:mgen.settings.local_only}`); collect every visible text node and accessible name inside `settings.category.media_generation`, `mgen.settings.section`, `mgen.reload.notice`, `mgen.status.chip`, `mgen.status.panel`, `mgen.status.block`, `mgen.settings.comfyui_start_command`, `mgen.settings.comfyui_working_folder`, `mgen.settings.comfyui_start_hint` and `mgen.settings.local_only`.
 **Observed:** every collected text is inside markers, apart from the values filled into placeholders (numbers, percents, sizes, model names, machine names, link and availability states) and the user's own typed start command and folder; any unmarked word fails and is listed with its test ID. A control run with one string hard-coded by the harness is reported as a failure, so the check can fail.
 
 ### flow:mgen-status-locale
@@ -1560,3 +1608,143 @@ Checked again at revision 41 for the criteria added or reworded then:
 - assertNotVisible: {id: mgen.status.chip, on: phone}
 ```
 **Observed:** the chip shows the earliest forwarded job's stage, its whole-number percent and a count of 2, never counting H's own job, and is absent once both forwarded jobs have ended (MGEN-A-004.1); Settings > Media generation shows the linked machine and its link state, the queued count of this phone's jobs, the running stage and percent, and the storage summary of the phone's two forwarded items, with no GPU held line although H's GPU is held (MGEN-A-004.2). Negative: with none of the phone's forwarded jobs unfinished and H in a gate-only hold (gate-node driver on H), the phone shows no chip and its status block shows no GPU held line.
+
+### flow:mgen-reload-after-queue
+**Criteria:** MGEN-C-036.1, MGEN-C-036.9
+**Preconditions:** desktop browser on the chat screen; chat-model M loaded with options O (non-default context size); ComfyUI address local and `${string:mgen.settings.shares_gpu}` on; the gate toggle at its default (off); every load of M delayed by 5 s; comfy-stub renders 10 steps at 200 ms; engine-state sampler and daemon log reader on.
+**Steps:**
+```yaml
+- api: {call: submit, save: j1}
+- api: {call: submit, save: j2}
+- waitForEvent: {job: j2, end: true}
+- wait: {until: "engine reports a model running", timeout: 60s}
+- api: {call: status, save: after}
+- api: {call: model_request, model: M, save: answer}
+```
+**Observed:** `after` reads engine state running with model M and options O, with no user action between the submissions and the read, and the shell's `shell.engine_state` reads Running (MGEN-C-036.1; vector `mgen_pending_reload/pr-001`); `answer` is a normal reply from M. Every sample from the unload until M runs reads either `${string:mgen.engine.reload_pending}` (from the unload while the queue holds, vector `pr-001`) or the existing Starting label (while M loads), in the shell's label and in the status read, and no sample reads Stopped (MGEN-C-036.9). Variants: the same run from a remote browser with the owner key; and a run with three jobs queued back to back, one more accepted while the second renders (vector `pr-006` for overlapping holders), with the same end state. Negative control: with the load of M made to fail, the samples after the attempt read the existing failed-load state, never Running, so the check can tell the two apart.
+
+### flow:mgen-reload-after-gate
+**Criteria:** MGEN-C-036.2, MGEN-C-036.9
+**Preconditions:** gate-node host with the gate toggle on and this release's gate node installed; chat-model M loaded with options O; every load of M delayed by 5 s; no TurboLLM job queued; engine-state sampler and daemon log reader on.
+**Steps:**
+```yaml
+- stub: {direct_prompt: true, steps: 10, save: direct}
+- wait: {until: "engine reports no model running"}
+- stub: {release: direct}
+- wait: {until: "comfy-stub reports the direct prompt done"}
+- wait: {until: "engine reports a model running", timeout: 60s}
+- api: {call: status, save: after}
+```
+**Observed:** the gate node's acquire unloads M and its release, with no user action, loads M again: `after` reads engine state running with model M and options O (MGEN-C-036.2; vector `mgen_pending_reload/pr-002`); every sample from the unload until M runs reads `${string:mgen.engine.reload_pending}` or Starting and never Stopped (MGEN-C-036.9). Variant: the render posted through the gate-node driver (`gate_acquire`, `gate_release`) instead of a direct prompt gives the same result.
+
+### flow:mgen-reload-refused-kept
+**Criteria:** MGEN-C-036.3, MGEN-C-036.4, MGEN-C-036.9
+**Preconditions:** chat-model M loaded with options O; ComfyUI address local and `${string:mgen.settings.shares_gpu}` on; gate-node driver with the gate toggle on; comfy-stub holds every render until released; engine-state sampler and daemon log reader on; subscriber s1 on the event channel. This is the manual test's failure: on the shipped gate (`comfy-guard-reload.ts`, `reloadModel` line 197 logs the reload and `settleFailure` lines 209-219 keeps a refused reload only when nothing else is suspended and reports nothing), the engine stays stopped.
+**Steps:**
+```yaml
+- runs:
+    gate_lands:
+      - model: {pause_before_spawn: M}
+      - api: {call: submit, save: j1}
+      - stub: {release: j1}
+      - waitForEvent: {job: j1, end: true}
+      - wait: {until: "the start of M waits before its spawn"}
+      - gate_acquire
+      - model: {resume: M}
+      - wait: {seconds: 3}
+      - api: {call: status, save: while_held}
+      - gate_release
+      - wait: {until: "engine reports a model running", timeout: 60s}
+    job_lands:
+      - model: {pause_before_spawn: M}
+      - api: {call: submit, save: j1}
+      - stub: {release: j1}
+      - waitForEvent: {job: j1, end: true}
+      - wait: {until: "the start of M waits before its spawn"}
+      - api: {call: submit, save: j2}
+      - model: {resume: M}
+      - wait: {seconds: 3}
+      - api: {call: status, save: while_held}
+      - stub: {release: j2}
+      - waitForEvent: {job: j2, end: true}
+      - wait: {until: "engine reports a model running", timeout: 60s}
+    released_before_refusal:
+      - model: {pause_before_spawn: M}
+      - api: {call: submit, save: j1}
+      - stub: {release: j1}
+      - waitForEvent: {job: j1, end: true}
+      - wait: {until: "the start of M waits before its spawn"}
+      - gate_acquire
+      - gate_release
+      - model: {resume: M}
+      - wait: {until: "engine reports a model running", timeout: 60s}
+```
+**Observed:** in every run the paused attempt, resumed while a hold is in place, is refused: no failure is reported (no failure line in the log, no failed-load state, no reload-failed notice, no reload failure event on s1), `while_held` reads engine state `${string:mgen.engine.reload_pending}` with M as the pending model, and once that hold is released M is running with options O with no user action (MGEN-C-036.3; vectors `mgen_pending_reload/pr-003` for gate_lands, `pr-004` for job_lands). In released_before_refusal, where the hold is gone by the time the refusal settles, M is started again at once and runs (MGEN-C-036.4; vector `pr-005`). No sample in any run reads Stopped (MGEN-C-036.9). Variant, the attempt passing its checks just before the acquire (pause released, acquire sent the moment the model process starts): M runs, is unloaded for that render and runs again after it (vector `pr-014`).
+
+### flow:mgen-reload-never-dropped
+**Criteria:** MGEN-C-036.4, MGEN-C-036.5
+**Preconditions:** chat-model M loaded with options O; ComfyUI address local and `${string:mgen.settings.shares_gpu}` on; gate-node driver with the gate toggle on; comfy-stub renders 3 steps at 100 ms; every load of M delayed by 2 s; daemon log reader on.
+**Steps:**
+```yaml
+- repeat: 200
+  seed: "recorded per iteration"
+  do:
+    - random: {steps: "4 to 12", from: [submit, gate_acquire, gate_release, "wait 0 to 3 s"], gate_release_only_after_acquire: true}
+    - gate_release: {when: "the gate node still holds"}
+    - wait: {until: "queue empty", timeout: 60s}
+    - wait: {until: "engine state is running or failed-load", timeout: 60s}
+    - api: {call: status, save: end_state}
+```
+**Observed:** after every iteration, which ends with no holder, `end_state` reads M running with options O, or a reported reload failure (failed-load state and a reload failure event) with a log line naming M and its reason; no iteration ends with the engine stopped and neither (MGEN-C-036.4; vectors `mgen_pending_reload/pr-003` to `pr-006`, `pr-012`, `pr-014`). Across all iterations, each daemon log line announcing that the previous model is being loaded again is followed, before the next such line, by exactly one outcome line for that model: loaded, refused because the GPU is held, or failed with its reason (MGEN-C-036.5). A failing iteration is reported with its seed and op sequence, so it can be replayed.
+
+### flow:mgen-reload-failure-notice
+**Criteria:** MGEN-C-036.6, MGEN-C-036.7, MGEN-C-036.8, MGEN-C-036.9
+**Preconditions:** desktop browser on the chat screen with a page-lifetime marker, and a second browser over LAN access with the owner key on the Media gallery screen; chat-model M loaded with options O; ComfyUI address local and `${string:mgen.settings.shares_gpu}` on; the next load of M made to fail (its file made unreadable after the unload); comfy-stub renders 5 steps; daemon log reader and engine-state sampler on; subscriber s1 on the event channel.
+**Steps:**
+```yaml
+- api: {call: submit, save: j1}
+- waitForEvent: {job: j1, end: true}
+- waitForEvent: {reload_failure: true, save: failure}
+- forEach: {screen: "every screen of the app shell's navigation"}
+  do:
+    - ui: {open: $screen}
+    - assertVisible: {id: mgen.reload.notice}
+- readText: {id: mgen.reload.notice.text, save: notice_text}
+- assertVisible: {id: mgen.reload.load_again, within: mgen.reload.notice, text: "${string:mgen.reload.load_again}"}
+- assertVisible: {on: remote, id: mgen.reload.notice}
+- harness: {restore: "M's file"}
+- tapOn: {id: mgen.reload.load_again}
+- wait: {until: "engine reports a model running", timeout: 60s}
+- api: {call: status, save: after}
+- assertNotVisible: {id: mgen.reload.notice}
+- assertNotVisible: {on: remote, id: mgen.reload.notice}
+```
+**Observed:** the daemon log holds exactly one line for the failed reload, naming M and the reason the engine gave (the unreadable file) (MGEN-C-036.6; vector `mgen_pending_reload/pr-007`); `failure` carries M, O and the reason; the notice shows on every screen of the shell, in both browsers, and `notice_text` reads `${string:mgen.error.reload_failed}` naming M, then the same reason, with `${string:mgen.reload.load_again}` (MGEN-C-036.7); the engine state samples read `${string:mgen.engine.reload_pending}`, then Starting, then the existing failed-load state, never Stopped (MGEN-C-036.9). Activating load again starts M with options O through the ordinary model start path, `after` reads M running with O, and the notice is gone in both browsers once M runs (MGEN-C-036.8; vector `pr-008`). Variants: activating `${string:mgen.reload.dismiss}` removes the notice, loads nothing and leaves the failed-load state (vector `pr-009`); a second failure after load again with the file still unreadable replaces the notice, leaving one notice with the newer reason (vector `pr-010`); the engine M ran on switched to another engine during the render reports a failure naming M and that reason instead of leaving M unloaded silently (vector `pr-012`; the shipped `isReloadable`, line 268, only logs); load again while a gate node holds waits, reading `${string:mgen.engine.reload_pending}`, and loads M once the gate node releases (vector `pr-013`). Negative: a remote browser whose credential cannot load models never shows the notice.
+
+### a11y:mgen-reload-notice
+**Criteria:** MGEN-C-036.10
+**Preconditions:** the failure run of flow:mgen-reload-failure-notice, in the desktop browser on the chat screen with focus in the composer; live region log on; then the same with a pseudo-locale catalogue in which every `mgen.` string is wrapped in `⟦` and `⟧`.
+**Steps:**
+```yaml
+- waitForEvent: {reload_failure: true}
+- wait: {seconds: 5}
+- keyboard: {tabUntilFocused: mgen.reload.load_again}
+- a11yTree: {snapshot: mgen.reload.notice}
+- keyboard: {press: Tab}
+- assertFocused: {id: mgen.reload.dismiss}
+- keyboard: {press: Enter}
+- assertNotVisible: {id: mgen.reload.notice}
+```
+**Observed:** the live region log holds exactly one polite announcement of the notice's text and none while it stays shown, and focus stays in the composer when the notice appears; both actions are reached by Tab from the page, have accessible names `${string:mgen.reload.load_again}` (with the model named) and `${string:mgen.reload.dismiss}`, and operate with Enter and with Space (load again in a repeat run, which starts M); after dismiss, focus moves to a visible element, not to the document body; an automated accessibility scan of the notice reports no violations at the project's configured level. In the pseudo-locale every text and accessible name in `mgen.reload.notice`, and the shell's engine state label while a reload is pending, is inside markers apart from the model name and the reason; a control with the action label hard-coded fails, so the check can fail (MGEN-C-036.10).
+
+### a11y:mgen-shares-gpu-description
+**Criteria:** MGEN-C-009.5
+**Preconditions:** desktop browser; Settings > Media generation open with the ComfyUI backend.
+**Steps:**
+```yaml
+- keyboard: {tabUntilFocused: mgen.settings.shares_gpu}
+- a11yTree: {snapshot: mgen.settings.shares_gpu}
+- keyboard: {press: Space}
+- api: {call: settings_read, save: saved}
+```
+**Observed:** the focused checkbox's accessible name is `${string:mgen.settings.shares_gpu}` exactly, and its accessible description is `${string:mgen.settings.shares_gpu_hint}` exactly (from the visible description, through the platform's description relation, not a hidden duplicate); Space toggles it and `saved` holds the new value (MGEN-C-009.5). Control: the shipped row, whose label wraps the checkbox and has no description (`MediaGenerationSection.tsx` lines 67-75), fails the description assertion.

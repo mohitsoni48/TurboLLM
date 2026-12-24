@@ -1,6 +1,6 @@
 {
   "function": "mgch_card_view",
-  "description": "What a card shows per job snapshot, for an owning part and for a fork's or an edit's copy. Proves MGCH-C-030.1, MGCH-C-030.2, MGCH-C-030.3, MGCH-C-033.1, MGCH-C-034.4, MGCH-C-035.1, MGCH-C-035.2, MGCH-C-082.5, MGCH-C-082.7, MGCH-A-004.1 (MGCH-C-104).",
+  "description": "What a card shows per job snapshot, for an owning part and for a fork's or an edit's copy. Proves MGCH-C-030.1, MGCH-C-030.2, MGCH-C-030.3, MGCH-C-033.1, MGCH-C-034.4, MGCH-C-035.1, MGCH-C-035.2, MGCH-C-039.1, MGCH-C-039.2, MGCH-C-039.3, MGCH-C-039.4, MGCH-C-039.5, MGCH-C-082.5, MGCH-C-082.7, MGCH-A-004.1 (MGCH-C-104).",
   "cases": [
     {
       "id": "cv-001",
@@ -78,7 +78,7 @@
     },
     {
       "id": "cv-004",
-      "note": "MGCH-C-030.3 done while the queue reloads",
+      "note": "done image card: result shown, done title (MGCH-C-039.1)",
       "input": {
         "kind": "image",
         "job": {
@@ -87,7 +87,7 @@
         "queue_phase": "reloading"
       },
       "expect": {
-        "title": "mgch.card.title_image",
+        "title": "mgch.card.title_image_done",
         "text": null,
         "shows_result": true,
         "cancel": false,
@@ -96,7 +96,7 @@
     },
     {
       "id": "cv-005",
-      "note": "MGCH-C-033.1 cancelled",
+      "note": "MGCH-C-033.1 cancelled; MGCH-C-039.4 title is the state text, not the generating title",
       "input": {
         "kind": "image",
         "job": {
@@ -105,7 +105,7 @@
         "queue_phase": "idle"
       },
       "expect": {
-        "title": "mgch.card.title_image",
+        "title": "mgen.state.cancelled",
         "text": {
           "key": "mgen.state.cancelled",
           "args": {}
@@ -127,7 +127,7 @@
         "queue_phase": "idle"
       },
       "expect": {
-        "title": "mgch.card.title_image",
+        "title": "mgen.state.failed",
         "text": {
           "key": "mgen.state.failed",
           "args": {
@@ -150,7 +150,7 @@
         "queue_phase": "idle"
       },
       "expect": {
-        "title": "mgch.card.title_video",
+        "title": "mgen.state.interrupted",
         "text": {
           "key": "mgen.state.interrupted",
           "args": {}
@@ -266,7 +266,7 @@
         "queue_phase": "idle"
       },
       "expect": {
-        "title": "mgch.card.title_image",
+        "title": "mgch.card.title_image_done",
         "text": null,
         "shows_result": true,
         "cancel": false,
@@ -313,7 +313,7 @@
         "part": "reference"
       },
       "expect": {
-        "title": "mgch.card.title_image",
+        "title": "mgen.state.failed",
         "text": {
           "key": "mgen.state.failed",
           "args": {
@@ -327,7 +327,7 @@
     },
     {
       "id": "cv-015",
-      "note": "MGCH-C-082.5 a fork's copy shows the result when the job is done (MGCH-C-111)",
+      "note": "fork copy of a done job reads the done title (MGCH-C-039.5)",
       "input": {
         "kind": "image",
         "job": {
@@ -337,7 +337,7 @@
         "part": "reference"
       },
       "expect": {
-        "title": "mgch.card.title_image",
+        "title": "mgch.card.title_image_done",
         "text": null,
         "shows_result": true,
         "cancel": false,
@@ -367,6 +367,84 @@
         "shows_result": false,
         "cancel": false,
         "retry": false
+      }
+    },
+    {
+      "id": "cv-017",
+      "note": "MGCH-C-039.2 done video card reads the video done title",
+      "input": {
+        "kind": "video",
+        "job": {
+          "state": "done"
+        },
+        "queue_phase": "running"
+      },
+      "expect": {
+        "title": "mgch.card.title_video_done",
+        "text": null,
+        "shows_result": true,
+        "cancel": false,
+        "retry": false
+      }
+    },
+    {
+      "id": "cv-018",
+      "note": "MGCH-C-039.3 chat reopened after the job was done: the first snapshot is done, so the done title shows at once",
+      "input": {
+        "kind": "image",
+        "job": {
+          "state": "done"
+        },
+        "queue_phase": "reloading"
+      },
+      "expect": {
+        "title": "mgch.card.title_image_done",
+        "text": null,
+        "shows_result": true,
+        "cancel": false,
+        "retry": false
+      }
+    },
+    {
+      "id": "cv-019",
+      "note": "MGCH-C-039.1 boundary: saving is not yet done, generating title stays",
+      "input": {
+        "kind": "image",
+        "job": {
+          "state": "saving"
+        },
+        "queue_phase": "running"
+      },
+      "expect": {
+        "title": "mgch.card.title_image",
+        "text": {
+          "key": "mgen.stage.saving",
+          "args": {}
+        },
+        "shows_result": false,
+        "cancel": true,
+        "retry": false
+      }
+    },
+    {
+      "id": "cv-020",
+      "note": "MGCH-C-039.4 video cancelled while queued: state text title",
+      "input": {
+        "kind": "video",
+        "job": {
+          "state": "cancelled"
+        },
+        "queue_phase": "running"
+      },
+      "expect": {
+        "title": "mgen.state.cancelled",
+        "text": {
+          "key": "mgen.state.cancelled",
+          "args": {}
+        },
+        "shows_result": false,
+        "cancel": false,
+        "retry": true
       }
     }
   ]

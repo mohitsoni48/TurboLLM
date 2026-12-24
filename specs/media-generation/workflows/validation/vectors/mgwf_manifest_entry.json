@@ -1,0 +1,263 @@
+{
+ "function": "mgwf_manifest_entry",
+ "description": "The manifest test of MGWF-C-102 for native sizes: every entry states its model's native width and height, every image-mode entry's presets (default included) follow the native size by the rule of MGWF-C-066, and its graph holds its default preset's size. Committed test manifests pass; each case that breaks one rule is reported for that entry only. Proves MGWF-C-066.1, MGWF-C-066.4 and MGWF-C-066.5's rule, and gives the negative controls of contract:mgwf-manifest-native-size.",
+ "cases": [
+  {
+   "id": "me-001",
+   "note": "MGWF-C-066.1, MGWF-C-066.4, MGWF-C-066.5 positive: manifest-v1 states every native size, its image entries follow 512 x 512 and their graphs hold 512 x 512",
+   "input": {
+    "manifest": "manifest-v1.json",
+    "changes": []
+   },
+   "expect": {
+    "problems": []
+   }
+  },
+  {
+   "id": "me-002",
+   "note": "the update manifests follow the same rules, so flows run on conforming manifests",
+   "input": {
+    "manifest": "manifest-v2-new-model.json",
+    "changes": []
+   },
+   "expect": {
+    "problems": []
+   }
+  },
+  {
+   "id": "me-003",
+   "note": "MGWF-C-066.1 negative: a video entry with no native size is reported; video entries need one too",
+   "input": {
+    "manifest": "manifest-v1.json",
+    "changes": [
+     {
+      "mode": "text_to_video",
+      "set": {
+       "native": null
+      }
+     }
+    ]
+   },
+   "expect": {
+    "problems": [
+     {
+      "mode": "text_to_video",
+      "problem": "no_native_size"
+     }
+    ]
+   }
+  },
+  {
+   "id": "me-004",
+   "note": "MGWF-C-066.1 negative: an image entry with no native size is reported",
+   "input": {
+    "manifest": "manifest-v1.json",
+    "changes": [
+     {
+      "mode": "image_to_image",
+      "set": {
+       "native": null
+      }
+     }
+    ]
+   },
+   "expect": {
+    "problems": [
+     {
+      "mode": "image_to_image",
+      "problem": "no_native_size"
+     }
+    ]
+   }
+  },
+  {
+   "id": "me-005",
+   "note": "MGWF-C-066.4 negative: the SD 1.5 text to image entry offering value:mgwf.preset.image (1024 x 1024 default) is reported, and so is its 512 graph that no longer holds the default",
+   "input": {
+    "manifest": "manifest-v1.json",
+    "changes": [
+     {
+      "mode": "text_to_image",
+      "set": {
+       "presets": [
+        {
+         "name": "square",
+         "width": 1024,
+         "height": 1024,
+         "default": true
+        },
+        {
+         "name": "portrait",
+         "width": 832,
+         "height": 1216,
+         "default": false
+        },
+        {
+         "name": "landscape",
+         "width": 1216,
+         "height": 832,
+         "default": false
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "expect": {
+    "problems": [
+     {
+      "mode": "text_to_image",
+      "problem": "presets_not_native"
+     },
+     {
+      "mode": "text_to_image",
+      "problem": "graph_size_not_default_preset"
+     }
+    ]
+   }
+  },
+  {
+   "id": "me-006",
+   "note": "MGWF-C-066.5 negative, the reported fault: the SD 1.5 entry's graph holding 1024 x 1024 is reported",
+   "input": {
+    "manifest": "manifest-v1.json",
+    "changes": [
+     {
+      "mode": "text_to_image",
+      "set": {
+       "graph_size": [
+        1024,
+        1024
+       ]
+      }
+     }
+    ]
+   },
+   "expect": {
+    "problems": [
+     {
+      "mode": "text_to_image",
+      "problem": "graph_size_not_default_preset"
+     }
+    ]
+   }
+  },
+  {
+   "id": "me-007",
+   "note": "MGWF-C-066.4 negative: right sizes but portrait marked default is reported",
+   "input": {
+    "manifest": "manifest-v1.json",
+    "changes": [
+     {
+      "mode": "image_to_image",
+      "set": {
+       "presets": [
+        {
+         "name": "square",
+         "width": 512,
+         "height": 512,
+         "default": false
+        },
+        {
+         "name": "portrait",
+         "width": 512,
+         "height": 768,
+         "default": true
+        },
+        {
+         "name": "landscape",
+         "width": 768,
+         "height": 512,
+         "default": false
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "expect": {
+    "problems": [
+     {
+      "mode": "image_to_image",
+      "problem": "presets_not_native"
+     },
+     {
+      "mode": "image_to_image",
+      "problem": "graph_size_not_default_preset"
+     }
+    ]
+   }
+  },
+  {
+   "id": "me-008",
+   "note": "the rule follows the stated native size, not a constant: a 768 native entry with 768-based presets and a 768 graph passes",
+   "input": {
+    "manifest": "manifest-v1.json",
+    "changes": [
+     {
+      "mode": "text_to_image",
+      "set": {
+       "native": {
+        "width": 768,
+        "height": 768
+       },
+       "graph_size": [
+        768,
+        768
+       ],
+       "presets": [
+        {
+         "name": "square",
+         "width": 768,
+         "height": 768,
+         "default": true
+        },
+        {
+         "name": "portrait",
+         "width": 768,
+         "height": 1152,
+         "default": false
+        },
+        {
+         "name": "landscape",
+         "width": 1152,
+         "height": 768,
+         "default": false
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "expect": {
+    "problems": []
+   }
+  },
+  {
+   "id": "me-009",
+   "note": "negative: a stated native size of 768 with the 512 presets is reported, so presets cannot ignore the native size",
+   "input": {
+    "manifest": "manifest-v1.json",
+    "changes": [
+     {
+      "mode": "text_to_image",
+      "set": {
+       "native": {
+        "width": 768,
+        "height": 768
+       }
+      }
+     }
+    ]
+   },
+   "expect": {
+    "problems": [
+     {
+      "mode": "text_to_image",
+      "problem": "presets_not_native"
+     }
+    ]
+   }
+  }
+ ]
+}

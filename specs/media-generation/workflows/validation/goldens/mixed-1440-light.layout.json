@@ -1,0 +1,337 @@
+{
+  "capture": "mixed-1440-light",
+  "fixture": "fixtures/cards-mixed.json",
+  "screen": "Settings > Media generation",
+  "viewport": {
+    "width": 1440,
+    "height": 900,
+    "device_pixel_ratio": 1
+  },
+  "theme": "light",
+  "tolerance_px": 1,
+  "section_header": {
+    "heading": {
+      "id": "mgwf.section.heading",
+      "text": "Workflows"
+    },
+    "action": {
+      "id": "mgwf.import.action",
+      "text": "Import workflow"
+    }
+  },
+  "cards": [
+    {
+      "id": "mgwf.row.text_to_image",
+      "header": {
+        "id": "mgwf.row.header",
+        "title": "Text to image",
+        "badge": {
+          "id": "mgwf.row.readiness",
+          "state": "ready",
+          "text": "Ready"
+        },
+        "recheck": {
+          "id": "mgwf.row.recheck",
+          "text": "Check again"
+        }
+      },
+      "accessible_name_includes": [
+        "Text to image",
+        "Ready"
+      ],
+      "body": [],
+      "items": [
+        {
+          "id": "mgwf.workflow.item",
+          "name": "TurboLLM text to image",
+          "version": "version 1",
+          "badges": [
+            "Default"
+          ],
+          "readiness": null
+        },
+        {
+          "id": "mgwf.workflow.item",
+          "name": "My portraits",
+          "version": "version 3",
+          "badges": [
+            "Active"
+          ],
+          "readiness": null
+        },
+        {
+          "id": "mgwf.workflow.item",
+          "name": "Detail LoRA test",
+          "version": "version 1",
+          "badges": [],
+          "readiness": {
+            "id": "mgwf.workflow.readiness",
+            "state": "models_missing"
+          }
+        }
+      ],
+      "text_occurrences": {
+        "Ready": 1
+      },
+      "labelled_versions_only": true
+    },
+    {
+      "id": "mgwf.row.text_to_video",
+      "header": {
+        "id": "mgwf.row.header",
+        "title": "Text to video",
+        "badge": {
+          "id": "mgwf.row.readiness",
+          "state": "models_missing",
+          "text": "2 model files missing"
+        },
+        "recheck": {
+          "id": "mgwf.row.recheck",
+          "text": "Check again"
+        }
+      },
+      "accessible_name_includes": [
+        "Text to video",
+        "2 model files missing"
+      ],
+      "body": [
+        {
+          "id": "mgwf.row.missing_models",
+          "texts": [
+            "mgwf_t2v_1b.safetensors into the diffusion_models folder",
+            "mgwf_video_vae.safetensors into the vae folder"
+          ]
+        }
+      ],
+      "items": [
+        {
+          "id": "mgwf.workflow.item",
+          "name": "TurboLLM text to video",
+          "version": "version 1",
+          "badges": [
+            "Default",
+            "Active"
+          ],
+          "readiness": null
+        }
+      ],
+      "text_occurrences": {
+        "2 model files missing": 1
+      },
+      "labelled_versions_only": true
+    },
+    {
+      "id": "mgwf.row.image_to_image",
+      "header": {
+        "id": "mgwf.row.header",
+        "title": "Image to image / edit",
+        "badge": {
+          "id": "mgwf.row.readiness",
+          "state": "nodes_missing",
+          "text": "ComfyUI is missing nodes: MgwfUltraSharpenAdvanced, MgwfFaceRestoreWithCodeFormer"
+        },
+        "recheck": {
+          "id": "mgwf.row.recheck",
+          "text": "Check again"
+        }
+      },
+      "accessible_name_includes": [
+        "Image to image / edit",
+        "ComfyUI is missing nodes: MgwfUltraSharpenAdvanced, MgwfFaceRestoreWithCodeFormer"
+      ],
+      "body": [
+        {
+          "id": "mgwf.row.missing_nodes",
+          "texts": [
+            "MgwfUltraSharpenAdvanced",
+            "MgwfFaceRestoreWithCodeFormer"
+          ]
+        }
+      ],
+      "items": [
+        {
+          "id": "mgwf.workflow.item",
+          "name": "TurboLLM image to image",
+          "version": "version 1",
+          "badges": [
+            "Default"
+          ],
+          "readiness": null
+        },
+        {
+          "id": "mgwf.workflow.item",
+          "name": "Inpaint with custom nodes",
+          "version": "version 2",
+          "badges": [
+            "Active"
+          ],
+          "readiness": null
+        }
+      ],
+      "text_occurrences": {
+        "ComfyUI is missing nodes: MgwfUltraSharpenAdvanced, MgwfFaceRestoreWithCodeFormer": 1
+      },
+      "labelled_versions_only": true
+    },
+    {
+      "id": "mgwf.row.image_to_video",
+      "header": {
+        "id": "mgwf.row.header",
+        "title": "Image to video",
+        "badge": {
+          "id": "mgwf.row.readiness",
+          "state": "ready",
+          "text": "Ready"
+        },
+        "recheck": {
+          "id": "mgwf.row.recheck",
+          "text": "Check again"
+        }
+      },
+      "accessible_name_includes": [
+        "Image to video",
+        "Ready"
+      ],
+      "body": [
+        {
+          "id": "mgwf.row.waiting_version",
+          "texts": [
+            "version 2 is waiting for its models to be downloaded"
+          ]
+        },
+        {
+          "id": "mgwf.row.missing_models",
+          "texts": [
+            "mgwf_i2v_motion_lora.safetensors into the loras folder"
+          ]
+        }
+      ],
+      "items": [
+        {
+          "id": "mgwf.workflow.item",
+          "name": "TurboLLM image to video",
+          "version": "version 1",
+          "badges": [
+            "Default",
+            "Active"
+          ],
+          "readiness": null
+        }
+      ],
+      "text_occurrences": {
+        "Ready": 1
+      },
+      "labelled_versions_only": true
+    }
+  ],
+  "relations": [
+    {
+      "rule": "gap_equals",
+      "upper": "mgen.settings.section",
+      "lower": "mgwf.section.header",
+      "reference": "settings.content"
+    },
+    {
+      "rule": "gap_equals",
+      "upper": "mgwf.row.text_to_image",
+      "lower": "mgwf.row.text_to_video",
+      "reference": "settings.content"
+    },
+    {
+      "rule": "gap_equals",
+      "upper": "mgwf.row.text_to_video",
+      "lower": "mgwf.row.image_to_image",
+      "reference": "settings.content"
+    },
+    {
+      "rule": "gap_equals",
+      "upper": "mgwf.row.image_to_image",
+      "lower": "mgwf.row.image_to_video",
+      "reference": "settings.content"
+    },
+    {
+      "rule": "inside",
+      "subject": "mgwf.row.readiness",
+      "container": "mgwf.row.text_to_image/mgwf.row.header"
+    },
+    {
+      "rule": "inside",
+      "subject": "mgwf.row.readiness",
+      "container": "mgwf.row.text_to_video/mgwf.row.header"
+    },
+    {
+      "rule": "inside",
+      "subject": "mgwf.row.readiness",
+      "container": "mgwf.row.image_to_image/mgwf.row.header"
+    },
+    {
+      "rule": "inside",
+      "subject": "mgwf.row.readiness",
+      "container": "mgwf.row.image_to_video/mgwf.row.header"
+    },
+    {
+      "rule": "above",
+      "subject": "mgwf.row.text_to_image/mgwf.row.header",
+      "reference": "mgwf.row.text_to_image/mgwf.workflow.list"
+    },
+    {
+      "rule": "above",
+      "subject": "mgwf.row.text_to_video/mgwf.row.header",
+      "reference": "mgwf.row.text_to_video/mgwf.workflow.list"
+    },
+    {
+      "rule": "above",
+      "subject": "mgwf.row.image_to_image/mgwf.row.header",
+      "reference": "mgwf.row.image_to_image/mgwf.workflow.list"
+    },
+    {
+      "rule": "above",
+      "subject": "mgwf.row.image_to_video/mgwf.row.header",
+      "reference": "mgwf.row.image_to_video/mgwf.workflow.list"
+    },
+    {
+      "rule": "follows",
+      "subject": "mgwf.row.recheck",
+      "reference": "mgwf.row.readiness",
+      "container": "mgwf.row.text_to_image/mgwf.row.header"
+    },
+    {
+      "rule": "follows",
+      "subject": "mgwf.row.recheck",
+      "reference": "mgwf.row.readiness",
+      "container": "mgwf.row.text_to_video/mgwf.row.header"
+    },
+    {
+      "rule": "follows",
+      "subject": "mgwf.row.recheck",
+      "reference": "mgwf.row.readiness",
+      "container": "mgwf.row.image_to_image/mgwf.row.header"
+    },
+    {
+      "rule": "follows",
+      "subject": "mgwf.row.recheck",
+      "reference": "mgwf.row.readiness",
+      "container": "mgwf.row.image_to_video/mgwf.row.header"
+    },
+    {
+      "rule": "same_text_style",
+      "subject": "mgwf.section.heading",
+      "reference": "mgen.settings.heading"
+    },
+    {
+      "rule": "same_button_style",
+      "subject": "mgwf.import.action",
+      "reference": "settings.advanced.restart"
+    },
+    {
+      "rule": "at_end_of",
+      "subject": "mgwf.import.action",
+      "container": "mgwf.section.header"
+    },
+    {
+      "rule": "centred_on",
+      "subject": "mgwf.import.action",
+      "reference": "mgwf.section.heading"
+    }
+  ]
+}

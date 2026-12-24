@@ -1,10 +1,10 @@
 {
  "function": "mgwf_presets",
- "description": "Named size presets per workflow and the default preset; imported workflows scale the standard presets by one factor to fit their range, round each side half up to their multiple and clamp a side rounding took outside the range. Proves MGWF-C-061.1, MGWF-C-061.2, MGWF-C-061.3 and the preset values read by MGWF-C-060.2 (MGWF-C-105).",
+ "description": "Named size presets per workflow and the default preset. An image-mode default follows its model's native size (square is the native size and the default; portrait and landscape keep the native side short and 1.5 times it, rounded half up to the multiple, long); a video-mode default uses value:mgwf.preset.video; imported workflows scale the standard presets by one factor to fit their range, round each side half up to their multiple and clamp a side rounding took outside the range. Proves MGWF-C-061.1, MGWF-C-061.2, MGWF-C-061.3, MGWF-C-066.2, MGWF-C-066.3 and MGWF-C-066.4's rule (MGWF-C-105, MGWF-C-102).",
  "cases": [
   {
    "id": "ps-001",
-   "note": "the default text to image workflow offers value:mgwf.preset.image with square as default",
+   "note": "MGWF-C-066.2 the shipped SD 1.5 text to image default (native value:mgwf.native.sd15) offers value:mgwf.preset.image_sd15 with square 512 x 512 as default and no 1024 x 1024 preset",
    "input": {
     "kind": "default",
     "mode": "text_to_image",
@@ -18,8 +18,12 @@
     ],
     "multiple": 16,
     "file_size": [
-     1024,
-     1024
+     512,
+     512
+    ],
+    "native": [
+     512,
+     512
     ]
    },
    "expect": {
@@ -27,22 +31,22 @@
      {
       "name": "square",
       "size": [
-       1024,
-       1024
+       512,
+       512
       ]
      },
      {
       "name": "portrait",
       "size": [
-       832,
-       1216
+       512,
+       768
       ]
      },
      {
       "name": "landscape",
       "size": [
-       1216,
-       832
+       768,
+       512
       ]
      }
     ],
@@ -51,7 +55,7 @@
   },
   {
    "id": "ps-002",
-   "note": "MGWF-C-061.1 the default text to video workflow offers value:mgwf.preset.video with landscape as default",
+   "note": "MGWF-C-061.1 the default text to video workflow states its native size but offers value:mgwf.preset.video with landscape as default",
    "input": {
     "kind": "default",
     "mode": "text_to_video",
@@ -65,6 +69,10 @@
     ],
     "multiple": 16,
     "file_size": [
+     832,
+     480
+    ],
+    "native": [
      832,
      480
     ]
@@ -114,7 +122,8 @@
     "file_size": [
      768,
      528
-    ]
+    ],
+    "native": null
    },
    "expect": {
     "presets": [
@@ -161,7 +170,8 @@
     "file_size": [
      832,
      1216
-    ]
+    ],
+    "native": null
    },
    "expect": {
     "presets": [
@@ -208,7 +218,8 @@
     "file_size": [
      640,
      480
-    ]
+    ],
+    "native": null
    },
    "expect": {
     "presets": [
@@ -255,7 +266,8 @@
     "file_size": [
      832,
      480
-    ]
+    ],
+    "native": null
    },
    "expect": {
     "presets": [
@@ -302,7 +314,8 @@
     "file_size": [
      1000,
      1000
-    ]
+    ],
+    "native": null
    },
    "expect": {
     "presets": [
@@ -346,7 +359,8 @@
      2048
     ],
     "multiple": 16,
-    "file_size": null
+    "file_size": null,
+    "native": null
    },
    "expect": {
     "presets": [
@@ -390,7 +404,8 @@
      760
     ],
     "multiple": 16,
-    "file_size": null
+    "file_size": null,
+    "native": null
    },
    "expect": {
     "presets": [
@@ -437,7 +452,8 @@
     "file_size": [
      512,
      304
-    ]
+    ],
+    "native": null
    },
    "expect": {
     "presets": [
@@ -460,6 +476,261 @@
       "size": [
        512,
        304
+      ]
+     }
+    ],
+    "default": "landscape"
+   }
+  },
+  {
+   "id": "ps-011",
+   "note": "MGWF-C-066.3 the shipped SD 1.5 image to image default offers the same three presets with square 512 x 512 as default",
+   "input": {
+    "kind": "default",
+    "mode": "image_to_image",
+    "width": [
+     256,
+     2048
+    ],
+    "height": [
+     256,
+     2048
+    ],
+    "multiple": 16,
+    "file_size": [
+     512,
+     512
+    ],
+    "native": [
+     512,
+     512
+    ]
+   },
+   "expect": {
+    "presets": [
+     {
+      "name": "square",
+      "size": [
+       512,
+       512
+      ]
+     },
+     {
+      "name": "portrait",
+      "size": [
+       512,
+       768
+      ]
+     },
+     {
+      "name": "landscape",
+      "size": [
+       768,
+       512
+      ]
+     }
+    ],
+    "default": "square"
+   }
+  },
+  {
+   "id": "ps-012",
+   "note": "MGWF-C-066.4 rule for another native size: 768 gives square 768, portrait 768 x 1152, landscape 1152 x 768",
+   "input": {
+    "kind": "default",
+    "mode": "text_to_image",
+    "width": [
+     256,
+     2048
+    ],
+    "height": [
+     256,
+     2048
+    ],
+    "multiple": 16,
+    "file_size": [
+     768,
+     768
+    ],
+    "native": [
+     768,
+     768
+    ]
+   },
+   "expect": {
+    "presets": [
+     {
+      "name": "square",
+      "size": [
+       768,
+       768
+      ]
+     },
+     {
+      "name": "portrait",
+      "size": [
+       768,
+       1152
+      ]
+     },
+     {
+      "name": "landscape",
+      "size": [
+       1152,
+       768
+      ]
+     }
+    ],
+    "default": "square"
+   }
+  },
+  {
+   "id": "ps-013",
+   "note": "boundary: 1.5 x 520 = 780 is a tie at multiple 8 and rounds half up to 784",
+   "input": {
+    "kind": "default",
+    "mode": "text_to_image",
+    "width": [
+     256,
+     2048
+    ],
+    "height": [
+     256,
+     2048
+    ],
+    "multiple": 8,
+    "file_size": [
+     520,
+     520
+    ],
+    "native": [
+     520,
+     520
+    ]
+   },
+   "expect": {
+    "presets": [
+     {
+      "name": "square",
+      "size": [
+       520,
+       520
+      ]
+     },
+     {
+      "name": "portrait",
+      "size": [
+       520,
+       784
+      ]
+     },
+     {
+      "name": "landscape",
+      "size": [
+       784,
+       520
+      ]
+     }
+    ],
+    "default": "square"
+   }
+  },
+  {
+   "id": "ps-014",
+   "note": "negative: a 1024 native default gets 1024 x 1536 and 1536 x 1024, never value:mgwf.preset.image's 832 x 1216, so default presets do not come from the standard table",
+   "input": {
+    "kind": "default",
+    "mode": "text_to_image",
+    "width": [
+     256,
+     2048
+    ],
+    "height": [
+     256,
+     2048
+    ],
+    "multiple": 16,
+    "file_size": [
+     1024,
+     1024
+    ],
+    "native": [
+     1024,
+     1024
+    ]
+   },
+   "expect": {
+    "presets": [
+     {
+      "name": "square",
+      "size": [
+       1024,
+       1024
+      ]
+     },
+     {
+      "name": "portrait",
+      "size": [
+       1024,
+       1536
+      ]
+     },
+     {
+      "name": "landscape",
+      "size": [
+       1536,
+       1024
+      ]
+     }
+    ],
+    "default": "square"
+   }
+  },
+  {
+   "id": "ps-015",
+   "note": "the image to video default states a native size and keeps value:mgwf.preset.video in this revision",
+   "input": {
+    "kind": "default",
+    "mode": "image_to_video",
+    "width": [
+     256,
+     1280
+    ],
+    "height": [
+     256,
+     1280
+    ],
+    "multiple": 16,
+    "file_size": [
+     832,
+     480
+    ],
+    "native": [
+     832,
+     480
+    ]
+   },
+   "expect": {
+    "presets": [
+     {
+      "name": "square",
+      "size": [
+       640,
+       640
+      ]
+     },
+     {
+      "name": "portrait",
+      "size": [
+       480,
+       832
+      ]
+     },
+     {
+      "name": "landscape",
+      "size": [
+       832,
+       480
       ]
      }
     ],

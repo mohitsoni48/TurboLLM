@@ -21,3 +21,13 @@ def parent_string(key: str) -> str:
     if not PARENT.string_exists(key):
         raise KeyError(f"string:{key} is not declared in media-generation/common.md")
     return key
+
+
+def chat_number(key: str) -> int:
+    """A numeric `value:mgch.` key of the chat spec."""
+    return CHAT.number(key)
+
+
+def chat_value_text(key: str) -> str:
+    """A text `value:mgch.` key of the chat spec, such as the note the model is given."""
+    return CHAT.value_text(key)

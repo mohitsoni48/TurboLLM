@@ -1,0 +1,77 @@
+{
+  "may_write": true,
+  "modes": {
+    "text_to_image": {
+      "active": "default.text_to_image",
+      "workflows": [
+        {
+          "id": "default.text_to_image",
+          "kind": "default",
+          "name": "TurboLLM text to image",
+          "version": 1,
+          "readiness": {
+            "state": "ready",
+            "missing_models": [],
+            "missing_nodes": [],
+            "reason": null
+          },
+          "waiting": null
+        }
+      ]
+    },
+    "text_to_video": {
+      "active": "default.text_to_video",
+      "workflows": [
+        {
+          "id": "default.text_to_video",
+          "kind": "default",
+          "name": "TurboLLM text to video",
+          "version": 1,
+          "readiness": {
+            "state": "ready",
+            "missing_models": [],
+            "missing_nodes": [],
+            "reason": null
+          },
+          "waiting": null
+        }
+      ]
+    },
+    "image_to_image": {
+      "active": "default.image_to_image",
+      "workflows": [
+        {
+          "id": "default.image_to_image",
+          "kind": "default",
+          "name": "TurboLLM image to image",
+          "version": 1,
+          "readiness": {
+            "state": "ready",
+            "missing_models": [],
+            "missing_nodes": [],
+            "reason": null
+          },
+          "waiting": null
+        }
+      ]
+    },
+    "image_to_video": {
+      "active": "default.image_to_video",
+      "workflows": [
+        {
+          "id": "default.image_to_video",
+          "kind": "default",
+          "name": "TurboLLM image to video",
+          "version": 1,
+          "readiness": {
+            "state": "ready",
+            "missing_models": [],
+            "missing_nodes": [],
+            "reason": null
+          },
+          "waiting": null
+        }
+      ]
+    }
+  }
+}

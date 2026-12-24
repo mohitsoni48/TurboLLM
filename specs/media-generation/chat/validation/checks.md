@@ -16,6 +16,9 @@ Added for this feature:
 - **log probe**: reads the daemon log lines written during a step.
 - **telemetry capture**: the telemetry sink replaced by a local recorder of every payload sent, with telemetry consent on.
 - **skill driver**: the existing skill routes as the owner calls them: list skills, create a skill with a given ID, import a skill from SKILL.md text, learn skills from a folder, save a skill from a conversation; and a seed step that writes a skill file straight into the skill library, standing for a skill that existed before this version.
+- **Details route control**: a harness hook in the daemon under test that makes the next read of a part's Details route answer 500, answer 200 with a flat object of mode, prompt, seed and steps, or hold with no answer; used only by flow:mgch-details-failure. The contract client's `part_details` call reads that route as the web client does.
+- **page marker**: a value set on the page at load and read later, so a reload or a blank page between two steps is seen; the browser driver also collects console errors between two steps.
+- **countLoaders**: the browser driver's count of elements inside a scope that load a URL (image, picture source, video, audio, object, embed, frame, and any element with a background image URL).
 - **settings driver**: sets Settings values through the existing settings routes (ComfyUI address, "Log prompts and responses", tool policies and the auto-allow setting, per-chat allowed tools).
 
 ## Feasibility in the shipped app
@@ -30,6 +33,15 @@ Checked at revision 7 and again at revision 13 (skills, fork, the Android choose
 - `turbollm/src/chat/db.ts` (`forkConversation`) and `turbollm/src/chat/chat-routes.ts` (fork route near line 1123): Fork copies the shown branch only, shares attachments by reference (the attachment janitor keeps a file any message still references, which is the rule MGCH-C-082.4 observes for media), and is refused with `generation_in_flight` when the forked message is the conversation's running reply (`slotState(...).runningReplyId`). A forced reply or a paused tool reply that stays the running reply while its job runs is refused today, so flow:mgch-fork-unfinished fails for MGCH-C-082.5 and MGCH-C-082.6 until only text streaming refuses. Edit and resend (`branchEditedQuestion`) freezes the edited question and its tail and keeps earlier messages as the same rows; the edit and fork checks observe media item IDs and the media store's counts, which hold for either storage shape.
 - `android/composeApp/src/androidMain/AndroidManifest.xml`: the activity declares orientation, screen size, UI mode and the other configuration changes, so no rotation case is needed.
 - `android/composeApp/src/androidMain/kotlin/com/turbollm/app/DaemonWebView.kt`: Back goes back in the WebView's history when it can and otherwise finishes the activity, so flow:mgch-android-back fails if the open panel does not take a history entry the page closes on Back; `onShowFileChooser` launches `FileChooserParams.createIntent()`, a document picker limited by the input's `accept`, with no camera capture, which MGCH-A-002 now states.
+
+Checked again at revision 18 for MGCH-C-008, MGCH-C-038.3 and .4, MGCH-C-039 and MGCH-C-090 to MGCH-C-095, so each new check can fail for the reason it names:
+
+- `turbollm/src/chat/media/chat-media-routes.ts` (`GET .../parts/:partId/details`) answers a flat summary (`mode`, `prompt`, `seed`, `size` and the rest at the top level), while `turbollm/web/src/media/chat/generation-types.ts` (`PartDetails`) and `ResultDetails.tsx` read `{ job, media }` and dereference `details.job.mode` without a shape check: this is the Details crash. contract:mgch-details-shape runs that route and that client against each other with no fake between them, so it fails today on the daemon assertion and would fail on the client assertion if only the route were fixed differently; `turbollm/web/src/test/mgch-card-scene.ts` and `turbollm/src/chat/media/test/test-support/chat-media-rig.ts` each hold their own idea of the answer, which is why they never caught it, and neither may stand in for the other side in that check.
+- `turbollm/web/src/media/chat/ResultDetails.tsx` uses a query with no error branch (`if (!details.data) return null`), so a failed read shows nothing and a malformed one throws while rendering: flow:mgch-details-failure fails today.
+- `turbollm/web/src/media/chat/GenerationResult.tsx`: results use `max-h-96 max-w-full bg-panel-2 object-contain` with an aspect-ratio style, so a portrait result is boxed with panel-coloured bars and the height bound is 384 px, not `value:mgch.result.max_height_px`; measure:mgch-result-frame fails today on the pixel and height observations.
+- `turbollm/web/src/screens/chat/MessageBubble.tsx`: the markdown renderer overrides links but not images, so `![x](media-items.abc)` becomes an image element that requests a relative URL: flow:mgch-markdown-image-sources fails today.
+- `turbollm/src/tools/approval-gate.ts` and `turbollm/src/tools/execute-with-approval.ts`: the approval wait ends with `timeout` after `tools.chatApprovalWaitMinutes` (`turbollm/src/config/config-bounds.ts`, 0 to 1440, default 30; 1 is the smallest wait that runs out), and the existing no-answer result (`approvalTimeoutResult`) is what MGCH-C-090.2 observes. `turbollm/src/chat/media/generate-tools.ts` builds the tool definitions from `generateToolDefinition`, whose description does not carry the shown note today.
+- `turbollm/src/chat/chat-turns.ts` tracks turns waiting on approval; the checks observe the stored message through the conversation read, so they hold for whatever storage shape the build uses.
 
 ## Methods
 
@@ -132,6 +144,17 @@ Checked at revision 7 and again at revision 13 (skills, fork, the Android choose
 - modelScript: {read: last_request, save: result}
 ```
 **Observed:** done: the tool result has status `done`, the job ID, each media item ID with type, width and height, the resolved seed equal to `record`'s seed, steps, size and workflow, and says the user already sees the media (MGCH-C-003.4, vectors `mgch_tool_result/tr-001`, `tr-002`); failed: status `failed`, category `backend_failed` and the parent's reason including "out of memory" (MGCH-C-003.5, `tr-003`); cancelled: status `cancelled` naming the user, after which the model's next output appears in the same reply (MGCH-C-003.6, `tr-004`).
+
+### contract:mgch-tool-shown-note
+**Criteria:** MGCH-C-008.1, MGCH-C-008.2
+**Preconditions:** comfy-stub ready, writing `output-with-metadata.png`; auto-allow on; chat A allowing tools; model-script calls `generate_image {prompt: fox}` on the first turn and writes "Here it is." after the tool result; a second run whose render fails with "out of memory".
+**Steps:**
+```yaml
+- api: {call: chat_send, conversation: A, body: {text: "draw a fox"}}
+- waitForEvent: {job: $job, end: true}
+- modelScript: {read: requests, save: requests}
+```
+**Observed:** in the first request, the descriptions of `generate_image` and `generate_video` each contain `value:mgch.tool.shown_note` word for word (MGCH-C-008.1, vector `mgch_tool_offer/to-001`); in the request after the job ended, the tool result for the call carries `value:mgch.tool.shown_note` and marks its media as shown to the user (MGCH-C-008.2, `mgch_tool_result/tr-001`, `tr-002`). Negative: the failed run's tool result carries the category and reason and no shown mark (`tr-003`). The note is model-facing and the same in every locale: a run with the web UI in another locale offers the same text.
 
 ### inspect:mgch-log-privacy
 **Criteria:** MGCH-C-003.7
@@ -592,6 +615,85 @@ Checked at revision 7 and again at revision 13 (skills, fork, the Android choose
 ```
 **Observed:** Details shows the seed equal to `record`'s resolved seed (MGCH-C-038.1); it lists the workflow name and version and "negative prompt" among the ignored fields, as in `record` (MGCH-C-038.2); it also shows mode, prompt, negative prompt, resolved size and steps.
 
+### contract:mgch-details-shape
+**Criteria:** MGCH-C-038.3, MGCH-C-038.4
+**Why this is a contract check:** the Details crash shipped because the daemon route and the web client were each tested against their own fake of the other. This method runs the real daemon route and the real web client against each other, with nothing between them: no route stub, no request interception, no recorded or hand-written answer. It is one check over the shared shape, so it fails when either side moves.
+**Preconditions:** the real daemon built from the candidate, with test-backend (or comfy-stub) as the only fake, standing for ComfyUI behind the parent's contract surface; the desktop browser loading the web UI served by that daemon; net-capture on the browser, recording each request and the exact body the daemon returned; two done forced jobs in chat D: image job `ji` (prompt "a red fox", negative prompt "blurry", empty seed, steps 20, size 1216 by 832, workflow ignoring the negative prompt, writing `output-landscape-1216x832.png`) and video job `jv` (prompt "waves", length 2 s, writing `output-2s.mp4`).
+**Steps:**
+```yaml
+- api: {call: status, job: $ji, save: record_i}
+- api: {call: status, job: $jv, save: record_v}
+- api: {call: media_read, item: $ji_media, save: media_i}
+- api: {call: media_read, item: $jv_media, save: media_v}
+- api: {call: part_details, conversation: D, part: $ji_part, save: answer_i}
+- api: {call: part_details, conversation: D, part: $jv_part, save: answer_v}
+- ui: {open: "chat D"}
+- browser: {consoleErrors: start}
+- tapOn: {id: mgch.result.details, within: mgch.card, index: 0}
+- assertVisible: {id: mgch.result.details_panel, within: mgch.card, index: 0}
+- readText: {id: mgch.result.details_panel, within: mgch.card, index: 0, save: shown_i}
+- tapOn: {id: mgch.result.details, within: mgch.card, index: 1}
+- readText: {id: mgch.result.details_panel, within: mgch.card, index: 1, save: shown_v}
+- netCapture: {read: [requests, response_bodies], match: "/details", save: wire}
+- browser: {consoleErrors: read, save: errors}
+```
+**Observed:** the daemon's own answer: `answer_i` and `answer_v` are objects holding `job`, equal to `record_i` and `record_v` field for field (id, mode, requested, resolved, workflow with name and version, ignored fields), and `media`, a list holding the part's media records equal to `media_i` and `media_v`, and nothing flattened beside them (no top-level `prompt`, `seed` or `size`) (MGCH-C-038.3, vector `mgch_details_answer/da-001`). The pairing: `wire` holds exactly one Details request per card, both sent by the web client to that daemon and answered 200, and the body the browser received is byte-equal to `answer_i` and `answer_v`; feeding each received body to `tools/reference/mgch_details_answer.py` gives `shows`, never `error`. The client's reading: `shown_i` shows `${string:mgch.panel.mode_image}`, "a red fox", "1,216 × 832" in the browser's number format, steps 20 and the seed equal to `record_i`'s resolved seed, with no `mgch.result.details_error` in the card and no console error (MGCH-C-038.3, `da-001`); `shown_v` shows `${string:mgch.panel.mode_video}`, the length 2 from `record_v` and the duration of `media_v` (MGCH-C-038.4, `da-002`). Negative: today's daemon answers a flat summary of mode, prompt and seed, which this method fails on the daemon assertion, and a client that reads anything but `job` and `media` fails the client assertion; the parsed shape is never asserted against a fixture written by hand. Boundary: a done job with two outputs answers both media records (`da-011`).
+
+### flow:mgch-details-failure
+**Criteria:** MGCH-C-094.1, MGCH-C-094.2, MGCH-C-094.3
+**Preconditions:** the real daemon and web UI as in contract:mgch-details-shape; chat E with two done image results and one text reply, then a user message and the composer empty; a page-lifetime marker set on the page, so a page reload or blank page is seen; the harness can make the daemon's Details route, for the next read only, answer 500, answer 200 with the flat object `{mode, prompt, seed, steps}` and no job record, or hold the read with no answer until the client's own deadline. This is the only check that bends the daemon's answer, and it does so at the daemon, so the real client still makes and reads the request.
+**Steps:**
+```yaml
+- ui: {open: "chat E"}
+- forEach: {answer: [error_500, flat_summary, no_answer]}
+  do:
+    - harness: {detailsRoute: {next: $answer}}
+    - tapOn: {id: mgch.result.details, within: mgch.card, index: 0}
+    - waitForText: {id: mgch.result.details_error, within: mgch.card, index: 0, text: "${string:mgch.result.details_failed}"}
+    - assertNotVisible: {id: mgch.result.details_error, within: mgch.card, index: 1}
+    - assertVisible: {id: chat.message.user}
+    - assertVisible: {id: chat.reply.text}
+    - tapOn: {id: chat.composer.input}
+    - inputText: "still here"
+    - readText: {id: chat.composer.input, save: composer}
+    - browser: {pageMarker: read, save: marker}
+    - tapOn: {id: mgch.result.details, within: mgch.card, index: 0}
+    - tapOn: {id: mgch.result.details, within: mgch.card, index: 0}
+    - assertVisible: {id: mgch.result.details_panel, within: mgch.card, index: 0}
+- netCapture: {read: requests, match: "/details", save: reads}
+```
+**Observed:** for each failing answer the first card's Details area shows `${string:mgch.result.details_failed}` (MGCH-C-094.1 for the 500, vectors `mgch_details_answer/da-004`, `da-005`; MGCH-C-094.2 for the flat object, `da-003`; the held read, `da-006`); the second card shows no error; the user message, the text reply and the composer stay shown, the composer takes "still here", and the page marker is unchanged, so the page neither reloaded nor went blank (MGCH-C-094.1, MGCH-C-094.2). Activating Details again makes a new Details request (one more in `reads` per retry) and, with the route answering normally, the details panel shows the job's details in place of the error (MGCH-C-094.3, `da-010`). Negative: malformed answers missing the ignored fields, the media records or an object body show the same inline error (`da-007`, `da-008`, `da-009`).
+
+### flow:mgch-card-done-title
+**Criteria:** MGCH-C-039.1, MGCH-C-039.2, MGCH-C-039.3, MGCH-C-039.4, MGCH-C-039.5
+**Preconditions:** comfy-stub renders 20 steps at 200 ms; chat F; the browser driver samples `mgch.card.title` every 100 ms from send to the end of each run; the event stream's first event after a resubscribe is delayed 5 s by the harness, so a reopened card that waits for an event is caught.
+**Steps:**
+```yaml
+- ui: {open: "chat F"}
+- inputText: "/image a red fox"
+- tapOn: {id: chat.composer.send}
+- waitForEvent: {job: $image_job, state: rendering}
+- readText: {id: mgch.card.title, within: mgch.card, save: rendering_title}
+- waitForEvent: {job: $image_job, end: true}
+- readText: {id: mgch.card.title, within: mgch.card, withinMs: 1000, save: image_done_title}
+- inputText: "/video waves"
+- tapOn: {id: chat.composer.send}
+- waitForEvent: {job: $video_job, end: true}
+- readText: {id: mgch.card.title, within: mgch.card, index: 1, save: video_done_title}
+- ui: {reload: page}
+- readText: {id: mgch.card.title, within: mgch.card, index: 0, withinMs: 1000, save: reopened_title}
+- inputText: "/image a slow one"
+- tapOn: {id: chat.composer.send}
+- waitForEvent: {job: $cancel_job, state: rendering}
+- tapOn: {id: mgch.card.cancel, within: mgch.card, index: 2}
+- waitForEvent: {job: $cancel_job, end: true}
+- readText: {id: mgch.card.title, within: mgch.card, index: 2, save: cancelled_title}
+- readText: {id: mgch.card.stage, within: mgch.card, index: 2, save: cancelled_stage}
+- tapOn: {id: chat.message.fork, within: chat.message.assistant, index: 0}
+- readText: {id: mgch.card.title, within: mgch.card, index: 0, save: fork_title}
+```
+**Observed:** while rendering the image card reads `${string:mgch.card.title_image}`, and within 1 s of the job's done event it reads `${string:mgch.card.title_image_done}`; no sample after the done event reads the generating title (MGCH-C-039.1, vectors `mgch_card_view/cv-004`, `cv-019`); the done video card reads `${string:mgch.card.title_video_done}` (MGCH-C-039.2, `cv-017`); after the reload the first sample of the done image card, taken before any event arrives, reads `${string:mgch.card.title_image_done}` and no sample reads `${string:mgch.card.title_image}` (MGCH-C-039.3, `cv-018`); the cancelled card shows `${string:mgen.state.cancelled}` and no sample after its end event reads `${string:mgch.card.title_image}` (MGCH-C-039.4, `cv-005`, `cv-020`); the fork's copy of the done image card reads `${string:mgch.card.title_image_done}` (MGCH-C-039.5, `cv-015`). Contrast: failed and interrupted cards read their state text as the title (`cv-006`, `cv-007`). The same holds on the Android app view.
+
 ### flow:mgch-setup-card
 **Criteria:** MGCH-C-040.1, MGCH-C-040.2, MGCH-C-040.3, MGCH-C-040.4, MGCH-C-040.5
 **Preconditions:** desktop daemon; ComfyUI backend with no address set; auto-allow on; model-script calls `generate_image {prompt: fox}` on its turn.
@@ -826,9 +928,152 @@ Checked at revision 7 and again at revision 13 (skills, fork, the Android choose
 ```
 **Observed:** U: the fork is created and its copied card reads `${string:mgen.stage.rendering}` with the job's current step and total, then shows the image when the job is done, with the same media item ID as U's (MGCH-C-082.5, vectors `mgch_fork_gate/fg-001`, `mgch_card_view/cv-013`, `cv-015`). V: the fork is created while V is paused on its job; its copied card follows the job to its end; model-script received no request for the fork, and the fork's copy of the reply ends at the card with no "Done." while V itself continues with "Done." (MGCH-C-082.6, `fg-002`). The fork's copied card shows no Cancel while the job runs and no Retry after it fails, while the source's own card offers Cancel in U while the job runs and Retry in V after the failure (MGCH-C-082.7, `cv-013`, `cv-014`, `cv-016`). X: the fork is refused with the existing `generation_in_flight` refusal and its message, and `chats_after` equals `chats_before` (MGCH-C-082.8, `fg-003`). Boundary: once X's reply has ended, Fork from here on it succeeds (`fg-005`); a tool reply streaming its text after its job ended is refused (`fg-004`). Concurrent: Cancel on U's own card while the fork is open cancels the job, and the fork's copy then shows `${string:mgen.state.cancelled}` with no Retry.
 
+### flow:mgch-not-run-calls
+**Criteria:** MGCH-C-090.1, MGCH-C-090.2, MGCH-C-090.3, MGCH-C-090.4
+**Preconditions:** comfy-stub ready; no policy, chat override or auto-allow for the generate tools; the existing chat approval wait (`tools.chatApprovalWaitMinutes`) set to 1 through the settings driver; chat N; model-script: turn one calls `generate_image {prompt: "a red fox"}` and, after the tool result, writes "I could not make it."; turn two calls `generate_video {prompt: "waves at dusk"}` and writes "Okay." after the tool result. A second browser is signed in to the same daemon with the owner credential.
+**Steps:**
+```yaml
+- ui: {open: "chat N"}
+- inputText: "fox please"
+- tapOn: {id: chat.composer.send}
+- assertVisible: {id: chat.tool_approval.bar}
+- wait: {minutes: 1, plusSeconds: 5}
+- readText: {id: chat.tool_call.status, within: chat.message.assistant, save: expired_row}
+- assertNotVisible: {id: chat.tool_call.done_mark, within: chat.message.assistant}
+- api: {call: queue_snapshot, save: queue_after_expiry}
+- modelScript: {read: last_request, save: after_expiry}
+- ui: {reload: page}
+- readText: {id: chat.tool_call.status, within: chat.message.assistant, save: expired_after_reload}
+- assertNotVisible: {id: chat.tool_call.done_mark, within: chat.message.assistant}
+- inputText: "a video instead"
+- tapOn: {id: chat.composer.send}
+- tapOn: {id: chat.tool_approval.deny}
+- readText: {id: chat.tool_call.status, within: chat.message.assistant, index: last, save: declined_row}
+- assertNotVisible: {id: chat.tool_call.done_mark, within: chat.message.assistant, index: last}
+- secondBrowser: {open: "chat N", readText: {id: chat.tool_call.status, within: chat.message.assistant, index: all}, save: other_client}
+```
+**Observed:** after the wait runs out the `generate_image` row reads `${string:mgch.tool.not_run_expired}` with no done mark, `queue_after_expiry` holds no job for the call and comfy-stub received no request (MGCH-C-090.1, vector `mgch_unrun_call/uc-001`); the model's next request carries the existing no-answer result for that call, the one the existing approval flow gives other tools when the wait runs out (MGCH-C-090.2, `uc-001`); after the reload the row still reads `${string:mgch.tool.not_run_expired}` with no done mark (MGCH-C-090.3, `uc-009`); the declined `generate_video` row reads `${string:mgch.tool.not_run_declined}` with no done mark (MGCH-C-090.4, `uc-002`); the second browser shows the same two texts and no done mark. Contrast: an allowed call whose job ends done shows the done mark. Scope: a `web_search` call that is declined keeps the existing approval flow's display.
+
+### flow:mgch-turn-end-awaiting-approval
+**Criteria:** MGCH-C-091.1, MGCH-C-091.2, MGCH-C-091.3, MGCH-C-091.4, MGCH-C-091.5
+**Preconditions:** comfy-stub ready; no policy or auto-allow for the generate tools; `tools.chatApprovalWaitMinutes` set to 1; storage probe on the conversation store; four runs in fresh chats: stop (model-script writes "Let me draw that." then calls `generate_image {prompt: "a red fox"}`), expired-only (model-script's whole reply is one `generate_image {prompt: "a red fox"}` call, and after the tool result it writes nothing and ends), restart (model-script calls `generate_video {prompt: "waves at dusk"}`), error (model-script writes "One moment." then calls `generate_image`, and the harness makes the engine end the reply with an error while the bar is shown).
+**Steps:**
+```yaml
+- run: stop
+  do:
+    - api: {call: chat_send, body: {text: "fox"}}
+    - assertVisible: {id: chat.tool_approval.bar}
+    - tapOn: {id: chat.composer.stop}
+    - api: {call: conversation_read, save: stored_stop}
+    - api: {call: queue_snapshot, save: queue_stop}
+    - ui: {reload: page}
+    - readText: {id: chat.message.assistant, index: last, save: shown_stop}
+- run: expired_only
+  do:
+    - api: {call: chat_send, body: {text: "fox"}}
+    - wait: {minutes: 1, plusSeconds: 5}
+    - waitForEvent: {turn: end}
+    - api: {call: conversation_read, save: stored_expired}
+- run: restart
+  do:
+    - api: {call: chat_send, body: {text: "waves"}}
+    - assertVisible: {id: chat.tool_approval.bar}
+    - daemon: {restart: hard_kill}
+    - ui: {reload: page}
+    - readText: {id: chat.message.assistant, index: last, save: shown_restart}
+    - api: {call: conversation_read, save: stored_restart}
+    - api: {call: queue_snapshot, save: queue_restart}
+- run: error
+  do:
+    - api: {call: chat_send, body: {text: "fox"}}
+    - assertVisible: {id: chat.tool_approval.bar}
+    - harness: {engine: {failReply: "connection reset"}}
+    - api: {call: conversation_read, save: stored_error}
+```
+**Observed:** stop: `stored_stop` holds one assistant message whose parts are the text "Let me draw that." and then the `generate_image` call with prompt "a red fox" and not-run status `stopped`, and `queue_stop` holds no job (MGCH-C-091.1, vector `mgch_unrun_call/uc-003`); after the reload the message shows "Let me draw that." followed by the call row reading `${string:mgch.tool.not_run_stopped}`, and the message is not empty (MGCH-C-091.2, `uc-003`); the text comes before the call in the stored parts and on screen (MGCH-C-091.5, `uc-006`). expired-only: `stored_expired` holds the assistant message with the call, prompt and status `expired`, shown as `${string:mgch.tool.not_run_expired}` (MGCH-C-091.3, `uc-004`). restart: after the hard kill and restart the chat shows the `generate_video` call with "waves at dusk" and `${string:mgch.tool.not_run_stopped}`, `stored_restart`'s assistant message is not empty, and `queue_restart` holds no job (MGCH-C-091.4, `uc-005`); the same holds after a real stop of the daemon. error: `stored_error` keeps "One moment." and the call as `stopped` (`uc-007`). Negative: no run stores an assistant message with no parts. Concurrent: an expired call followed by a second call pending at Stop keeps each call's own state (`uc-008`).
+
+### contract:mgch-withheld-tools
+**Criteria:** MGCH-C-092.1, MGCH-C-092.2, MGCH-C-092.3, MGCH-C-092.4
+**Preconditions:** comfy-stub ready; no policy or auto-allow for the generate tools; `tools.chatApprovalWaitMinutes` set to 1; chats P, Q and R allowing tools; model-script, for every request whose tool list holds the tool it wants, calls that tool again (standing for a model that retries), and otherwise writes "I cannot make it." and ends: in P it wants `generate_image`; in Q `generate_video`; in R first `generate_image` and then, once that is gone, `generate_video`.
+**Steps:**
+```yaml
+- api: {call: chat_send, conversation: P, body: {text: "fox"}}
+- wait: {minutes: 1, plusSeconds: 5}
+- waitForEvent: {turn: end, conversation: P}
+- modelScript: {read: requests, conversation: P, save: p_requests}
+- browser: {open: "chat P", count: {id: chat.tool_approval.bar, over: turn}, save: p_bars}
+- api: {call: chat_send, conversation: Q, body: {text: "waves"}}
+- tapOn: {id: chat.tool_approval.deny}
+- waitForEvent: {turn: end, conversation: Q}
+- modelScript: {read: requests, conversation: Q, save: q_requests}
+- api: {call: chat_send, conversation: R, body: {text: "something"}}
+- tapOn: {id: chat.tool_approval.deny}
+- assertVisible: {id: chat.tool_approval.bar}
+- tapOn: {id: chat.tool_approval.deny}
+- modelScript: {read: requests, conversation: R, save: r_requests}
+- api: {call: chat_send, conversation: P, body: {text: "try again"}}
+- modelScript: {read: requests, conversation: P, since: last_send, save: p_next_turn}
+```
+**Observed:** P: every request of that turn after the expiry lists no `generate_image` and still lists `generate_video`, exactly one approval bar for `generate_image` appeared in the turn, and the turn ended with "I cannot make it." (MGCH-C-092.1, vector `mgch_tool_offer/to-009`); Q: every request after the decline lists no `generate_video` (MGCH-C-092.2, `to-010`); R: the request after `generate_image` was declined still lists `generate_video`, which then asks for approval (MGCH-C-092.3, `to-011`), and after that is declined too the next request lists neither (`to-014`); P's next turn: the first request lists `generate_image` again (MGCH-C-092.4, `to-012`). Negative: an allowed `generate_image` call leaves both tools in the turn's later requests (`to-013`). Bound: without the rule model-script would loop on approvals, so the check fails on the bar count, not on a timeout.
+
+### measure:mgch-result-frame
+**Criteria:** MGCH-C-093.1, MGCH-C-093.2, MGCH-C-093.3, MGCH-C-093.4
+**Preconditions:** comfy-stub writes this folder's `output-landscape-1216x832.png`, `output-portrait-832x1216.png` and the test-time `output-portrait-2s.mp4` (all solid magenta) for three forced jobs in chat G, cards 0 (landscape image), 1 (portrait image) and 2 (portrait video); light theme; the browser driver's `measure` reports an element's box and, for an image or video, the rectangle its media is painted in; `pixels` reads the screenshot pixels inside a box. Window widths 1440 and 390 px, each at device pixel ratio 1.
+**Steps:**
+```yaml
+- forEach: {window: [{width: 1440, height: 900}, {width: 390, height: 844}]}
+  do:
+    - ui: {window: $window, open: "chat G"}
+    - measure: {id: chat.message.assistant, part: content, save: column}
+    - forEach: {result: [{card: 0, media: mgch.result.image}, {card: 1, media: mgch.result.image}, {card: 2, media: mgch.result.video}]}
+      do:
+        - measure: {id: mgch.result.frame, within: mgch.card, index: $result.card, save: frame}
+        - measure: {id: $result.media, within: mgch.card, index: $result.card, painted: true, save: media}
+        - pixels: {box: $frame, save: frame_pixels}
+    - browser: {read: document.scrollWidth, save: scroll_width}
+```
+**Observed:** each `frame` is compared with `tools/reference/mgch_result_frame.py` evaluated with that media's size and the measured `column` width: the frame's width and height are within 1 px of the reference, its width over height is within 1 px of the media's ratio, it is no wider than `column` and no taller than `value:mgch.result.max_height_px`. At 1440 px, the 1216 by 832 image (MGCH-C-093.1, vector `mgch_result_frame/rf-001`). The 832 by 1216 image is `value:mgch.result.max_height_px` tall within 1 px with its width keeping the ratio, and `media`'s painted rectangle equals `frame` within 1 px on every side, and every pixel of `frame_pixels` is the fixture's magenta within a tolerance of 8 per channel, so no bars or fill are beside it (MGCH-C-093.2, `rf-002`). At 390 px, the 1216 by 832 image is no wider than `column`, keeps its ratio, and `scroll_width` equals the window width, so the chat does not scroll sideways (MGCH-C-093.3, `rf-003`). The portrait video's frame follows the same bounds and its pixels are all magenta at both widths (MGCH-C-093.4, `rf-004`, `rf-007`). Boundary: a 512 by 512 output is shown at 512 by 512, never scaled up (`rf-005`, `rf-006`). Negative: a frame with a fixed height and the media contained inside it fails the painted-rectangle and pixel observations. The same holds on the Android app view at the phone's width.
+
+### measure:mgch-reply-spacing
+**Criteria:** MGCH-C-093.5
+**Preconditions:** chat H holding, in order, a user message "draw" followed by a reply whose first part is a done image card (forced, `output-landscape-1216x832.png`), and a user message "hello" followed by a text reply "Hi there." from model-script; window 1440 by 900.
+**Steps:**
+```yaml
+- forEach: {theme: [light, dark]}
+  do:
+    - ui: {theme: $theme, open: "chat H"}
+    - measure: {id: chat.message.user, index: 0, save: user_card}
+    - measure: {id: mgch.card, within: chat.message.assistant, index: 0, visible: true, save: card}
+    - measure: {id: chat.message.user, index: 1, save: user_text}
+    - measure: {id: chat.reply.text, within: chat.message.assistant, index: 1, visible: true, save: text}
+```
+**Observed:** in each theme, the gap from the bottom of `user_card` to the top of the card's visible box equals the gap from the bottom of `user_text` to the top of the reply text's visible box, within 1 px (MGCH-C-093.5). The visible box is the painted extent of the element (border or first painted content), so a margin hidden inside a wrapper is still counted. The same holds at a 390 px window.
+
+### flow:mgch-markdown-image-sources
+**Criteria:** MGCH-C-095.1, MGCH-C-095.2, MGCH-C-095.3, MGCH-C-095.4, MGCH-C-095.5
+**Preconditions:** model-script loaded with tool calls disabled; chat M; net-capture on the browser, recording every request the page makes with its URL (including failed and blocked ones) and every DNS lookup made by the browser; a local http fixture server answers `https://example.com/cat.png` through the harness's host mapping with a 4 by 4 PNG. Model-script's replies, one per turn: `![Cat on Beach](media-items.abc)`; `![cat](images/cat.png)`; `![cat](data:image/png;base64,iVBORw0KGgo=)`; `![cat](https://example.com/cat.png)`; `before ![](media-items.abc) after`.
+**Steps:**
+```yaml
+- ui: {open: "chat M"}
+- forEach: {turn: [media_items, relative, data_uri, https, empty_alt]}
+  do:
+    - netCapture: {mark: $turn}
+    - tapOn: {id: chat.composer.input}
+    - inputText: "show me"
+    - tapOn: {id: chat.composer.send}
+    - waitForText: {id: chat.reply.text, within: chat.message.assistant, index: last}
+    - readText: {id: chat.reply.text, within: chat.message.assistant, index: last, save: text}
+    - countLoaders: {within: chat.message.assistant, index: last, save: loaders}
+    - netCapture: {read: [requests, dns], since: $turn, save: traffic}
+- ui: {reload: page}
+- netCapture: {read: [requests, dns], since: reload, save: traffic_after_reload}
+```
+`countLoaders` counts elements in the reply that load a URL (image, picture source, video, audio, object, embed, frame, and any element with a background image URL).
+**Observed:** media_items: the reply reads "Cat on Beach" as plain text, `loaders` is 0, no broken-image mark is painted, and `traffic` holds no request whose URL contains `media-items.abc` and no DNS lookup for `media-items.abc` (MGCH-C-095.1, vector `mgch_markdown_image/mi-001`); relative: `loaders` is 0 and no request ends in `images/cat.png` (MGCH-C-095.2, `mi-002`); data URI: the reply reads "cat", `loaders` is 0 (MGCH-C-095.3, `mi-003`); https: one image element shows the 4 by 4 PNG and `traffic` holds one request to `https://example.com/cat.png`, as today (MGCH-C-095.4, `mi-004`, `mi-006`); empty alt: the reply reads "before after" with nothing between beyond the spacing, and `loaders` is 0 (MGCH-C-095.5, `mi-005`). After the reload, `traffic_after_reload` still holds no request for the non-http sources. Negative: root-relative daemon paths, protocol-relative, `file:`, `javascript:` and `blob:` sources are shown as alt text and load nothing (`mi-007` to `mi-010`, `mi-012`); an upper-case `HTTPS` scheme renders as an image (`mi-011`). The same holds on the Android app view.
+
 ### inspect:mgch-string-keys
 **Criteria:** MGCH-C-070.1
-**Procedure:** the app runs with a pseudo-locale that wraps every localised string as `⟦key⟧`; the browser driver opens the panel (both modes, Advanced expanded, a field error), a card at each stage, a failed, a cancelled and an interrupted card, a setup card, a done image and video result with Details, and a waiting reply, and collects every visible text node.
+**Procedure:** the app runs with a pseudo-locale that wraps every localised string as `⟦key⟧`; the browser driver opens the panel (both modes, Advanced expanded, a field error), a card at each stage, a failed, a cancelled and an interrupted card, a setup card, a done image and video result with Details and their done titles, a Details read that failed, a generate call row for each not-run state (expired, declined, stopped), and a waiting reply, and collects every visible text node.
 **Observed:** every collected text is either a `⟦mgch.…⟧` or `⟦mgen.…⟧` wrapped string with its arguments, user content (the prompt, a model name, a machine name) or a number; no other text appears.
 
 ### flow:mgch-locale-numbers

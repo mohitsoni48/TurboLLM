@@ -1,15 +1,19 @@
 {
-  "description": "Test IDs the media generation workflows flows select by. Owned by this sub-feature's validation; the web UI (desktop, remote browser and the Android app view) exposes each as a stable test hook. Row-level IDs (mgwf.row.active, mgwf.row.readiness and the rest) and workflow-level IDs (mgwf.workflow.*) repeat in every mode row or workflow item and are scoped with within:. mgwf.mapping.target repeats inside each mgwf.mapping.field.* and carries the node ID and input name it shows. downloads.panel and downloads.item are the existing Downloads panel at the top of Models > Discover and its rows.",
+  "description": "Test IDs the media generation workflows flows select by. Owned by this sub-feature's validation; the web UI (desktop, remote browser and the Android app view) exposes each as a stable test hook. Card-level IDs repeat in every mode card (mgwf.row.<mode>) and workflow-level IDs (mgwf.workflow.*) in every workflow item, and are scoped with within:. Each card's mgwf.row.header holds mgwf.row.title, the one status badge mgwf.row.readiness and mgwf.row.recheck; its body holds mgwf.row.waiting_version, mgwf.row.missing_nodes, mgwf.row.missing_models, the download and manual parts, and mgwf.workflow.list of mgwf.workflow.item, each with mgwf.workflow.name, mgwf.workflow.version (the whole `string:mgwf.row.version` label), mgwf.workflow.default_badge, mgwf.workflow.active_badge and, when shown, mgwf.workflow.readiness (MGWF-C-074). mgwf.section.header is the Workflows section header holding mgwf.section.heading and mgwf.import.action. mgwf.mapping.target repeats inside each mgwf.mapping.field.* and carries the node ID and input name it shows. Test hooks on existing elements this feature does not own, used only as comparison references or containers: downloads.panel and downloads.item (the Downloads panel at the top of Models > Discover and its rows); mgen.settings.section and mgen.settings.heading (the parent's Media generation section above Workflows and its heading); settings.content (the Settings content pane, whose children are the section cards of the open category); settings.advanced.restart (the Restart daemon secondary button of the Advanced section).",
   "ids": [
     "mgwf.section",
+    "mgwf.section.header",
+    "mgwf.section.heading",
     "mgwf.row.text_to_image",
     "mgwf.row.text_to_video",
     "mgwf.row.image_to_image",
     "mgwf.row.image_to_video",
-    "mgwf.row.active",
-    "mgwf.row.default_badge",
+    "mgwf.row.header",
+    "mgwf.row.title",
     "mgwf.row.readiness",
-    "mgwf.row.previous_version",
+    "mgwf.row.waiting_version",
+    "mgwf.row.missing_models",
+    "mgwf.row.missing_nodes",
     "mgwf.row.set_progress",
     "mgwf.row.models_download",
     "mgwf.row.models_remove",
@@ -17,7 +21,10 @@
     "mgwf.row.manual_file",
     "mgwf.row.recheck",
     "mgwf.row.download_done",
+    "mgwf.workflow.list",
     "mgwf.workflow.item",
+    "mgwf.workflow.default_badge",
+    "mgwf.workflow.active_badge",
     "mgwf.workflow.name",
     "mgwf.workflow.version",
     "mgwf.workflow.readiness",
@@ -85,6 +92,10 @@
     "mgwf.remove.result",
     "mgwf.managed_on_host",
     "downloads.panel",
-    "downloads.item"
+    "downloads.item",
+    "mgen.settings.section",
+    "mgen.settings.heading",
+    "settings.content",
+    "settings.advanced.restart"
   ]
 }

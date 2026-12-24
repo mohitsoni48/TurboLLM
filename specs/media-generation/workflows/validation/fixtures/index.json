@@ -1,6 +1,8 @@
 {
   "generator": "tools/reference/mgwf_fixtures.py",
   "sha256": {
+    "cards-all-ready.json": "527115092d03bc295430ce61380ca67260d83b0b7616a3c55278d9d6e10d5953",
+    "cards-mixed.json": "44726bfd09d6f5b3b34b4f523b4950913dc15b27471c0e0138171ede14c8ceb5",
     "editor-format.json": "0be9dd1c494ccaea85f13194c3d4ba40b82e43f212e09cf6ad66755de7966f7e",
     "graphs/i2i-edit.json": "d5f33c01717b796d8509dc84d934308b10ad8770be8ca2280ea7f4bfff168907",
     "graphs/i2i-scaled.json": "7344a31f73c9304d428d3db1d2ccbb22c263f0ca632b08690c07c5979efce219",
@@ -16,10 +18,10 @@
     "graphs/t2i-replaced.json": "16ee5ee5401d479b083a4df23433ed1bac6975eadf66fb8c450c9534ee1ead7d",
     "graphs/t2i-two-samplers.json": "4033746aba376096a6a5d305eeec52f1c3f22775c08e832717a27aaec17284cb",
     "graphs/t2v-basic.json": "f04fe728946bcbe4745b301534cdf0dc05cdf08ff4688f08c8e92fedf75e4ed9",
-    "manifest-v1.json": "f86e830cf7288e0e51d16a5c66887dc559ff16bed3c2360b0bd1915fae1c47b2",
-    "manifest-v2-new-model.json": "9722f56865354b6ef6ec0764241eeb42d3ebe4cc6d369efefd773812d7542f7c",
-    "manifest-v2-same-models.json": "bedc4dfd2f51d9a37b7d642c6bb85e7c5e175c31405ccc1e7703c576857a6b96",
-    "manifest-v3-new-model.json": "4b0d5b57caec05110432fbf5a7bc93fb9cb093e87d4216f6b2e9a47a84197204",
+    "manifest-v1.json": "f8dd9b8fee205d787e9a54d148f0a13f5840910c891a9e4483138c53fce889ae",
+    "manifest-v2-new-model.json": "e5a4544df82841f676d8d9959a757da9864fec61d878f14047557f00343ca5d7",
+    "manifest-v2-same-models.json": "243d57239ffcd0fb018f88aae275bb70845855f1579ff6f53e53069b3d279399",
+    "manifest-v3-new-model.json": "79f0e6a4e2ce074f81e1c6546a5c94e691871a9c317a3a806337b4fd82c71984",
     "object-info.json": "36a65a4bd1724fe3dc0a275b83aea24a03a2a4196204ff0e0c9010ca869050a5",
     "truncated.json": "47154d416b1a256dedb4e37a10d4607ac3f73fc88d1d72f5a0729abc7e906a2a"
   }

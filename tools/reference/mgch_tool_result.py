@@ -1,9 +1,11 @@
-"""The structured tool result the model receives for a generate call (MGCH-C-003, MGCH-C-005, MGCH-C-040, MGCH-C-101).
+"""The structured tool result the model receives for a generate call (MGCH-C-003, MGCH-C-005, MGCH-C-008, MGCH-C-040,
+MGCH-C-101).
 
 Input: {"job": the parent's job record when a job was created} or {"refusal": {"category", "reason", "fields"}} when
 the parent refused the submission.
-Output: the tool result record, built from the job record only.
+Output: the tool result record, built from the job record only; a done result carries `value:mgch.tool.shown_note`.
 """
+from mgch_spec_tables import chat_value_text
 
 
 def evaluate(outcome: dict) -> dict:
@@ -43,6 +45,7 @@ def done_details(job: dict) -> dict:
         "length_s": resolved.get("length_s"),
         "workflow": job["workflow"],
         "shown_to_user": True,
+        "note": chat_value_text("mgch.tool.shown_note"),
     }
 
 

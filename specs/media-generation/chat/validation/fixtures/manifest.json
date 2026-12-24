@@ -2,6 +2,8 @@
   "generator": "tools/reference/mgch_fixtures.py",
   "sha256": {
     "input-second.png": "65259603d2f4c6c2979ebfd98cc29e709053cb823ebb3003bf9a06f32a3cc611",
+    "output-landscape-1216x832.png": "01668ba3d91a04d7358437a96d579702e580a15556e303bb557e2d55955db7bf",
+    "output-portrait-832x1216.png": "acb48b1b12c7b925790ef6d34b8555f4d1a69a3aa17ffee860810d96e8695984",
     "output-wide-16x9.png": "2311537caade33f6407eaf68eda076b4990a6cbb4890a8acfc680f67c94c0e80"
   },
   "parent_fixtures_used": [
@@ -20,6 +22,15 @@
         "codec": "H.264",
         "first_frame": "solid red",
         "later_frames": "solid blue"
+      },
+      "output-portrait-2s.mp4": {
+        "duration_s": 2,
+        "width": 480,
+        "height": 832,
+        "container": "MP4",
+        "codec": "H.264",
+        "first_frame": "solid magenta",
+        "later_frames": "solid magenta"
       }
     }
   }

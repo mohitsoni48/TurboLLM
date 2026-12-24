@@ -10,7 +10,7 @@ Owns: nothing beyond the requirements below.
 
 Approved by: (pending owner review)
 
-- **MGEN-A-001** Overrides: MGEN-C-001, MGEN-C-002, MGEN-C-003. The phone offers only the linked TurboLLM backend and asks for no ComfyUI address. Given Settings > Media generation on the phone, When the user opens it, Then `string:mgen.settings.backend_forward` is the only backend, the phone's Turbo Links are offered as the media host to choose, each with its link state, and no ComfyUI address, start command or working folder field and no start of ComfyUI exist on the phone.
+- **MGEN-A-001** Overrides: MGEN-C-001, MGEN-C-002, MGEN-C-003. The phone offers only the linked TurboLLM backend and asks for no ComfyUI address. Given Settings > Media generation on the phone, When the user opens it, Then `string:mgen.settings.backend_forward` is the only backend, shown as the read-only backend line of MGEN-C-009, the phone's Turbo Links are offered as the media host to choose, each with its link state, and no ComfyUI address, start command or working folder field and no start of ComfyUI exist on the phone.
   - **MGEN-A-001.1** `MGEN-C-107` Settings > Media generation on the phone lists only `string:mgen.settings.backend_forward` and shows no ComfyUI address, start command or working folder field.
   - **MGEN-A-001.2** `MGEN-C-107` The media host choice lists each of the phone's Turbo Links with its link state.
   - **MGEN-A-001.3** `MGEN-C-110` With no link chosen, availability reads `forward_not_configured`, and activating `string:mgen.setup.open_link_settings` opens Settings > Media generation.

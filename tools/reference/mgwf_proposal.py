@@ -14,7 +14,7 @@ The walk starts at the samplers (nodes with linked positive and negative inputs)
 Every candidate is proposed; a field with none is unmapped.
 """
 from mgwf_graph import inputs_of, is_link, is_whole_number, linked_node, load_graph, sorted_targets
-from mgwf_spec_tables import FIELDS, IMAGE_MODES
+from mgwf_spec_tables import FIELDS, INPUT_IMAGE_MODES
 
 TEXT_INPUTS = ("text", "prompt")
 LATENT_INPUTS = ("latent_image", "samples")
@@ -37,7 +37,7 @@ def propose(graph: dict, mode: str) -> dict:
             found["width"].append([size_node, "width"])
             found["height"].append([size_node, "height"])
             found["length"] += literal_targets(graph, size_node, LENGTH_INPUTS)
-    if mode in IMAGE_MODES:
+    if mode in INPUT_IMAGE_MODES:
         found["input_image"] = [[node_id, "image"] for node_id in graph
                                 if isinstance(inputs_of(graph, node_id).get("image"), str)]
     return {field: sorted_targets(targets) for field, targets in found.items()}

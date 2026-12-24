@@ -10,7 +10,7 @@ Output: {"problems": [...]} in field order, empty when the mapping can be saved.
 Target kinds come from the listing when it describes the node, else from the literal the file holds.
 """
 from mgwf_graph import has_target, inputs_of, is_whole_number, load_graph, load_listing
-from mgwf_spec_tables import FIELDS, IMAGE_MODES
+from mgwf_spec_tables import FIELDS, INPUT_IMAGE_MODES
 
 FIELD_KINDS = {"prompt": "text", "negative_prompt": "text", "input_image": "image", "width": "whole_number",
                "height": "whole_number", "length": "whole_number", "seed": "whole_number", "steps": "whole_number"}
@@ -29,7 +29,7 @@ def evaluate(case: dict) -> dict:
 
 
 def mode_problems(field: str, targets: list, mode: str) -> list[dict]:
-    is_image_mode = mode in IMAGE_MODES
+    is_image_mode = mode in INPUT_IMAGE_MODES
     if not targets and (field == "prompt" or (field == "input_image" and is_image_mode)):
         return [{"problem": "required", "field": field}]
     if targets and field == "input_image" and not is_image_mode:

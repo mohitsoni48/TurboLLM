@@ -1,6 +1,6 @@
 {
  "function": "mgwf_size",
- "description": "Requested sizes checked against the workflow's range, rounded half up to its multiple and clamped to the nearest multiple inside the range; a missing size takes the default size (the default preset or, in an image mode, the input image scaled down or up to fit the range); a single side takes the other from the default size's aspect. Proves MGWF-C-062.1 to MGWF-C-062.8 and MGWF-A-002.1's rule (MGWF-C-106).",
+ "description": "Requested sizes checked against the workflow's range, rounded half up to its multiple and clamped to the nearest multiple inside the range; a missing size takes the default size (the default preset or, in an image mode, the input image scaled down or up to fit the range); a single side takes the other from the default size's aspect. The default text to image workflow is the shipped SD 1.5 default, whose default preset is its native 512 x 512 (MGWF-C-066). Proves MGWF-C-062.1 to MGWF-C-062.8, MGWF-C-066.6 to MGWF-C-066.8 and MGWF-A-002.1's rule (MGWF-C-106).",
  "cases": [
   {
    "id": "sz-001",
@@ -18,8 +18,8 @@
     ],
     "multiple": 16,
     "default_preset": [
-     1024,
-     1024
+     512,
+     512
     ],
     "request": {
      "width": 4000,
@@ -55,8 +55,8 @@
     ],
     "multiple": 16,
     "default_preset": [
-     1024,
-     1024
+     512,
+     512
     ],
     "request": {
      "width": 2048,
@@ -87,8 +87,8 @@
     ],
     "multiple": 16,
     "default_preset": [
-     1024,
-     1024
+     512,
+     512
     ],
     "request": {
      "width": 2049,
@@ -124,8 +124,8 @@
     ],
     "multiple": 16,
     "default_preset": [
-     1024,
-     1024
+     512,
+     512
     ],
     "request": {
      "width": 1024,
@@ -161,8 +161,8 @@
     ],
     "multiple": 16,
     "default_preset": [
-     1024,
-     1024
+     512,
+     512
     ],
     "request": {
      "width": 100,
@@ -205,8 +205,8 @@
     ],
     "multiple": 16,
     "default_preset": [
-     1024,
-     1024
+     512,
+     512
     ],
     "request": {
      "width": 1000,
@@ -237,8 +237,8 @@
     ],
     "multiple": 16,
     "default_preset": [
-     1024,
-     1024
+     512,
+     512
     ],
     "request": {
      "width": 999,
@@ -269,8 +269,8 @@
     ],
     "multiple": 16,
     "default_preset": [
-     1024,
-     1024
+     512,
+     512
     ],
     "request": {
      "width": 2047,
@@ -383,7 +383,7 @@
   },
   {
    "id": "sz-012",
-   "note": "MGWF-C-062.4 text to image with no size takes the default preset",
+   "note": "MGWF-C-062.4, MGWF-C-066.6 text to image on the shipped SD 1.5 default with no size takes its default preset, 512 x 512",
    "input": {
     "mode": "text_to_image",
     "workflow": "TurboLLM text to image",
@@ -397,16 +397,16 @@
     ],
     "multiple": 16,
     "default_preset": [
-     1024,
-     1024
+     512,
+     512
     ],
     "request": {},
     "input_image": null
    },
    "expect": {
     "size": [
-     1024,
-     1024
+     512,
+     512
     ]
    }
   },
@@ -858,6 +858,195 @@
     "size": [
      256,
      256
+    ]
+   }
+  },
+  {
+   "id": "sz-027",
+   "note": "MGWF-C-066.7 an explicit 1024 x 1024 on the SD 1.5 default is honoured, above the native size",
+   "input": {
+    "mode": "text_to_image",
+    "workflow": "TurboLLM text to image",
+    "width": [
+     256,
+     2048
+    ],
+    "height": [
+     256,
+     2048
+    ],
+    "multiple": 16,
+    "default_preset": [
+     512,
+     512
+    ],
+    "request": {
+     "width": 1024,
+     "height": 1024
+    },
+    "input_image": null
+   },
+   "expect": {
+    "size": [
+     1024,
+     1024
+    ]
+   }
+  },
+  {
+   "id": "sz-028",
+   "note": "MGWF-C-066.8 width 768 alone on the SD 1.5 default takes the height from the square default preset: 768 x 768",
+   "input": {
+    "mode": "text_to_image",
+    "workflow": "TurboLLM text to image",
+    "width": [
+     256,
+     2048
+    ],
+    "height": [
+     256,
+     2048
+    ],
+    "multiple": 16,
+    "default_preset": [
+     512,
+     512
+    ],
+    "request": {
+     "width": 768
+    },
+    "input_image": null
+   },
+   "expect": {
+    "size": [
+     768,
+     768
+    ]
+   }
+  },
+  {
+   "id": "sz-029",
+   "note": "height 768 alone on the SD 1.5 default resolves to 768 x 768",
+   "input": {
+    "mode": "text_to_image",
+    "workflow": "TurboLLM text to image",
+    "width": [
+     256,
+     2048
+    ],
+    "height": [
+     256,
+     2048
+    ],
+    "multiple": 16,
+    "default_preset": [
+     512,
+     512
+    ],
+    "request": {
+     "height": 768
+    },
+    "input_image": null
+   },
+   "expect": {
+    "size": [
+     768,
+     768
+    ]
+   }
+  },
+  {
+   "id": "sz-030",
+   "note": "boundary: an explicit 2048 x 2048, the image side maximum, is honoured on the SD 1.5 default",
+   "input": {
+    "mode": "text_to_image",
+    "workflow": "TurboLLM text to image",
+    "width": [
+     256,
+     2048
+    ],
+    "height": [
+     256,
+     2048
+    ],
+    "multiple": 16,
+    "default_preset": [
+     512,
+     512
+    ],
+    "request": {
+     "width": 2048,
+     "height": 2048
+    },
+    "input_image": null
+   },
+   "expect": {
+    "size": [
+     2048,
+     2048
+    ]
+   }
+  },
+  {
+   "id": "sz-031",
+   "note": "a single width of 1000 on the SD 1.5 default rounds half up and keeps the square aspect: 1008 x 1008",
+   "input": {
+    "mode": "text_to_image",
+    "workflow": "TurboLLM text to image",
+    "width": [
+     256,
+     2048
+    ],
+    "height": [
+     256,
+     2048
+    ],
+    "multiple": 16,
+    "default_preset": [
+     512,
+     512
+    ],
+    "request": {
+     "width": 1000
+    },
+    "input_image": null
+   },
+   "expect": {
+    "size": [
+     1008,
+     1008
+    ]
+   }
+  },
+  {
+   "id": "sz-032",
+   "note": "the portrait preset sent explicitly, 512 x 768, is kept as asked",
+   "input": {
+    "mode": "text_to_image",
+    "workflow": "TurboLLM text to image",
+    "width": [
+     256,
+     2048
+    ],
+    "height": [
+     256,
+     2048
+    ],
+    "multiple": 16,
+    "default_preset": [
+     512,
+     512
+    ],
+    "request": {
+     "width": 512,
+     "height": 768
+    },
+    "input_image": null
+   },
+   "expect": {
+    "size": [
+     512,
+     768
     ]
    }
   }

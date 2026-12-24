@@ -2751,3 +2751,13 @@ Status of RTMD-IMPL-CX-RP-1 after the integration: the Code (`readCodeBody`), ex
 - **Safety net:** the route-modules copy, which fails on a direct `run.repoRoot` at any call site.
 - **Size and risk:** two test files: none to production.
 - **Blocks this feature?** No.
+
+## MGWF-VAL-RP-1 (media-generation/workflows): Settings sections copy their card, heading and spacing classes instead of sharing building blocks
+
+- **Where:** `turbollm/web/src/screens/SettingsScreen.tsx` (every section, for example `:478-479`, `:581`, `:634`, `:991-992`, `:1140`, `:1641-1642`: `rounded-lg border border-border bg-panel p-4` and `mb-3 text-[13px] font-semibold uppercase tracking-wide text-faint` repeated as literal class strings), `turbollm/web/src/media/MediaGenerationSection.tsx:33-34`, `turbollm/web/src/media/workflows/WorkflowsSection.tsx:60-63` (its own `mt-6` inside the content pane's `gap-6`, a 15 px sentence-case heading) and `ModeRow.tsx:39-41`.
+- **Problem:** copy-paste of presentation values; there is no section card, section header or secondary-action building block, so each section restates sizes and gaps (code-quality standard, Names and Functions: one concept, one place).
+- **Evidence:** the Workflows section drifted from its siblings (heading size and case, double gap, primary Import button), which the owner reported at media-generation/workflows revision 16; MGWF-C-112 now requires the shared building blocks.
+- **Proposal:** a `SettingsSectionCard` with a `SettingsSectionHeader` (heading plus optional end action) in `web/src/components/settings/`, used by every section; the content pane's gap stays the only spacing between sections.
+- **Safety net:** golden:mgwf-section-layout's relations run against two other categories as well, and the existing `SettingsScreen*.test.tsx` suites.
+- **Size and risk:** every Settings section file; visual only, no behaviour or persisted format.
+- **Blocks this feature?** No. The Workflows implementation can introduce the shared blocks and use them; migrating the other sections is the rest of this proposal.

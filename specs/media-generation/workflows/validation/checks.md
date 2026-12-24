@@ -8,8 +8,11 @@ Pass rules for every method: a criterion passes only when every listed observati
 
 Everything in the parent's harness (comfy-stub, comfy-install, contract client, event log, net-capture, storage probe, browser driver, link-pair, restarts) is used as defined there, plus:
 
-- **fixtures**: `fixtures/` is written by `python3 -B tools/reference/mgwf_fixtures.py` (`--check` fails on drift). `fixtures/graphs/*.json` are ComfyUI API-format graphs; `fixtures/object-info.json` is a node definition listing in ComfyUI's format for the node types those graphs use; `fixtures/manifest-*.json` are test manifests in the shape of MGWF-C-102. Import boundary files (`at-limit.json`, `over-limit.json`, `nodes-at-limit.json`, `nodes-over-limit.json`, `deep-nesting.json`, `long-string.json`) and the model files are written at test time by `--large <dir>` and `--models <dir>` and never committed.
+- **fixtures**: `fixtures/` is written by `python3 -B tools/reference/mgwf_fixtures.py` (`--check` fails on drift). `fixtures/graphs/*.json` are ComfyUI API-format graphs; `fixtures/object-info.json` is a node definition listing in ComfyUI's format for the node types those graphs use; `fixtures/manifest-*.json` are test manifests in the shape of MGWF-C-102, each entry stating its model's native size and its presets (the image modes at 512 × 512, `value:mgwf.native.sd15`, with their graphs holding it; the image to image default maps width and height to its scale node 14); `fixtures/cards-*.json` are Workflows section states (per mode the active workflow and each workflow's kind, name, version, readiness and waiting version) that the layout goldens render and the app's test hook loads by name. Import boundary files (`at-limit.json`, `over-limit.json`, `nodes-at-limit.json`, `nodes-over-limit.json`, `deep-nesting.json`, `long-string.json`) and the model files are written at test time by `--large <dir>` and `--models <dir>` and never committed.
 - **comfy-stub listing**: comfy-stub serves its node definition listing from `fixtures/object-info.json`, with node types the test removes left out, and fills each loader input's options from the files present in comfy-install's `models/<folder kind>/` at the moment of each listing request (MGWF-C-029's assumption). It records every listing request with its time, and every submitted graph.
+- **shipped manifest run**: the test build with the manifest seam left unset, so the daemon reads the manifest bundled into the build, and comfy-stub listing every model file that manifest names as present.
+- **section state hook**: a test hook that makes the daemon's capabilities read (and so the Workflows section) report a `fixtures/cards-*.json` state by name, as the readiness, versions and waiting versions it lists; used only by golden:mgwf-section-layout, never to reach a state a flow drives for real.
+- **layout probe**: reads, from the running page, each test ID's border box in CSS pixels, its computed font size, weight, colour, letter case and letter spacing, a button's computed height, font, colours and border, an element's content width against its box width, the order of elements inside a container, the document's scroll width, and the visible text and accessible name of an element.
 - **manifest seam**: the test build reads its shipped default manifest from a path the harness sets before start, so an app update is a daemon restart with another `fixtures/manifest-*.json`. The app version number moves with the manifest file.
 - **model-host stub**: an HTTP server the daemon reaches as `models.mgwf.test` (net-capture routes the name to it). It serves the `--models` files at the manifest addresses with byte ranges and a strong ETag per file version, and can, per file: throttle to a set rate, cut the connection after a set byte count, switch to the `.v2` content with a new ETag, or serve the `.bad` content under the right name. It records every request (path, range, `If-Range`, time).
 - **small volume**: a size-limited file system mounted as comfy-install's `models/` folder (a disk image or RAM disk), with a test-set free space, which the test can fill or free mid-download by writing or deleting a filler file. The daemon's chat model folder can be put on the same volume.
@@ -26,6 +29,7 @@ Checked at revision 6 against the code the criteria touch, and again at revision
 - `turbollm/src/link/capabilities.ts`, `turbollm/src/link/link-routes.ts`: grants are capability lists (`config:write`, `downloads:write`, `models:use` and the rest, plus the parent's `media:generate`); the Turbo Link route set is explicit, so a write route absent from it is refused to a linked device whatever its grant (MGWF-C-070.4 can fail if a workflow write is added to it).
 - `android/composeApp/src/androidMain/kotlin/com/turbollm/app/DaemonWebView.kt`, `MainActivity.kt`: the Android app shows the phone daemon's web UI in a web view, so the phone's Settings > Media generation > Workflows is the same UI served by the phone daemon, driven by the browser driver's Android app view. The activity declares its configuration changes, so no rotation case is needed.
 - `turbollm/src/comfyui/`: only the gate node template and version live here; the ComfyUI client, listing fetch and workflow store are new.
+- Revision 16 (MGWF-C-066, MGWF-C-074, MGWF-C-112), checked against `turbollm/src/media/workflows/manifest/default-workflows.json`, `shipped-manifest.ts`, `domain/manifest.ts`, `domain/presets.ts`, and `turbollm/web/src/media/workflows/ModeRow.tsx`, `WorkflowItem.tsx`, `WorkflowsSection.tsx`, `turbollm/web/src/media/MediaGenerationSection.tsx` and `turbollm/web/src/screens/SettingsScreen.tsx`. The bundled manifest renders with the SD 1.5 checkpoint (`v1-5-pruned-emaonly.safetensors`) and its text to image graph holds 1024 × 1024 at node 5; no entry states a native size or presets, the manifest reader ignores both, and every default gets `value:mgwf.preset.image` or `value:mgwf.preset.video` from the Values table; the image to image default maps no width or height. So contract:mgwf-manifest-native-size, contract:mgwf-shipped-native-presets and contract:mgwf-shipped-default-size each fail on today's build for the reason they name (no native size, 1024 presets, 1024 graph and resolution, no image to image presets) and pass only once the manifest states 512 × 512 and the image defaults follow it; mapping the image to image default's size (as `fixtures/manifest-v1.json` does through a scale node) is the new work MGWF-C-066.3 implies, within MGWF-C-004's assumption that its output follows the input image when no size is asked. In the UI, each mode card repeats the readiness (beside the title in `mgwf.row.readiness`, again on every item's `mgwf.workflow.readiness` including the active one, and again above the missing files when models are missing), the version twice (in the `mgwf.row.active` line and as a bare number on the item), and Check again in a button row between the header and the list; the Workflows heading is 15 px sentence case while every other Settings section heading (`mgen.settings.section`'s, Appearance, Chat, ComfyUI) is the 13 px uppercase faint heading; the section adds its own top margin inside the content pane's section gap, so its gap differs from the gap between other sections, and `mgwf.import.action` is a primary button beside the heading rather than a secondary one at the header's end. flow:mgwf-card-content and golden:mgwf-section-layout fail on each of these. Every other Settings section is a bordered card in the content pane (`settings.content`) with the same gap, so the comparison references exist on every build. No orientation, window or platform setting stops any 074 layout from being shown at 1440, 820 or 390 px in either theme; the Android app view shows the same web UI (read-only, MGWF-A-001).
 - No workflows decision record exists yet; MGWF-C-004 makes it at implementation. contract:mgwf-manifest-matches-decision-record reads it at the path the implementation commits and fails while it is missing.
 
 ## Methods
@@ -38,11 +42,12 @@ Checked at revision 6 against the code the criteria touch, and again at revision
 - ui: {open: "Settings > Media generation > Workflows"}
 - forEach: {mode: [text_to_image, text_to_video, image_to_image, image_to_video]}
   do:
-    - assertVisible: {id: mgwf.row.active, within: "mgwf.row.$mode", text: "${string:mgwf.row.active}"}
-    - assertVisible: {id: mgwf.row.default_badge, within: "mgwf.row.$mode", text: "${string:mgwf.row.default_badge}"}
+    - assertVisible: {id: mgwf.workflow.active_badge, within: "mgwf.row.$mode", text: "${string:mgwf.row.active_badge}"}
+    - assertVisible: {id: mgwf.workflow.default_badge, within: "mgwf.row.$mode", text: "${string:mgwf.row.default_badge}"}
+    - assertVisible: {id: mgwf.workflow.version, within: "mgwf.row.$mode", text: "${string:mgwf.row.version}"}
     - assertVisible: {id: mgwf.row.readiness, within: "mgwf.row.$mode", text: "${string:mgwf.readiness.ready}"}
 ```
-**Observed:** exactly four rows, one per mode, labelled with the `string:mgwf.mode.text_to_image`, `string:mgwf.mode.text_to_video`, `string:mgwf.mode.image_to_image` and `string:mgwf.mode.image_to_video` texts; each row's active workflow is that mode's manifest entry, marked Default, with readiness shown (MGWF-C-001.1); each row's version equals the manifest entry's version, 1 (MGWF-C-001.2). Repeated with `manifest-v2-same-models.json` on a fresh data folder: the text to image row shows version 2, so the row reads the manifest rather than a constant. The capabilities read agrees with the rows.
+**Observed:** exactly four cards, one per mode, titled with the `string:mgwf.mode.text_to_image`, `string:mgwf.mode.text_to_video`, `string:mgwf.mode.image_to_image` and `string:mgwf.mode.image_to_video` texts; in each card the item carrying `string:mgwf.row.active_badge` is that mode's manifest entry and also carries `string:mgwf.row.default_badge`, and the card's header badge shows its readiness (MGWF-C-001.1); each item's `mgwf.workflow.version` reads `string:mgwf.row.version` with the manifest entry's version, 1 (MGWF-C-001.2). Repeated with `manifest-v2-same-models.json` on a fresh data folder: the text to image row shows version 2, so the row reads the manifest rather than a constant. The capabilities read agrees with the rows.
 
 ### flow:mgwf-update-same-models
 **Criteria:** MGWF-C-002.1
@@ -51,11 +56,11 @@ Checked at revision 6 against the code the criteria touch, and again at revision
 ```yaml
 - daemon: {restart: true, manifest: fixtures/manifest-v2-same-models.json}
 - ui: {open: "Settings > Media generation > Workflows"}
-- assertVisible: {id: mgwf.row.active, within: mgwf.row.text_to_image}
+- assertVisible: {id: mgwf.workflow.active_badge, within: mgwf.row.text_to_image}
 - api: {call: submit, as: owner, body: {mode: text_to_image, prompt: "fox"}, save: job}
 - waitForEvent: {job: $job, end: true}
 ```
-**Observed:** the text to image row shows version 2 and reads ready; the job record names the default workflow with version 2, and comfy-stub received a graph whose sampler steps are 30 (the version 2 graph), not 25 (vector `mgwf_version_in_effect/ve-002`). The job done before the update still records version 1. The other three rows still show version 1.
+**Observed:** the text to image card's active item reads `string:mgwf.row.version` with version 2 and the header badge reads ready; the job record names the default workflow with version 2, and comfy-stub received a graph whose sampler steps are 30 (the version 2 graph), not 25 (vector `mgwf_version_in_effect/ve-002`). The job done before the update still records version 1. The other three rows still show version 1.
 
 ### flow:mgwf-update-keeps-choices
 **Criteria:** MGWF-C-002.2
@@ -77,10 +82,11 @@ Checked at revision 6 against the code the criteria touch, and again at revision
 - daemon: {restart: true, manifest: fixtures/manifest-v2-new-model.json}
 - ui: {open: "Settings > Media generation > Workflows"}
 - assertVisible: {id: mgwf.row.readiness, within: mgwf.row.text_to_image}
-- assertVisible: {id: mgwf.row.previous_version, within: mgwf.row.text_to_image, text: "${string:mgwf.row.previous_version}"}
+- assertVisible: {id: mgwf.row.waiting_version, within: mgwf.row.text_to_image, text: "${string:mgwf.row.waiting_version}"}
+- assertVisible: {id: mgwf.workflow.version, within: mgwf.row.text_to_image, text: "${string:mgwf.row.version}"}
 - assertVisible: {id: mgwf.row.models_download, within: mgwf.row.text_to_image}
 ```
-**Observed:** the text to image default's version 2 reads `models_missing` listing `mgwf_detail_lora.safetensors` in the `loras` folder kind and no other file (MGWF-C-002.3, vector `mgwf_readiness/rd-009`); the row shows `string:mgwf.row.previous_version` with previous 1 and new 2, and `string:mgwf.models.download` is offered (MGWF-C-005.2). The other three rows show no previous-version line. Negative: on a fresh data folder started directly on `manifest-v2-new-model.json` no previous-version line is shown and the row reads `models_missing` (vector `mgwf_version_in_effect/ve-001`).
+**Observed:** the text to image default's version 2 reads `models_missing` listing `mgwf_detail_lora.safetensors` in the `loras` folder kind and no other file (MGWF-C-002.3, vector `mgwf_readiness/rd-009`); the default's item shows version 1 as `string:mgwf.row.version` (the version in use), the card names version 2 once in `string:mgwf.row.waiting_version`, and `string:mgwf.models.download` is offered (MGWF-C-005.2, vector `mgwf_card_view/cv-005`). The other three cards show no waiting line. Negative: on a fresh data folder started directly on `manifest-v2-new-model.json` no waiting line is shown, the item shows version 2 and the header badge reads `models_missing` (vector `mgwf_version_in_effect/ve-001`).
 
 ### flow:mgwf-default-row-controls
 **Criteria:** MGWF-C-003.1
@@ -760,11 +766,11 @@ Second part (MGWF-C-022.4): text to video default with all three files absent (4
 **Steps:**
 ```yaml
 - tapOn: {id: mgwf.workflow.choose_active, within: mgwf.workflow.item, item: imported t2i-lora}
-- assertVisible: {id: mgwf.row.active, within: mgwf.row.text_to_image}
-- assertVisible: {id: mgwf.workflow.readiness, within: mgwf.workflow.item, item: imported t2i-lora, text: "${string:mgwf.readiness.models_missing}"}
+- assertVisible: {id: mgwf.workflow.active_badge, within: mgwf.workflow.item, item: imported t2i-lora}
+- assertVisible: {id: mgwf.row.readiness, within: mgwf.row.text_to_image, text: "${string:mgwf.readiness.models_missing}"}
 - api: {call: submit, as: owner, body: {mode: text_to_image, prompt: "fox"}}
 ```
-**Observed:** the choice is accepted and the row's active workflow is the imported one, still reading `models_missing`; a submission is then refused as in MGWF-C-012 (vector `mgwf_resolve/rs-010`).
+**Observed:** the choice is accepted and the imported item carries `string:mgwf.row.active_badge`; its `models_missing` now shows in the card's header badge, not on its item (MGWF-C-074); a submission is then refused as in MGWF-C-012 (vector `mgwf_resolve/rs-010`).
 
 ### contract:mgwf-named-workflow
 **Criteria:** MGWF-C-051.1, MGWF-C-051.2
@@ -779,13 +785,13 @@ Second part (MGWF-C-022.4): text to video default with all three files absent (4
 **Observed:** j runs "Narrow" (record and submitted graph) and the active text to image workflow is still the default (MGWF-C-051.1, vector `mgwf_resolve/rs-015`); naming the image to video workflow, and naming an unknown ID, are each refused with `invalid_input` naming `string:mgwf.field.workflow` with `string:mgwf.rule.workflow_unknown`, and nothing is queued (MGWF-C-051.2, `rs-016`, `rs-017`).
 
 ### contract:mgwf-capabilities-read
-**Criteria:** MGWF-C-060.1, MGWF-C-060.2, MGWF-C-061.1, MGWF-C-045.2
+**Criteria:** MGWF-C-060.1, MGWF-C-061.1, MGWF-C-045.2
 **Preconditions:** `manifest-v1.json`; comfy-stub ready; "No steps" (steps unmapped) imported for text to image.
 **Steps:**
 ```yaml
 - api: {call: capabilities, as: owner, save: read}
 ```
-**Observed:** the read has four modes, each with an active workflow ID and a list of selectable workflows carrying ID, name, version, default or imported, and readiness (MGWF-C-060.1). The default text to image workflow reports width and height supported with range `value:mgwf.image.side_range`, multiple `value:mgwf.size.multiple` and the presets of `value:mgwf.preset.image` with square as default (MGWF-C-060.2, vector `mgwf_presets/ps-001`); the default text to video workflow lists the three presets of `value:mgwf.preset.video` with landscape as default and its frames per second (MGWF-C-061.1, `ps-002`); "No steps" reports steps unsupported, and every other field with its range and default (MGWF-C-045.2). Each of the eight fields appears for every workflow with a supported flag.
+**Observed:** the read has four modes, each with an active workflow ID and a list of selectable workflows carrying ID, name, version, default or imported, and readiness (MGWF-C-060.1). The test manifest's default text to image workflow reports its native size 512 × 512, width and height supported with range `value:mgwf.image.side_range` and multiple `value:mgwf.size.multiple`, and the presets of `value:mgwf.preset.image_sd15` with square as default, as the manifest entry lists them (vector `mgwf_presets/ps-001`; the shipped manifest is read by contract:mgwf-shipped-native-presets); the default text to video workflow lists the three presets of `value:mgwf.preset.video` with landscape as default and its frames per second (MGWF-C-061.1, `ps-002`); "No steps" reports steps unsupported, and every other field with its range and default (MGWF-C-045.2). Each of the eight fields appears for every workflow with a supported flag.
 
 ### flow:mgwf-capabilities-forwarded
 **Criteria:** MGWF-C-060.3
@@ -833,7 +839,7 @@ Second part (MGWF-C-022.4): text to video default with all three files absent (4
 - api: {call: submit, as: owner, body: {mode: text_to_video, prompt: "fox", width: 640}, save: width_only}
 - api: {call: submit, as: owner, body: {mode: text_to_video, prompt: "fox", height: 640}, save: height_only}
 ```
-**Observed:** width 4000 is refused with `invalid_input` naming width with `string:mgwf.rule.out_of_workflow_range` (MGWF-C-062.1, vector `mgwf_size/sz-001`); width 1000 is recorded as 1008 and comfy-stub received 1008 in node 5 width (MGWF-C-062.2, `sz-006`); the image to image job resolves to 2048 × 1360, recorded and written (MGWF-C-062.3, `sz-009`); the text to image job without size resolves to 1024 × 1024, the default preset (MGWF-C-062.4, `sz-012`). Boundaries 2048 and 2049 behave as `sz-002` and `sz-003`. On "Small", width 760 is recorded and written as 752, not 768 (MGWF-C-062.5, `sz-016`). The 200 × 100 input is accepted, not refused for its size, and resolves to 512 × 256 in the record and in node 14; comfy-stub's upload of the input image received the 200 × 100 file unchanged (MGWF-C-062.6, `sz-017`). On the default text to video workflow width 640 alone resolves to 640 × 368 and height 640 alone to 1104 × 640, recorded and written to node 40 (MGWF-C-062.7, MGWF-C-062.8, `sz-018`, `sz-019`). A single side outside the range is refused naming that side (`sz-021`); a computed side beyond the range, a too narrow input and a minimum that is no multiple are clamped as `sz-020`, `sz-022` to `sz-024`; an image mode given one side follows the input's aspect (`sz-025`).
+**Observed:** width 4000 is refused with `invalid_input` naming width with `string:mgwf.rule.out_of_workflow_range` (MGWF-C-062.1, vector `mgwf_size/sz-001`); width 1000 is recorded as 1008 and comfy-stub received 1008 in node 5 width (MGWF-C-062.2, `sz-006`); the image to image job resolves to 2048 × 1360, recorded and written (MGWF-C-062.3, `sz-009`); the text to image job without size resolves to the manifest entry's default preset, 512 × 512, recorded and written to node 5 (MGWF-C-062.4, `sz-012`). Boundaries 2048 and 2049 behave as `sz-002` and `sz-003`. On "Small", width 760 is recorded and written as 752, not 768 (MGWF-C-062.5, `sz-016`). The 200 × 100 input is accepted, not refused for its size, and resolves to 512 × 256 in the record and in node 14; comfy-stub's upload of the input image received the 200 × 100 file unchanged (MGWF-C-062.6, `sz-017`). On the default text to video workflow width 640 alone resolves to 640 × 368 and height 640 alone to 1104 × 640, recorded and written to node 40 (MGWF-C-062.7, MGWF-C-062.8, `sz-018`, `sz-019`). A single side outside the range is refused naming that side (`sz-021`); a computed side beyond the range, a too narrow input and a minimum that is no multiple are clamped as `sz-020`, `sz-022` to `sz-024`; an image mode given one side follows the input's aspect (`sz-025`).
 
 ### contract:mgwf-length-resolution
 **Criteria:** MGWF-C-063.1, MGWF-C-063.2, MGWF-C-063.3, MGWF-C-063.4
@@ -867,6 +873,48 @@ Second part (MGWF-C-022.4): text to video default with all three files absent (4
 - api: {call: submit, as: owner, body: {mode: image_to_video, prompt: "turn", input_image: "fixtures/input-4x4.png", length_s: 3}, save: image}
 ```
 **Observed:** node 6 text of the first graph equals the prompt byte for byte, and node 7 text is empty (MGWF-C-065.1, vector `mgwf_resolve/rs-002`, `rs-001`); node 52 image of the second graph equals the name comfy-stub returned for the upload (MGWF-C-065.2, `rs-019`); every input of both graphs that has no mapping (cfg, sampler, scheduler, denoise, loader names, save prefix, codec and the rest) equals the manifest graph's value (MGWF-C-065.3, `rs-021`).
+
+### contract:mgwf-manifest-native-size
+**Criteria:** MGWF-C-066.1, MGWF-C-066.4, MGWF-C-066.5
+**Preconditions:** the shipped manifest (the file bundled into the build) and the node definition listing of contract:mgwf-manifest-built-in-nodes; the committed `fixtures/manifest-*.json`.
+**Steps:**
+```yaml
+- check: {manifest: shipped, compare: every entry, against: "states native width and height"}
+- check: {manifest: shipped, compare: presets of every image-mode entry (text to image, image to image), against: "rule of MGWF-C-066 applied to its native size and multiple"}
+- check: {manifest: shipped, compare: size the graph holds at the first width and height targets of every image-mode entry, against: its default preset}
+- check: {manifest: fixtures/manifest-v1.json, same three rules}
+```
+**Observed:** every entry of the shipped manifest, video entries included, states a native width and height, and the text to image and image to image entries state 512 × 512, `value:mgwf.native.sd15` (MGWF-C-066.1, vector `mgwf_manifest_entry/me-001`); each image-mode entry lists square at its native size marked default, portrait with the native side short and 1.5 times it rounded half up to the multiple long, and landscape the other way round, so the SD 1.5 entries list exactly `value:mgwf.preset.image_sd15` (MGWF-C-066.4, `mgwf_presets/ps-001`, `ps-011`, the rule `ps-012` to `ps-014`); the text to image entry's graph holds 512 at its width target and 512 at its height target, its default preset (MGWF-C-066.5), and the image to image entry's graph holds its default preset at its scale node. The test manifests pass the same rules (`me-001`, `me-002`), so flows run on conforming manifests. Negative controls, each run on a copy of the shipped manifest changed one way, are reported for that entry only: a video or image entry without a native size (`me-003`, `me-004`), the SD 1.5 entry offering `value:mgwf.preset.image` (`me-005`), its graph holding 1024 × 1024, the fault the owner reported (`me-006`), portrait marked default (`me-007`) and a stated native size its presets ignore (`me-009`); a consistent 768 entry passes (`me-008`), so the test follows the stated size rather than a constant.
+
+### contract:mgwf-shipped-native-presets
+**Criteria:** MGWF-C-066.2, MGWF-C-066.3, MGWF-C-066.9
+**Preconditions:** shipped manifest run; comfy-stub ready; owner key; a subscriber on the event channel and, in a second pass, a forwarding device (link-pair) reading the host.
+**Steps:**
+```yaml
+- api: {call: capabilities, as: owner, save: read}
+- events: {subscribe: s, as: owner}
+- api: {call: capabilities, as: owner, on: F, save: forwarded}
+```
+**Observed:** in `read`, the text to image default lists exactly three presets, square 512 × 512 marked default, portrait 512 × 768 and landscape 768 × 512, and no 1024 × 1024 preset or any preset side above 768 (MGWF-C-066.2, vector `mgwf_presets/ps-001`); the image to image default lists the same three with square 512 × 512 as default (MGWF-C-066.3, `ps-011`); the text to image default reports native size 512 × 512 and width and height supported with range `value:mgwf.image.side_range` and multiple `value:mgwf.size.multiple` (MGWF-C-066.9). The snapshot first received by `s` and the forwarding device's read report the same presets and native size, so every client reads them from the host (MGWF-C-108). The video defaults state their native size and still list `value:mgwf.preset.video` with landscape as default (`ps-002`, `ps-015`). Negative: on today's bundled manifest the read lists 1024 × 1024 as default and no native size, and fails.
+
+### contract:mgwf-shipped-default-size
+**Criteria:** MGWF-C-066.6, MGWF-C-066.7, MGWF-C-066.8
+**Preconditions:** shipped manifest run; comfy-stub ready and recording every submitted graph; the text to image default active; owner key, and a remote-access credential with `media:generate` for the API pass.
+**Steps:**
+```yaml
+- api: {call: submit, as: owner, body: {mode: text_to_image, prompt: "fox"}, save: none}
+- api: {call: submit, as: owner, body: {mode: text_to_image, prompt: "fox", width: 1024, height: 1024}, save: large}
+- api: {call: submit, as: owner, body: {mode: text_to_image, prompt: "fox", width: 768}, save: width_only}
+- api: {call: submit, as: owner, body: {mode: text_to_image, prompt: "fox", height: 768}, save: height_only}
+- api: {call: submit, as: owner, body: {mode: text_to_image, prompt: "fox", width: 2048, height: 2048}, save: top}
+- api: {call: submit, as: owner, body: {mode: text_to_image, prompt: "fox", width: 1000}, save: rounded}
+- api: {call: submit, as: owner, body: {mode: text_to_image, prompt: "fox", width: 512, height: 768}, save: portrait}
+- api: {call: submit, as: owner, body: {mode: text_to_image, prompt: "fox", width: 2064, height: 512}}
+- forEach: {job: [$none, $large, $width_only, $height_only, $top, $rounded, $portrait]}
+  do:
+    - waitForEvent: {job: $job, end: true}
+```
+**Observed:** `none` is accepted, comfy-stub received 512 at the graph's width target and 512 at its height target, and the job records 512 × 512 (MGWF-C-066.6, vector `mgwf_size/sz-012`); `large` is accepted, not refused or reduced to the native size, writes 1024 × 1024 and records it (MGWF-C-066.7, `sz-027`); `width_only` resolves to 768 × 768 in the record and the graph (MGWF-C-066.8, `sz-028`), and `height_only` to 768 × 768 (`sz-029`). Boundaries: 2048 × 2048 is honoured (`sz-030`), width 1000 alone resolves to 1008 × 1008 (`sz-031`), the portrait preset sent as a size stays 512 × 768 (`sz-032`), and width 2064 is refused with `invalid_input` naming width with `string:mgwf.rule.out_of_workflow_range` and nothing is queued (`sz-003`'s rule). The same three cases sent with the remote-access credential record the same sizes; every source (a client's custom size, the chat model's tool call, the API) reaches resolution through the same job submission (MGWF-C-106), so the contract client's submission stands for each. Concurrent: the seven accepted jobs submitted back to back while the first renders each keep their own size in their record and graph.
 
 ### contract:mgwf-capability-routes
 **Criteria:** MGWF-C-070.1, MGWF-C-070.2, MGWF-C-070.5
@@ -950,6 +998,31 @@ Second part (MGWF-C-022.4): text to video default with all three files absent (4
 ```
 **Observed:** the live region log holds exactly one polite announcement at start and one at finish (`string:mgwf.download.done`) and none for progress updates; in the failing run exactly one polite announcement of the failure with its reason.
 
+### flow:mgwf-card-content
+**Criteria:** MGWF-C-074.1, MGWF-C-074.2, MGWF-C-074.3, MGWF-C-074.4, MGWF-C-074.5, MGWF-C-074.6, MGWF-C-074.7
+**Preconditions:** run A: `manifest-v1.json`, every model present, comfy-stub ready, fresh data folder. Run B: the same daemon with "My portraits" (`graphs/t2i-basic.json`) imported and chosen active for text to image and "Detail LoRA test" (`graphs/t2i-lora.json`) imported for text to image with `mgwf_detail_lora.safetensors` absent; `mgwf_t2v_1b.safetensors` removed from comfy-install. Run C: run on `manifest-v1.json` with every version 1 model present, then restart on `manifest-v2-new-model.json` with the LoRA absent. Each run reads the section through the layout probe's visible text and accessibility tree; owner session unless stated.
+**Steps:**
+```yaml
+- ui: {open: "Settings > Media generation > Workflows"}
+- forEach: {mode: [text_to_image, text_to_video, image_to_image, image_to_video]}
+  do:
+    - assertVisible: {id: mgwf.row.readiness, within: "mgwf.row.$mode/mgwf.row.header"}
+    - assertVisible: {id: mgwf.row.recheck, within: "mgwf.row.$mode/mgwf.row.header"}
+    - assertVisible: {id: mgwf.workflow.version, within: "mgwf.row.$mode", text: "${string:mgwf.row.version}"}
+    - read: {id: "mgwf.row.$mode", record: [visible text, accessible name, element order]}
+- tapOn: {id: mgwf.row.recheck, within: mgwf.row.text_to_video}
+- fs: {copy: "<models dir>/mgwf_t2v_1b.safetensors", to: "models/diffusion_models/"}
+- tapOn: {id: mgwf.row.recheck, within: mgwf.row.text_to_video}
+- read: {id: mgwf.row.text_to_video, record: [visible text]}
+```
+**Observed:** run A, every default ready: each card's visible text contains `string:mgwf.readiness.ready` exactly once, as the header's `mgwf.row.readiness`, and the card's accessible name includes it (MGWF-C-074.1, vector `mgwf_card_view/cv-001`). In every run, each `mgwf.workflow.item` holds its version exactly once, as `string:mgwf.row.version` in `mgwf.workflow.version`, and no other number in the card's visible text equals a workflow's version unless it is inside a `string:mgwf.row.version` or `string:mgwf.row.waiting_version` text (MGWF-C-074.3, `cv-001`, `cv-003`). Run B, text to video: the header badge reads `string:mgwf.readiness.models_missing` with count 1, that text appears nowhere else in the card, and `mgwf.row.missing_models` lists `mgwf_t2v_1b.safetensors` with its folder kind (MGWF-C-074.2, `cv-002`); after the file is copied and Check again is activated, the same badge reads `string:mgwf.readiness.ready` once and the missing list is gone, with no stale copy of the old state left anywhere in the card. Run B, text to image: "My portraits" appears once in the card, on the item carrying `string:mgwf.row.active_badge`, and no other line names the active workflow or its version (MGWF-C-074.4, `cv-003`); "Detail LoRA test", not active, shows `string:mgwf.readiness.models_missing` on its `mgwf.workflow.readiness`, while the ready default, not active, has no `mgwf.workflow.readiness` (MGWF-C-074.6, `cv-004`). In every card `mgwf.row.recheck` is inside `mgwf.row.header`, directly after `mgwf.row.readiness` in the header's element order, and nothing of the card sits between the header and `mgwf.workflow.list` except the body parts (MGWF-C-074.5); in the read of a linked device (link-pair, Turbo Link token) no card has `mgwf.row.recheck` (`cv-006`). Run C, text to image: the header badge reads ready (version 1 in effect), the default's item shows `string:mgwf.row.version` with 1 once, `mgwf.row.waiting_version` reads `string:mgwf.row.waiting_version` with 2 once, the number 2 appears nowhere else in the card, and the LoRA file is listed in `mgwf.row.missing_models` (MGWF-C-074.7, `cv-005`); when the import is chosen active instead, the waiting line is still shown once (`cv-010`). Edge states hold as `cv-007` to `cv-009`: a `nodes_missing` or `invalid` state only in the badge, and, with ComfyUI stopped, `not_checked` once in the badge and on non-active items only. Concurrent: while the text to video set downloads (run B with the model-host stub throttled), the header badge still reads `models_missing` once and the body shows the download set, never a second state text.
+
+### golden:mgwf-section-layout
+**Criteria:** MGWF-C-074.8, MGWF-C-074.9, MGWF-C-074.10
+**Fixture:** `fixtures/cards-all-ready.json` and `fixtures/cards-mixed.json` loaded by the section state hook (the mixed state has the longest badge, `string:mgwf.readiness.nodes_missing` with two long node names, and the longest title, `string:mgwf.mode.image_to_image`); English strings; owner session (so every write control shows); window 1440 × 900, 820 × 900 and 390 × 900 CSS pixels at one device pixel per CSS pixel, light and dark theme, animations off; Settings > Media generation open, scrolled so each measured element is laid out (scrolling does not move one element against another).
+**Generator:** `python3 -B tools/reference/mgwf_golden.py` writes `goldens/<state>-<width>-<theme>.layout.json` (12 captures) and `goldens/SOURCE.json`; `--check` fails on drift. The spec fixes no pixel sizes for the section, only that it matches the other Settings sections, so each golden is a layout golden: the expected content of every card (from `tools/reference/mgwf_card_view.py`) and the geometry relations the capture must hold, each within 1 px, against sibling elements measured in the same capture (the generator's docstring defines each relation).
+**Observed:** for every capture, read with the layout probe: the content of each card equals the golden's (title, one badge, Check again, body texts, items with their version label and badges) and each `text_occurrences` count holds. At 1440 and 820, in both themes, `mgwf.section.heading` has the same computed font size, weight, colour, letter case and letter spacing as `mgen.settings.heading`, the parent section's heading (MGWF-C-074.8); `mgwf.import.action` has the same computed height, font, text colour, background and border as `settings.advanced.restart`, the Settings secondary button, its right edge is at the right content edge of `mgwf.section.header`, and its vertical centre is within 1 px of the heading's (MGWF-C-074.8). At 1440, 820 and 390: the space from `mgen.settings.section`'s bottom to `mgwf.section.header`'s top, and from each mode card's bottom to the next one's top, equals within 1 px the space between two consecutive section cards of `settings.content` in Settings > General measured at the same width and theme (MGWF-C-074.9). At 390, in both themes and both states: `mgwf.section.heading`, `mgwf.import.action` and every card's `mgwf.row.title`, `mgwf.row.readiness` and `mgwf.row.recheck` lie wholly inside the viewport and their card, none overlaps another, none has content wider than its box, and the document is no wider than the viewport; badge, Check again and Import workflow may wrap to the next line (MGWF-C-074.10). Each failing relation is reported with the capture name and both measured values. Negative controls: the same probe run on the section's current build (15 px heading, own top margin, primary Import button, readiness repeated) fails `same_text_style`, `gap_equals`, `same_button_style` and the content check, so each relation can fail.
+
 ### inspect:mgwf-strings-from-keys
 **Criteria:** MGWF-C-073.1
 **Procedure:** run the Workflows section, mapping step and both confirmations with a pseudo-locale that wraps every `mgwf.` string value in markers (for example `⟦…⟧`), over states covering every row state, readiness, download state, error and confirmation; collect every visible text node.
@@ -1003,7 +1076,7 @@ Second part (MGWF-C-022.4): text to video default with all three files absent (4
 - assertVisible: {id: mgwf.managed_on_host, text: "${string:mgwf.managed_on_host}"}
 - forEach: {mode: [text_to_image, text_to_video, image_to_image, image_to_video]}
   do:
-    - assertVisible: {id: mgwf.row.active, within: "mgwf.row.$mode"}
+    - assertVisible: {id: mgwf.workflow.active_badge, within: "mgwf.row.$mode"}
     - assertVisible: {id: mgwf.row.readiness, within: "mgwf.row.$mode"}
 - assertNotVisible: {id: mgwf.import.action}
 ```
@@ -1015,11 +1088,11 @@ Second part (MGWF-C-022.4): text to video default with all three files absent (4
 **Steps:**
 ```yaml
 - api: {call: choose_active, as: owner, on: H, mode: text_to_image, workflow: $imported}
-- assertVisible: {id: mgwf.row.active, within: mgwf.row.text_to_image, device: android, timeout: 5s}
+- assertVisible: {id: mgwf.workflow.active_badge, within: mgwf.workflow.item, item: "$imported", device: android, timeout: 5s}
 - link: {cut: true}
 - api: {call: choose_active, as: owner, on: H, mode: text_to_image, workflow: default.text_to_image}
 - link: {restore: true}
-- assertVisible: {id: mgwf.row.active, within: mgwf.row.text_to_image, device: android, timeout: 10s}
+- assertVisible: {id: mgwf.workflow.active_badge, within: mgwf.workflow.item, item: default.text_to_image, device: android, timeout: 10s}
 ```
 **Observed:** the phone shows the new active workflow without the screen being reopened or the view reloaded (page-lifetime marker present); a change made while the link is down shows once the link is up again.
 

@@ -14,7 +14,7 @@ image whose scaled longer side passes the maximum is clamped there and loses its
 from fractions import Fraction
 
 from mgwf_presets import fit_side
-from mgwf_spec_tables import IMAGE_MODES
+from mgwf_spec_tables import INPUT_IMAGE_MODES
 
 RULE = "mgwf.rule.out_of_workflow_range"
 SIDES = ("width", "height")
@@ -31,7 +31,7 @@ def evaluate(case: dict) -> dict:
 
 
 def default_size(case: dict) -> list[Fraction]:
-    if case["mode"] in IMAGE_MODES and case["input_image"]:
+    if case["mode"] in INPUT_IMAGE_MODES and case["input_image"]:
         return scaled_into_range(case["input_image"], case)
     return [Fraction(side) for side in case["default_preset"]]
 

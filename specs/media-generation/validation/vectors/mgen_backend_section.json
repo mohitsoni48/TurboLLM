@@ -1,0 +1,159 @@
+{
+  "function": "mgen_backend_section",
+  "description": "The rows of the Settings > Media generation backend section: a read-only backend line when the platform offers one backend, a labelled choice only when it offers more, the reported modes under a visible label as the backend row's description, and the GPU sharing row with its one-line description. Proves MGEN-C-009.1, MGEN-C-009.2, MGEN-C-009.3, MGEN-C-009.6, MGEN-W-001.2 (MGEN-C-110).",
+  "cases": [
+    {
+      "id": "bs-001",
+      "note": "MGEN-C-009.1 MGEN-C-009.2 MGEN-C-009.3 MGEN-W-001.2 a desktop daemon: one backend, a read-only backend line naming ComfyUI, the four modes under their label",
+      "input": {
+        "offered": [
+          "comfyui"
+        ],
+        "selected": "comfyui",
+        "modes": [
+          "text_to_image",
+          "text_to_video",
+          "image_to_image",
+          "image_to_video"
+        ]
+      },
+      "expect": {
+        "backend_row": {
+          "title": "mgen.settings.backend_line",
+          "backend": "mgen.settings.backend_comfyui",
+          "choice": null,
+          "description": {
+            "label": "mgen.settings.modes_line",
+            "modes": [
+              "mgen.mode.text_to_image",
+              "mgen.mode.text_to_video",
+              "mgen.mode.image_to_image",
+              "mgen.mode.image_to_video"
+            ]
+          }
+        },
+        "shares_gpu_row": {
+          "title": "mgen.settings.shares_gpu",
+          "description": "mgen.settings.shares_gpu_hint",
+          "control": "checkbox"
+        }
+      }
+    },
+    {
+      "id": "bs-002",
+      "note": "MGEN-C-009.1 the phone: the forwarding backend as the read-only line",
+      "input": {
+        "offered": [
+          "forward"
+        ],
+        "selected": "forward",
+        "modes": [
+          "text_to_image",
+          "text_to_video",
+          "image_to_image",
+          "image_to_video"
+        ]
+      },
+      "expect": {
+        "backend_row": {
+          "title": "mgen.settings.backend_line",
+          "backend": "mgen.settings.backend_forward",
+          "choice": null,
+          "description": {
+            "label": "mgen.settings.modes_line",
+            "modes": [
+              "mgen.mode.text_to_image",
+              "mgen.mode.text_to_video",
+              "mgen.mode.image_to_image",
+              "mgen.mode.image_to_video"
+            ]
+          }
+        },
+        "shares_gpu_row": {
+          "title": "mgen.settings.shares_gpu",
+          "description": "mgen.settings.shares_gpu_hint",
+          "control": "checkbox"
+        }
+      }
+    },
+    {
+      "id": "bs-003",
+      "note": "MGEN-C-009.6 a test configuration with two backends: a choice labelled Backend with the selected one marked",
+      "input": {
+        "offered": [
+          "comfyui",
+          "forward"
+        ],
+        "selected": "forward",
+        "modes": [
+          "text_to_image",
+          "image_to_image"
+        ]
+      },
+      "expect": {
+        "backend_row": {
+          "title": "mgen.settings.backend",
+          "backend": null,
+          "choice": {
+            "label": "mgen.settings.backend",
+            "options": [
+              {
+                "backend": "mgen.settings.backend_comfyui",
+                "selected": false
+              },
+              {
+                "backend": "mgen.settings.backend_forward",
+                "selected": true
+              }
+            ]
+          },
+          "description": {
+            "label": "mgen.settings.modes_line",
+            "modes": [
+              "mgen.mode.text_to_image",
+              "mgen.mode.image_to_image"
+            ]
+          }
+        },
+        "shares_gpu_row": {
+          "title": "mgen.settings.shares_gpu",
+          "description": "mgen.settings.shares_gpu_hint",
+          "control": "checkbox"
+        }
+      }
+    },
+    {
+      "id": "bs-004",
+      "note": "MGEN-C-009.2 the modes are listed as the backend reports them, each by its mode name, and only those",
+      "input": {
+        "offered": [
+          "comfyui"
+        ],
+        "selected": "comfyui",
+        "modes": [
+          "image_to_video",
+          "text_to_image"
+        ]
+      },
+      "expect": {
+        "backend_row": {
+          "title": "mgen.settings.backend_line",
+          "backend": "mgen.settings.backend_comfyui",
+          "choice": null,
+          "description": {
+            "label": "mgen.settings.modes_line",
+            "modes": [
+              "mgen.mode.image_to_video",
+              "mgen.mode.text_to_image"
+            ]
+          }
+        },
+        "shares_gpu_row": {
+          "title": "mgen.settings.shares_gpu",
+          "description": "mgen.settings.shares_gpu_hint",
+          "control": "checkbox"
+        }
+      }
+    }
+  ]
+}

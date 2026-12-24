@@ -1,5 +1,5 @@
 {
-  "description": "Test IDs the media-generation/chat flows select by. Owned by this feature's validation; the web UI (desktop, remote and the Android app view) exposes each as a stable test hook. chat.* IDs are hooks on existing chat controls (composer, messages, approval bar) that these flows need; mgch.* IDs are this feature's panel, cards, results, setup card and waiting text. settings.comfyui.section and mgen.settings.section are the parent's Settings sections, declared again here because test IDs are checked per validation folder. chat.composer.suggestion.skill is each skill entry of the existing `/` and `@` picker, selected with its text. A card's IDs are scoped with within: mgch.card, and a reply's with within: chat.message.assistant.",
+  "description": "Test IDs the media-generation/chat flows select by. Owned by this feature's validation; the web UI (desktop, remote and the Android app view) exposes each as a stable test hook. chat.* IDs are hooks on existing chat controls (composer, messages, approval bar) that these flows need; mgch.* IDs are this feature's panel, cards, results, setup card and waiting text. settings.comfyui.section and mgen.settings.section are the parent's Settings sections, declared again here because test IDs are checked per validation folder. chat.composer.suggestion.skill is each skill entry of the existing `/` and `@` picker, selected with its text. A card's IDs are scoped with within: mgch.card, and a reply's with within: chat.message.assistant. chat.tool_call is a tool call row of a reply, with its status text (chat.tool_call.status) and its done mark (chat.tool_call.done_mark). mgch.result.frame is the box a done result is shown in, and mgch.result.details_error the inline Details error of one card.",
   "ids": [
     "chat.composer.attach",
     "chat.composer.input",
@@ -25,7 +25,10 @@
     "chat.tool_approval.always_allow",
     "chat.tool_approval.bar",
     "chat.tool_approval.deny",
+    "chat.tool_call",
+    "chat.tool_call.done_mark",
     "chat.tool_call.failed",
+    "chat.tool_call.status",
     "mgch.card",
     "mgch.card.cancel",
     "mgch.card.live_region",
@@ -56,7 +59,9 @@
     "mgch.panel.workflow",
     "mgch.result.deleted",
     "mgch.result.details",
+    "mgch.result.details_error",
     "mgch.result.details_panel",
+    "mgch.result.frame",
     "mgch.result.host_unreachable",
     "mgch.result.image",
     "mgch.result.use_as_input",

@@ -1,0 +1,468 @@
+{
+  "function": "mgch_details_answer",
+  "description": "What a done result's Details area shows for each answer of the part's Details read: the job record and media records it must hold, and the inline error for a failed, missing or malformed answer. Proves MGCH-C-038.1, MGCH-C-038.3, MGCH-C-038.4, MGCH-C-094.1, MGCH-C-094.2, MGCH-C-094.3 (MGCH-C-104).",
+  "cases": [
+    {
+      "id": "da-001",
+      "note": "MGCH-C-038.3, MGCH-C-038.1 image: job and media records answer mode, prompt, size, resolved seed and steps",
+      "input": {
+        "answer": {
+          "status": 200,
+          "body": {
+            "job": {
+              "id": "j1",
+              "mode": "text_to_image",
+              "state": "done",
+              "requested": {
+                "prompt": "a red fox",
+                "negative_prompt": "blurry",
+                "seed": null,
+                "steps": 20,
+                "width": 1216,
+                "height": 832
+              },
+              "resolved": {
+                "prompt": "a red fox",
+                "seed": 48213,
+                "steps": 20,
+                "width": 1216,
+                "height": 832
+              },
+              "workflow": {
+                "name": "sdxl-basic",
+                "version": "3"
+              },
+              "ignored_fields": [
+                "negative_prompt"
+              ]
+            },
+            "media": [
+              {
+                "id": "m1",
+                "type": "image",
+                "width": 1216,
+                "height": 832,
+                "job_id": "j1"
+              }
+            ]
+          }
+        }
+      },
+      "expect": {
+        "shows": {
+          "mode": "mgch.panel.mode_image",
+          "prompt": "a red fox",
+          "negative_prompt": "blurry",
+          "size": {
+            "width": 1216,
+            "height": 832
+          },
+          "length_s": null,
+          "durations_s": null,
+          "seed": 48213,
+          "steps": 20,
+          "workflow": {
+            "name": "sdxl-basic",
+            "version": "3"
+          },
+          "ignored_fields": [
+            "negative_prompt"
+          ]
+        }
+      }
+    },
+    {
+      "id": "da-002",
+      "note": "MGCH-C-038.4 video: length from the job record and the item duration",
+      "input": {
+        "answer": {
+          "status": 200,
+          "body": {
+            "job": {
+              "id": "j2",
+              "mode": "text_to_video",
+              "state": "done",
+              "requested": {
+                "prompt": "waves",
+                "length_s": 4,
+                "steps": 30,
+                "width": 832,
+                "height": 480
+              },
+              "resolved": {
+                "prompt": "waves",
+                "seed": 9,
+                "steps": 30,
+                "width": 832,
+                "height": 480,
+                "length_s": 4
+              },
+              "workflow": {
+                "name": "wan-t2v",
+                "version": "2"
+              },
+              "ignored_fields": []
+            },
+            "media": [
+              {
+                "id": "m2",
+                "type": "video",
+                "width": 832,
+                "height": 480,
+                "duration_s": 4.0,
+                "job_id": "j2"
+              }
+            ]
+          }
+        }
+      },
+      "expect": {
+        "shows": {
+          "mode": "mgch.panel.mode_video",
+          "prompt": "waves",
+          "negative_prompt": null,
+          "size": {
+            "width": 832,
+            "height": 480
+          },
+          "length_s": 4,
+          "durations_s": [
+            4.0
+          ],
+          "seed": 9,
+          "steps": 30,
+          "workflow": {
+            "name": "wan-t2v",
+            "version": "2"
+          },
+          "ignored_fields": []
+        }
+      }
+    },
+    {
+      "id": "da-003",
+      "note": "MGCH-C-094.2 flat summary of mode, prompt, seed and steps (the shape that blanked the page): inline error",
+      "input": {
+        "answer": {
+          "status": 200,
+          "body": {
+            "mode": "text_to_image",
+            "prompt": "a red fox",
+            "negative_prompt": "blurry",
+            "seed": 48213,
+            "steps": 20,
+            "size": {
+              "width": 1216,
+              "height": 832
+            },
+            "length_s": null,
+            "workflow": {
+              "name": "sdxl-basic",
+              "version": "3"
+            },
+            "ignored_fields": [
+              "negative_prompt"
+            ]
+          }
+        }
+      },
+      "expect": {
+        "error": "mgch.result.details_failed"
+      }
+    },
+    {
+      "id": "da-004",
+      "note": "MGCH-C-094.1 error answer: inline error",
+      "input": {
+        "answer": {
+          "status": 500,
+          "body": {
+            "error": {
+              "code": "internal",
+              "message": "boom"
+            }
+          }
+        }
+      },
+      "expect": {
+        "error": "mgch.result.details_failed"
+      }
+    },
+    {
+      "id": "da-005",
+      "note": "MGCH-C-094.1 not found: inline error",
+      "input": {
+        "answer": {
+          "status": 404,
+          "body": {
+            "error": {
+              "code": "not_found",
+              "message": "This generation has no job."
+            }
+          }
+        }
+      },
+      "expect": {
+        "error": "mgch.result.details_failed"
+      }
+    },
+    {
+      "id": "da-006",
+      "note": "MGCH-C-094 no answer (timeout or dropped connection): inline error",
+      "input": {
+        "answer": {
+          "no_answer": true
+        }
+      },
+      "expect": {
+        "error": "mgch.result.details_failed"
+      }
+    },
+    {
+      "id": "da-007",
+      "note": "MGCH-C-094 job record without ignored_fields: inline error",
+      "input": {
+        "answer": {
+          "status": 200,
+          "body": {
+            "job": {
+              "id": "j1",
+              "mode": "text_to_image",
+              "state": "done",
+              "requested": {
+                "prompt": "a red fox",
+                "negative_prompt": "blurry",
+                "seed": null,
+                "steps": 20,
+                "width": 1216,
+                "height": 832
+              },
+              "resolved": {
+                "prompt": "a red fox",
+                "seed": 48213,
+                "steps": 20,
+                "width": 1216,
+                "height": 832
+              },
+              "workflow": {
+                "name": "sdxl-basic",
+                "version": "3"
+              }
+            },
+            "media": [
+              {
+                "id": "m1",
+                "type": "image",
+                "width": 1216,
+                "height": 832,
+                "job_id": "j1"
+              }
+            ]
+          }
+        }
+      },
+      "expect": {
+        "error": "mgch.result.details_failed"
+      }
+    },
+    {
+      "id": "da-008",
+      "note": "MGCH-C-094 media records missing: inline error",
+      "input": {
+        "answer": {
+          "status": 200,
+          "body": {
+            "job": {
+              "id": "j1",
+              "mode": "text_to_image",
+              "state": "done",
+              "requested": {
+                "prompt": "a red fox",
+                "negative_prompt": "blurry",
+                "seed": null,
+                "steps": 20,
+                "width": 1216,
+                "height": 832
+              },
+              "resolved": {
+                "prompt": "a red fox",
+                "seed": 48213,
+                "steps": 20,
+                "width": 1216,
+                "height": 832
+              },
+              "workflow": {
+                "name": "sdxl-basic",
+                "version": "3"
+              },
+              "ignored_fields": [
+                "negative_prompt"
+              ]
+            }
+          }
+        }
+      },
+      "expect": {
+        "error": "mgch.result.details_failed"
+      }
+    },
+    {
+      "id": "da-009",
+      "note": "MGCH-C-094 body is not an object: inline error",
+      "input": {
+        "answer": {
+          "status": 200,
+          "body": "ok"
+        }
+      },
+      "expect": {
+        "error": "mgch.result.details_failed"
+      }
+    },
+    {
+      "id": "da-010",
+      "note": "MGCH-C-094.3 second read after a failure succeeds: details shown",
+      "input": {
+        "answer": {
+          "status": 200,
+          "body": {
+            "job": {
+              "id": "j1",
+              "mode": "text_to_image",
+              "state": "done",
+              "requested": {
+                "prompt": "a red fox",
+                "negative_prompt": "blurry",
+                "seed": null,
+                "steps": 20,
+                "width": 1216,
+                "height": 832
+              },
+              "resolved": {
+                "prompt": "a red fox",
+                "seed": 48213,
+                "steps": 20,
+                "width": 1216,
+                "height": 832
+              },
+              "workflow": {
+                "name": "sdxl-basic",
+                "version": "3"
+              },
+              "ignored_fields": [
+                "negative_prompt"
+              ]
+            },
+            "media": [
+              {
+                "id": "m1",
+                "type": "image",
+                "width": 1216,
+                "height": 832,
+                "job_id": "j1"
+              }
+            ]
+          }
+        }
+      },
+      "expect": {
+        "shows": {
+          "mode": "mgch.panel.mode_image",
+          "prompt": "a red fox",
+          "negative_prompt": "blurry",
+          "size": {
+            "width": 1216,
+            "height": 832
+          },
+          "length_s": null,
+          "durations_s": null,
+          "seed": 48213,
+          "steps": 20,
+          "workflow": {
+            "name": "sdxl-basic",
+            "version": "3"
+          },
+          "ignored_fields": [
+            "negative_prompt"
+          ]
+        }
+      }
+    },
+    {
+      "id": "da-011",
+      "note": "MGCH-C-038.3 boundary: done job with two media records answers both",
+      "input": {
+        "answer": {
+          "status": 200,
+          "body": {
+            "job": {
+              "id": "j1",
+              "mode": "text_to_image",
+              "state": "done",
+              "requested": {
+                "prompt": "a red fox",
+                "negative_prompt": "blurry",
+                "seed": null,
+                "steps": 20,
+                "width": 1216,
+                "height": 832
+              },
+              "resolved": {
+                "prompt": "a red fox",
+                "seed": 48213,
+                "steps": 20,
+                "width": 1216,
+                "height": 832
+              },
+              "workflow": {
+                "name": "sdxl-basic",
+                "version": "3"
+              },
+              "ignored_fields": [
+                "negative_prompt"
+              ]
+            },
+            "media": [
+              {
+                "id": "m1",
+                "type": "image",
+                "width": 1216,
+                "height": 832,
+                "job_id": "j1"
+              },
+              {
+                "id": "m3",
+                "type": "image",
+                "width": 1216,
+                "height": 832,
+                "job_id": "j1"
+              }
+            ]
+          }
+        }
+      },
+      "expect": {
+        "shows": {
+          "mode": "mgch.panel.mode_image",
+          "prompt": "a red fox",
+          "negative_prompt": "blurry",
+          "size": {
+            "width": 1216,
+            "height": 832
+          },
+          "length_s": null,
+          "durations_s": null,
+          "seed": 48213,
+          "steps": 20,
+          "workflow": {
+            "name": "sdxl-basic",
+            "version": "3"
+          },
+          "ignored_fields": [
+            "negative_prompt"
+          ]
+        }
+      }
+    }
+  ]
+}

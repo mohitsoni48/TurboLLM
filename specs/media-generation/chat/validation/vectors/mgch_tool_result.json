@@ -1,10 +1,10 @@
 {
   "function": "mgch_tool_result",
-  "description": "Tool result the model receives. Proves MGCH-C-003.4, MGCH-C-003.5, MGCH-C-003.6, MGCH-C-005.1, MGCH-C-040.3 (MGCH-C-101).",
+  "description": "Tool result the model receives. Proves MGCH-C-003.4, MGCH-C-003.5, MGCH-C-003.6, MGCH-C-005.1, MGCH-C-008.2, MGCH-C-040.3 (MGCH-C-101).",
   "cases": [
     {
       "id": "tr-001",
-      "note": "MGCH-C-003.4 done image",
+      "note": "MGCH-C-003.4, MGCH-C-008.2 done image carries the shown note",
       "input": {
         "job": {
           "id": "j1",
@@ -51,7 +51,8 @@
           "name": "sdxl-basic",
           "version": "1"
         },
-        "shown_to_user": true
+        "shown_to_user": true,
+        "note": "The media is already shown to the user in the chat. Do not embed it as an image or link to it; refer to it in words."
       }
     },
     {
@@ -106,7 +107,8 @@
           "name": "sdxl-basic",
           "version": "1"
         },
-        "shown_to_user": true
+        "shown_to_user": true,
+        "note": "The media is already shown to the user in the chat. Do not embed it as an image or link to it; refer to it in words."
       }
     },
     {

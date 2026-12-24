@@ -49,8 +49,8 @@
         "5": {
           "class_type": "EmptyLatentImage",
           "inputs": {
-            "width": 1024,
-            "height": 1024,
+            "width": 512,
+            "height": 512,
             "batch_size": 1
           },
           "_meta": {
@@ -151,6 +151,30 @@
           ]
         ]
       },
+      "native": {
+        "width": 512,
+        "height": 512
+      },
+      "presets": [
+        {
+          "name": "square",
+          "width": 512,
+          "height": 512,
+          "default": true
+        },
+        {
+          "name": "portrait",
+          "width": 512,
+          "height": 768,
+          "default": false
+        },
+        {
+          "name": "landscape",
+          "width": 768,
+          "height": 512,
+          "default": false
+        }
+      ],
       "models": [
         {
           "name": "mgwf_base_xl.safetensors",
@@ -341,6 +365,30 @@
           ]
         ]
       },
+      "native": {
+        "width": 832,
+        "height": 480
+      },
+      "presets": [
+        {
+          "name": "square",
+          "width": 640,
+          "height": 640,
+          "default": false
+        },
+        {
+          "name": "portrait",
+          "width": 480,
+          "height": 832,
+          "default": false
+        },
+        {
+          "name": "landscape",
+          "width": 832,
+          "height": 480,
+          "default": true
+        }
+      ],
       "models": [
         {
           "name": "mgwf_t2v_1b.safetensors",
@@ -485,7 +533,7 @@
           "class_type": "VAEEncode",
           "inputs": {
             "pixels": [
-              "12",
+              "14",
               0
             ],
             "vae": [
@@ -495,6 +543,22 @@
           },
           "_meta": {
             "title": "VAEEncode"
+          }
+        },
+        "14": {
+          "class_type": "ImageScale",
+          "inputs": {
+            "upscale_method": "lanczos",
+            "width": 512,
+            "height": 512,
+            "crop": "disabled",
+            "image": [
+              "12",
+              0
+            ]
+          },
+          "_meta": {
+            "title": "ImageScale"
           }
         }
       },
@@ -528,8 +592,44 @@
             "12",
             "image"
           ]
+        ],
+        "width": [
+          [
+            "14",
+            "width"
+          ]
+        ],
+        "height": [
+          [
+            "14",
+            "height"
+          ]
         ]
       },
+      "native": {
+        "width": 512,
+        "height": 512
+      },
+      "presets": [
+        {
+          "name": "square",
+          "width": 512,
+          "height": 512,
+          "default": true
+        },
+        {
+          "name": "portrait",
+          "width": 512,
+          "height": 768,
+          "default": false
+        },
+        {
+          "name": "landscape",
+          "width": 768,
+          "height": 512,
+          "default": false
+        }
+      ],
       "models": [
         {
           "name": "mgwf_edit_xl.safetensors",
@@ -781,6 +881,30 @@
           ]
         ]
       },
+      "native": {
+        "width": 832,
+        "height": 480
+      },
+      "presets": [
+        {
+          "name": "square",
+          "width": 640,
+          "height": 640,
+          "default": false
+        },
+        {
+          "name": "portrait",
+          "width": 480,
+          "height": 832,
+          "default": false
+        },
+        {
+          "name": "landscape",
+          "width": 832,
+          "height": 480,
+          "default": true
+        }
+      ],
       "models": [
         {
           "name": "mgwf_i2v_14b.safetensors",

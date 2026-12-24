@@ -1,0 +1,705 @@
+{
+  "function": "mgen_pending_reload",
+  "description": "The pending reload: the model unloaded for a render is running again with its options after the last holder releases, a refused attempt is kept and started again when no holder remains, a failed attempt is logged with model and reason and shown as the reload-failed notice with load again and dismiss, every announce log line is followed by one outcome line, and the shown engine state is reload pending or starting, never stopped, while a reload is pending. Proves MGEN-C-036.1 to MGEN-C-036.9 (MGEN-C-116).",
+  "cases": [
+    {
+      "id": "pr-001",
+      "note": "MGEN-C-036.1 MGEN-C-036.5 MGEN-C-036.9 a queue's last release reloads M with its options; reload pending, then starting, then running",
+      "input": {
+        "running": {
+          "model": "M",
+          "options": "ctx16384"
+        },
+        "ops": [
+          {
+            "op": "acquire",
+            "holder": "queue"
+          },
+          {
+            "op": "release",
+            "holder": "queue"
+          },
+          {
+            "op": "outcome",
+            "result": "loaded"
+          }
+        ]
+      },
+      "expect": {
+        "shown": [
+          "mgen.engine.reload_pending",
+          "starting",
+          "running"
+        ],
+        "log": [
+          "reloading M",
+          "reloaded M"
+        ],
+        "notice": null,
+        "running": {
+          "model": "M",
+          "options": "ctx16384"
+        }
+      }
+    },
+    {
+      "id": "pr-002",
+      "note": "MGEN-C-036.2 a render started directly in ComfyUI: the gate node's release reloads M",
+      "input": {
+        "running": {
+          "model": "M",
+          "options": "ctx16384"
+        },
+        "ops": [
+          {
+            "op": "acquire",
+            "holder": "gate_node"
+          },
+          {
+            "op": "release",
+            "holder": "gate_node"
+          },
+          {
+            "op": "outcome",
+            "result": "loaded"
+          }
+        ]
+      },
+      "expect": {
+        "shown": [
+          "mgen.engine.reload_pending",
+          "starting",
+          "running"
+        ],
+        "log": [
+          "reloading M",
+          "reloaded M"
+        ],
+        "notice": null,
+        "running": {
+          "model": "M",
+          "options": "ctx16384"
+        }
+      }
+    },
+    {
+      "id": "pr-003",
+      "note": "MGEN-C-036.3 MGEN-C-036.5 a gate node acquire lands before M starts: refused, no failure, reloaded once that hold is released",
+      "input": {
+        "running": {
+          "model": "M",
+          "options": "ctx16384"
+        },
+        "ops": [
+          {
+            "op": "acquire",
+            "holder": "queue"
+          },
+          {
+            "op": "release",
+            "holder": "queue"
+          },
+          {
+            "op": "acquire",
+            "holder": "gate_node"
+          },
+          {
+            "op": "outcome",
+            "result": "refused"
+          },
+          {
+            "op": "release",
+            "holder": "gate_node"
+          },
+          {
+            "op": "outcome",
+            "result": "loaded"
+          }
+        ]
+      },
+      "expect": {
+        "shown": [
+          "mgen.engine.reload_pending",
+          "starting",
+          "starting",
+          "mgen.engine.reload_pending",
+          "starting",
+          "running"
+        ],
+        "log": [
+          "reloading M",
+          "reload of M refused: GPU held",
+          "reloading M",
+          "reloaded M"
+        ],
+        "notice": null,
+        "running": {
+          "model": "M",
+          "options": "ctx16384"
+        }
+      }
+    },
+    {
+      "id": "pr-004",
+      "note": "MGEN-C-036.3 MGEN-C-036.4 the manual-test bug: a new job takes the GPU before M starts; the refused reload is kept, not dropped",
+      "input": {
+        "running": {
+          "model": "M",
+          "options": "ctx16384"
+        },
+        "ops": [
+          {
+            "op": "acquire",
+            "holder": "queue"
+          },
+          {
+            "op": "release",
+            "holder": "queue"
+          },
+          {
+            "op": "acquire",
+            "holder": "queue"
+          },
+          {
+            "op": "outcome",
+            "result": "refused"
+          },
+          {
+            "op": "release",
+            "holder": "queue"
+          },
+          {
+            "op": "outcome",
+            "result": "loaded"
+          }
+        ]
+      },
+      "expect": {
+        "shown": [
+          "mgen.engine.reload_pending",
+          "starting",
+          "starting",
+          "mgen.engine.reload_pending",
+          "starting",
+          "running"
+        ],
+        "log": [
+          "reloading M",
+          "reload of M refused: GPU held",
+          "reloading M",
+          "reloaded M"
+        ],
+        "notice": null,
+        "running": {
+          "model": "M",
+          "options": "ctx16384"
+        }
+      }
+    },
+    {
+      "id": "pr-005",
+      "note": "MGEN-C-036.4 concurrent: the hold that refused the attempt is released before the refusal settles; the attempt starts again at once",
+      "input": {
+        "running": {
+          "model": "M",
+          "options": "ctx16384"
+        },
+        "ops": [
+          {
+            "op": "acquire",
+            "holder": "queue"
+          },
+          {
+            "op": "release",
+            "holder": "queue"
+          },
+          {
+            "op": "acquire",
+            "holder": "gate_node"
+          },
+          {
+            "op": "release",
+            "holder": "gate_node"
+          },
+          {
+            "op": "outcome",
+            "result": "refused"
+          },
+          {
+            "op": "outcome",
+            "result": "loaded"
+          }
+        ]
+      },
+      "expect": {
+        "shown": [
+          "mgen.engine.reload_pending",
+          "starting",
+          "starting",
+          "starting",
+          "starting",
+          "running"
+        ],
+        "log": [
+          "reloading M",
+          "reload of M refused: GPU held",
+          "reloading M",
+          "reloaded M"
+        ],
+        "notice": null,
+        "running": {
+          "model": "M",
+          "options": "ctx16384"
+        }
+      }
+    },
+    {
+      "id": "pr-006",
+      "note": "MGEN-C-036.4 both holders overlap: one unload, one reload after the last release",
+      "input": {
+        "running": {
+          "model": "M",
+          "options": "ctx16384"
+        },
+        "ops": [
+          {
+            "op": "acquire",
+            "holder": "queue"
+          },
+          {
+            "op": "acquire",
+            "holder": "gate_node"
+          },
+          {
+            "op": "release",
+            "holder": "queue"
+          },
+          {
+            "op": "release",
+            "holder": "gate_node"
+          },
+          {
+            "op": "outcome",
+            "result": "loaded"
+          }
+        ]
+      },
+      "expect": {
+        "shown": [
+          "mgen.engine.reload_pending",
+          "mgen.engine.reload_pending",
+          "mgen.engine.reload_pending",
+          "starting",
+          "running"
+        ],
+        "log": [
+          "reloading M",
+          "reloaded M"
+        ],
+        "notice": null,
+        "running": {
+          "model": "M",
+          "options": "ctx16384"
+        }
+      }
+    },
+    {
+      "id": "pr-007",
+      "note": "MGEN-C-036.6 MGEN-C-036.7 MGEN-C-036.9 a reload whose engine fails to start: one log line with model and reason, the notice, the failed-load state",
+      "input": {
+        "running": {
+          "model": "M",
+          "options": "ctx16384"
+        },
+        "ops": [
+          {
+            "op": "acquire",
+            "holder": "queue"
+          },
+          {
+            "op": "release",
+            "holder": "queue"
+          },
+          {
+            "op": "outcome",
+            "result": "failed",
+            "reason": "model file unreadable"
+          }
+        ]
+      },
+      "expect": {
+        "shown": [
+          "mgen.engine.reload_pending",
+          "starting",
+          "error"
+        ],
+        "log": [
+          "reloading M",
+          "reload of M failed: model file unreadable"
+        ],
+        "notice": {
+          "text": "mgen.error.reload_failed",
+          "model": "M",
+          "options": "ctx16384",
+          "reason": "model file unreadable"
+        },
+        "running": null
+      }
+    },
+    {
+      "id": "pr-008",
+      "note": "MGEN-C-036.8 load again loads M with the same options and the notice disappears once M runs",
+      "input": {
+        "running": {
+          "model": "M",
+          "options": "ctx16384"
+        },
+        "ops": [
+          {
+            "op": "acquire",
+            "holder": "queue"
+          },
+          {
+            "op": "release",
+            "holder": "queue"
+          },
+          {
+            "op": "outcome",
+            "result": "failed",
+            "reason": "model file unreadable"
+          },
+          {
+            "op": "load_again"
+          },
+          {
+            "op": "outcome",
+            "result": "loaded"
+          }
+        ]
+      },
+      "expect": {
+        "shown": [
+          "mgen.engine.reload_pending",
+          "starting",
+          "error",
+          "starting",
+          "running"
+        ],
+        "log": [
+          "reloading M",
+          "reload of M failed: model file unreadable",
+          "reloaded M"
+        ],
+        "notice": null,
+        "running": {
+          "model": "M",
+          "options": "ctx16384"
+        }
+      }
+    },
+    {
+      "id": "pr-009",
+      "note": "MGEN-C-036.7 dismiss removes the notice and loads nothing",
+      "input": {
+        "running": {
+          "model": "M",
+          "options": "ctx16384"
+        },
+        "ops": [
+          {
+            "op": "acquire",
+            "holder": "queue"
+          },
+          {
+            "op": "release",
+            "holder": "queue"
+          },
+          {
+            "op": "outcome",
+            "result": "failed",
+            "reason": "model file unreadable"
+          },
+          {
+            "op": "dismiss"
+          }
+        ]
+      },
+      "expect": {
+        "shown": [
+          "mgen.engine.reload_pending",
+          "starting",
+          "error",
+          "error"
+        ],
+        "log": [
+          "reloading M",
+          "reload of M failed: model file unreadable"
+        ],
+        "notice": null,
+        "running": null
+      }
+    },
+    {
+      "id": "pr-010",
+      "note": "MGEN-C-036.7 a newer failure replaces the notice rather than adding a second one",
+      "input": {
+        "running": {
+          "model": "M",
+          "options": "ctx16384"
+        },
+        "ops": [
+          {
+            "op": "acquire",
+            "holder": "queue"
+          },
+          {
+            "op": "release",
+            "holder": "queue"
+          },
+          {
+            "op": "outcome",
+            "result": "failed",
+            "reason": "first reason"
+          },
+          {
+            "op": "load_again"
+          },
+          {
+            "op": "outcome",
+            "result": "failed",
+            "reason": "second reason"
+          }
+        ]
+      },
+      "expect": {
+        "shown": [
+          "mgen.engine.reload_pending",
+          "starting",
+          "error",
+          "starting",
+          "error"
+        ],
+        "log": [
+          "reloading M",
+          "reload of M failed: first reason",
+          "reload of M failed: second reason"
+        ],
+        "notice": {
+          "text": "mgen.error.reload_failed",
+          "model": "M",
+          "options": "ctx16384",
+          "reason": "second reason"
+        },
+        "running": null
+      }
+    },
+    {
+      "id": "pr-011",
+      "note": "MGEN-C-036.1 a load the user asked for during the hold takes the place of the reload",
+      "input": {
+        "running": {
+          "model": "M",
+          "options": "ctx16384"
+        },
+        "ops": [
+          {
+            "op": "acquire",
+            "holder": "queue"
+          },
+          {
+            "op": "user_load",
+            "model": "N",
+            "options": "ctx4096"
+          },
+          {
+            "op": "release",
+            "holder": "queue"
+          },
+          {
+            "op": "outcome",
+            "result": "loaded"
+          }
+        ]
+      },
+      "expect": {
+        "shown": [
+          "mgen.engine.reload_pending",
+          "mgen.engine.reload_pending",
+          "starting",
+          "running"
+        ],
+        "log": [
+          "reloading N",
+          "reloaded N"
+        ],
+        "notice": null,
+        "running": {
+          "model": "N",
+          "options": "ctx4096"
+        }
+      }
+    },
+    {
+      "id": "pr-012",
+      "note": "MGEN-C-036.4 MGEN-C-036.6 the engine M ran on is no longer selected after the render: reported as a failure, never left stopped with neither",
+      "input": {
+        "running": {
+          "model": "M",
+          "options": "ctx16384"
+        },
+        "ops": [
+          {
+            "op": "acquire",
+            "holder": "queue"
+          },
+          {
+            "op": "release",
+            "holder": "queue"
+          },
+          {
+            "op": "outcome",
+            "result": "failed",
+            "reason": "its engine is no longer the selected engine"
+          }
+        ]
+      },
+      "expect": {
+        "shown": [
+          "mgen.engine.reload_pending",
+          "starting",
+          "error"
+        ],
+        "log": [
+          "reloading M",
+          "reload of M failed: its engine is no longer the selected engine"
+        ],
+        "notice": {
+          "text": "mgen.error.reload_failed",
+          "model": "M",
+          "options": "ctx16384",
+          "reason": "its engine is no longer the selected engine"
+        },
+        "running": null
+      }
+    },
+    {
+      "id": "pr-013",
+      "note": "MGEN-C-036.8 load again while a hold is in place waits for the hold, reading reload pending, then loads",
+      "input": {
+        "running": {
+          "model": "M",
+          "options": "ctx16384"
+        },
+        "ops": [
+          {
+            "op": "acquire",
+            "holder": "queue"
+          },
+          {
+            "op": "release",
+            "holder": "queue"
+          },
+          {
+            "op": "outcome",
+            "result": "failed",
+            "reason": "model file unreadable"
+          },
+          {
+            "op": "acquire",
+            "holder": "gate_node"
+          },
+          {
+            "op": "load_again"
+          },
+          {
+            "op": "release",
+            "holder": "gate_node"
+          },
+          {
+            "op": "outcome",
+            "result": "loaded"
+          }
+        ]
+      },
+      "expect": {
+        "shown": [
+          "mgen.engine.reload_pending",
+          "starting",
+          "error",
+          "error",
+          "mgen.engine.reload_pending",
+          "starting",
+          "running"
+        ],
+        "log": [
+          "reloading M",
+          "reload of M failed: model file unreadable",
+          "reloading M",
+          "reloaded M"
+        ],
+        "notice": null,
+        "running": {
+          "model": "M",
+          "options": "ctx16384"
+        }
+      }
+    },
+    {
+      "id": "pr-014",
+      "note": "MGEN-C-036.4 MGEN-C-036.5 the attempt passed its checks before a gate node acquire: M runs, is unloaded again for that render, and reloads after it",
+      "input": {
+        "running": {
+          "model": "M",
+          "options": "ctx16384"
+        },
+        "ops": [
+          {
+            "op": "acquire",
+            "holder": "queue"
+          },
+          {
+            "op": "release",
+            "holder": "queue"
+          },
+          {
+            "op": "acquire",
+            "holder": "gate_node"
+          },
+          {
+            "op": "outcome",
+            "result": "loaded"
+          },
+          {
+            "op": "release",
+            "holder": "gate_node"
+          },
+          {
+            "op": "outcome",
+            "result": "loaded"
+          }
+        ]
+      },
+      "expect": {
+        "shown": [
+          "mgen.engine.reload_pending",
+          "starting",
+          "starting",
+          "mgen.engine.reload_pending",
+          "starting",
+          "running"
+        ],
+        "log": [
+          "reloading M",
+          "reloaded M",
+          "reloading M",
+          "reloaded M"
+        ],
+        "notice": null,
+        "running": {
+          "model": "M",
+          "options": "ctx16384"
+        }
+      }
+    }
+  ]
+}
