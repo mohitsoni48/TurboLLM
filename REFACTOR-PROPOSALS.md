@@ -2901,3 +2901,14 @@ Status of RTMD-IMPL-CX-RP-1 after the integration: the Code (`readCodeBody`), ex
 - **Safety net:** `card-stages.test.tsx` MGCH-C-071.3 (both tests), `card-view.vectors.test.ts`.
 - **Size and risk:** two chat web files.
 - **Blocks this feature?** No.
+- **Status (implementation of 4d3fef42):** the coercion is gone: `CardJob.step` and `total` stay undefined until the job reports them, `cardView` gives no rendering text without them and says so (`keepsEarlierStage`), and the card keeps its earlier stage line and announcement until the first step (SPEC-FEEDBACK MGCH-R20-IMPL-10). The announcement still copies formatted text in `GenerationCard.tsx` (`useShownStage`, `useAnnounced`), not a decision in `announcements.ts`; moving it there remains proposed.
+
+## MGCH-R20-IMPL-RP-7 (media-generation/chat): the card reads the stored part state through an unchecked cast
+
+- **Where:** `turbollm/web/src/media/chat/GenerationCard.tsx` `cardJob` (`part.lastState as CardJobState`, `job.state as CardJobState`), and the repeated `ReturnType<typeof useJobCard>` / `ReturnType<typeof useJobCard>['entry']` parameter types in the same file.
+- **Problem:** a value from storage and from the parent's snapshot is cast to the card's state union without a check (fail fast at the boundary); the hook's return type has no name, so every sub-component restates it.
+- **Evidence:** a stored part whose `lastState` is not one of the nine states (an older row, a typo in the daemon) reaches `cardView`'s exhaustive switch and makes `stageText` return undefined, which the card then renders as an empty stage, with no error anywhere.
+- **Proposal:** a `cardJobState(value: string): CardJobState` parser in `card-view.ts` that maps an unknown state to a visible failure; export `JobCard` as the named return type of `useJobCard`.
+- **Safety net:** a `card-view` unit test for an unknown stored state; `card-reopen.test.tsx`.
+- **Size and risk:** two chat web files.
+- **Blocks this feature?** No.
