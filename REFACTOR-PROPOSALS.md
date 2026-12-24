@@ -2821,3 +2821,12 @@ Status of RTMD-IMPL-CX-RP-1 after the integration: the Code (`readCodeBody`), ex
 - **Safety net:** the pr-005 test in `gpu-reload-pending.test.ts` and vector pr-005.
 - **Size and risk:** test support only.
 - **Blocks this feature?** No.
+## GPGS-RP-3 (gpu-guard-split): the guard's engine fakes are hand-cast partial Managers
+
+- **Where:** `turbollm/src/engines/test/test-support/guard-doubles.ts` (`RigEngine.manager`, built as an object literal `as unknown as Manager`), `turbollm/src/engines/comfy-guard.test.ts:34-63` (`fakeManager`, passed as `mgr as never`), and the media GPU hold suites' engine doubles.
+- **Problem:** each fake implements only the Manager calls the guard made when it was written and is cast past the type checker, so the guard's real dependency on the Manager is not a named interface (code-quality: data and platform access sit behind interfaces; no hidden dependencies).
+- **Evidence:** GPGS-C-010 needs the guard to put the engine in the failed-load state (seam plan 11.3 B proposes `Manager.recordLoadFailure`). The rig's double now has it; `fakeManager` in `comfy-guard.test.ts` does not, and the type checker cannot say so. If the guard calls the new method, the not-selected tests in that file (`:136`, `:161`) throw a TypeError inside the reload, and GPGS-C-102.6 forbids editing their assertions.
+- **Proposal:** a `GuardEngine` port in `comfy-guard-ports.ts` listing exactly the Manager calls the guard uses (status, currentOpts, restartOpts, clearError, stopAndWait, start, load, restart, onStateChange, recordLoadFailure). The Manager implements it, and every fake is typed against it without a cast.
+- **Safety net:** the guard characterisation suite, `comfy-guard.test.ts`, `comfy-guard.swap.test.ts`, the media GPU hold suites, all unchanged in their assertions.
+- **Size and risk:** the ports file, the guard, and every test that fakes the engine (about 12 files); construction only.
+- **Blocks this feature?** No, but the implementer of GPGS-C-010 must keep the old fakes working, or raise the conflict as spec feedback.

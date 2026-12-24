@@ -78,6 +78,7 @@ export class SlotStandIn {
   readonly manager: Manager
   readonly reports: Array<{ model: string; loaded: boolean }> = []
   guard!: ComfyGuard
+  private isEngineRegistered = true
 
   private constructor() {
     writeFileAtomicSync(join(this.dir, 'stand-in.js'), STAND_IN_SOURCE)
@@ -111,7 +112,7 @@ export class SlotStandIn {
       stopPoolSlots: async () => {},
       autoTune: { isRunning: () => false, cancel: () => {} },
       swapLock: (fn) => fn(),
-      engineLookup: (id) => (id === standIn.engine.id ? standIn.engine : undefined),
+      engineLookup: (id) => (standIn.isEngineRegistered && id === standIn.engine.id ? standIn.engine : undefined),
       onReloaded: () => {},
     })
     t.after(async () => {
@@ -135,6 +136,26 @@ export class SlotStandIn {
   /** Loads `opts` the way the engine lifecycle does (the guard's pre-start check) and waits for its outcome. */
   load(opts: StartOpts, hooks: { beforeStart?: () => Promise<void>; beforeSpawn?: () => void } = {}): Promise<void> {
     return this.manager.load(opts, { beforeStart: () => this.guard.freeComfyUIBeforeLoad(), ...hooks })
+  }
+
+  /** Registers a second engine `id` (a stand-in binary path that is never run) and selects it, as an Engines switch
+   *  does: the stand-in engine stays registered but is no longer the selected one. */
+  selectOtherEngine(id: string): void {
+    this.store.update((c) => {
+      if (!c.engines.some((engine) => engine.id === id)) c.engines.push({ ...this.engine, id, name: `Other ${id}`, binPath: join(this.dir, `${id}-server`) })
+      c.activeEngineId = id
+    })
+  }
+
+  selectStandInEngine(): void {
+    this.store.update((c) => {
+      c.activeEngineId = this.engine.id
+    })
+  }
+
+  /** The stand-in engine leaves the registry (an Engines Delete or an update that dropped it). */
+  unregisterEngine(): void {
+    this.isEngineRegistered = false
   }
 
   control(control: SlotControl): void {

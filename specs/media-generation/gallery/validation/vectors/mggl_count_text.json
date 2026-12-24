@@ -1,0 +1,310 @@
+{
+  "function": "mggl_count_text",
+  "description": "Count strings take the form of the number's plural category (en: one for 1, other otherwise, 0 included), never a suffix; the same text is shown and announced. Proves MGGL-C-062.1 to MGGL-C-062.6, MGGL-C-063.4 and the count strings of MGGL-C-002, MGGL-C-008, MGGL-C-009, MGGL-C-030, MGGL-C-036, MGGL-C-042, MGGL-C-060 (MGGL-C-109).",
+  "cases": [
+    {
+      "id": "pc-001",
+      "note": "MGGL-C-062.1 one item: the one form of mggl.storage",
+      "input": {
+        "key": "mggl.storage",
+        "params": {
+          "size": "1.2 MB",
+          "count": 1
+        }
+      },
+      "expect": {
+        "category": "one",
+        "text": "1.2 MB used by 1 item"
+      }
+    },
+    {
+      "id": "pc-002",
+      "note": "MGGL-C-062.1 two items: the other form",
+      "input": {
+        "key": "mggl.storage",
+        "params": {
+          "size": "2.4 MB",
+          "count": 2
+        }
+      },
+      "expect": {
+        "category": "other",
+        "text": "2.4 MB used by 2 items"
+      }
+    },
+    {
+      "id": "pc-003",
+      "note": "MGGL-C-062.2 a filter matching one item",
+      "input": {
+        "key": "mggl.result_count",
+        "params": {
+          "count": 1
+        }
+      },
+      "expect": {
+        "category": "one",
+        "text": "1 item"
+      }
+    },
+    {
+      "id": "pc-004",
+      "note": "boundary: zero takes the other form in English",
+      "input": {
+        "key": "mggl.result_count",
+        "params": {
+          "count": 0
+        }
+      },
+      "expect": {
+        "category": "other",
+        "text": "0 items"
+      }
+    },
+    {
+      "id": "pc-005",
+      "note": "MGGL-C-063.2 two of three items match",
+      "input": {
+        "key": "mggl.result_count",
+        "params": {
+          "count": 2
+        }
+      },
+      "expect": {
+        "category": "other",
+        "text": "2 items"
+      }
+    },
+    {
+      "id": "pc-006",
+      "note": "boundary: a count of a thousand keeps the locale's grouping",
+      "input": {
+        "key": "mggl.result_count",
+        "params": {
+          "count": 1000
+        }
+      },
+      "expect": {
+        "category": "other",
+        "text": "1,000 items"
+      }
+    },
+    {
+      "id": "pc-007",
+      "note": "MGGL-C-062.3 one generated image in the export dialog",
+      "input": {
+        "key": "mggl.export.include_media_detail",
+        "params": {
+          "count": 1,
+          "size": "3 MB"
+        }
+      },
+      "expect": {
+        "category": "one",
+        "text": "1 file, about 3 MB. Uploaded attachments are never included."
+      }
+    },
+    {
+      "id": "pc-008",
+      "note": "MGGL-C-030.2 two files",
+      "input": {
+        "key": "mggl.export.include_media_detail",
+        "params": {
+          "count": 2,
+          "size": "6 MB"
+        }
+      },
+      "expect": {
+        "category": "other",
+        "text": "2 files, about 6 MB. Uploaded attachments are never included."
+      }
+    },
+    {
+      "id": "pc-009",
+      "note": "MGGL-C-062.4 one media entry left out",
+      "input": {
+        "key": "mggl.import.skipped",
+        "params": {
+          "count": 1
+        }
+      },
+      "expect": {
+        "category": "one",
+        "text": "1 media file could not be imported and was left out."
+      }
+    },
+    {
+      "id": "pc-010",
+      "note": "MGGL-C-042.4 two media entries left out",
+      "input": {
+        "key": "mggl.import.skipped",
+        "params": {
+          "count": 2
+        }
+      },
+      "expect": {
+        "category": "other",
+        "text": "2 media files could not be imported and were left out."
+      }
+    },
+    {
+      "id": "pc-011",
+      "note": "MGGL-C-062.5 a video one second long",
+      "input": {
+        "key": "mggl.tile.duration",
+        "params": {
+          "seconds": 1
+        }
+      },
+      "expect": {
+        "category": "one",
+        "text": "1 second"
+      }
+    },
+    {
+      "id": "pc-012",
+      "note": "MGGL-C-001.2 a video four seconds long",
+      "input": {
+        "key": "mggl.tile.duration",
+        "params": {
+          "seconds": 4
+        }
+      },
+      "expect": {
+        "category": "other",
+        "text": "4 seconds"
+      }
+    },
+    {
+      "id": "pc-013",
+      "note": "MGGL-C-062.6 the media host holds one item for the link",
+      "input": {
+        "key": "mggl.storage_remote",
+        "params": {
+          "size": "1.2 MB",
+          "machine": "studio-pc",
+          "count": 1
+        }
+      },
+      "expect": {
+        "category": "one",
+        "text": "1.2 MB stored on studio-pc (1 item)"
+      }
+    },
+    {
+      "id": "pc-014",
+      "note": "MGGL-C-050.6 two items on the media host",
+      "input": {
+        "key": "mggl.storage_remote",
+        "params": {
+          "size": "3 MB",
+          "machine": "studio-pc",
+          "count": 2
+        }
+      },
+      "expect": {
+        "category": "other",
+        "text": "3 MB stored on studio-pc (2 items)"
+      }
+    },
+    {
+      "id": "pc-015",
+      "note": "MGGL-C-063.4 three tiles selected",
+      "input": {
+        "key": "mggl.selected_count",
+        "params": {
+          "count": 3
+        }
+      },
+      "expect": {
+        "category": "other",
+        "text": "3 selected"
+      }
+    },
+    {
+      "id": "pc-016",
+      "note": "boundary: one tile selected",
+      "input": {
+        "key": "mggl.selected_count",
+        "params": {
+          "count": 1
+        }
+      },
+      "expect": {
+        "category": "one",
+        "text": "1 selected"
+      }
+    },
+    {
+      "id": "pc-017",
+      "note": "MGGL-C-060.4 one deletion announced",
+      "input": {
+        "key": "mggl.deleted_announce",
+        "params": {
+          "count": 1
+        }
+      },
+      "expect": {
+        "category": "one",
+        "text": "1 deleted"
+      }
+    },
+    {
+      "id": "pc-018",
+      "note": "MGGL-C-008.4 deleting three",
+      "input": {
+        "key": "mggl.delete.title_many",
+        "params": {
+          "count": 3
+        }
+      },
+      "expect": {
+        "category": "other",
+        "text": "Delete 3 items?"
+      }
+    },
+    {
+      "id": "pc-019",
+      "note": "MGGL-C-008.8 an item shared by two chats",
+      "input": {
+        "key": "mggl.delete.body_count",
+        "params": {
+          "count": 2
+        }
+      },
+      "expect": {
+        "category": "other",
+        "text": "It is also removed from 2 chats. This cannot be undone."
+      }
+    },
+    {
+      "id": "pc-020",
+      "note": "MGGL-C-036.3 export limits name 1000 entries",
+      "input": {
+        "key": "mggl.export.too_large",
+        "params": {
+          "size": "4 GB",
+          "count": 1000
+        }
+      },
+      "expect": {
+        "category": "other",
+        "text": "The generated media in this chat are more than one export can hold (4 GB or 1,000 files). Export without media, or delete some media first."
+      }
+    },
+    {
+      "id": "pc-021",
+      "note": "MGGL-C-042.1 import limits name 1000 entries",
+      "input": {
+        "key": "mggl.import.too_large",
+        "params": {
+          "size": "4 GB",
+          "count": 1000
+        }
+      },
+      "expect": {
+        "category": "other",
+        "text": "This file is more than one import can hold (4 GB or 1,000 files) and cannot be imported."
+      }
+    }
+  ]
+}

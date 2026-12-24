@@ -1,6 +1,6 @@
 {
  "function": "gpgs_guard",
- "description": "Today's guard as its callers observe it: holders, leases, loads while claimed, the unload, the reload decision, the prompt-cache save and carry, release during unloading and the status (GPGS-C-001 to GPGS-C-009). Each case is a sequence of operations on the guard rig; effects are the observable calls and log lines in order, reads are status and query snapshots. The split guard must give the same effects and reads.",
+ "description": "The guard as its callers observe it: holders, leases, loads while claimed, the unload, the reload decision and its outcome, the prompt-cache save and carry, release during unloading and the status (GPGS-C-001 to GPGS-C-010). Each case is a sequence of operations on the guard rig; effects are the observable calls and log lines in order, reads are status and query snapshots. A case without `build` gives the same effects and reads on today's guard and on the split; `build: today` cases characterise today's guard only (behaviour GPGS-C-010 changes); `build: split` cases (GPGS-C-010) hold on the split only.",
  "cases": [
   {
    "id": "gg-001",
@@ -1985,138 +1985,6 @@
    }
   },
   {
-   "id": "gg-029",
-   "note": "GPGS-C-004.4 GPGS-C-005.6 the refusing holder releases before the refusal settles: the model stays suspended, and a later unload of another model keeps it",
-   "input": {
-    "settings": {
-     "gate": true,
-     "gate_node_path": true,
-     "cache": false,
-     "selected": "e1"
-    },
-    "engines": {
-     "e1": {
-      "binary": "/engines/e1/llama-server",
-      "exists": true
-     },
-     "e2": {
-      "binary": "/engines/e2/server",
-      "exists": true
-     }
-    },
-    "engine": {
-     "state": "running",
-     "opts": {
-      "model": "model-m",
-      "engine": "e1",
-      "engine_name": "llama.cpp",
-      "binary": "/engines/e1/llama-server",
-      "options": "ctx 8192",
-      "eligible": true
-     },
-     "unreported": false
-    },
-    "ops": [
-     {
-      "op": "acquire",
-      "holder": "gateNode"
-     },
-     {
-      "op": "release",
-      "holder": "gateNode",
-      "acquire_before_spawn": "queue",
-      "release_before_settle": "queue"
-     },
-     {
-      "op": "read"
-     },
-     {
-      "op": "user_load",
-      "opts": {
-       "model": "model-x",
-       "engine": "e1",
-       "engine_name": "llama.cpp",
-       "binary": "/engines/e1/llama-server",
-       "options": "ctx 8192",
-       "eligible": true
-      }
-     },
-     {
-      "op": "acquire",
-      "holder": "queue"
-     },
-     {
-      "op": "read"
-     },
-     {
-      "op": "release",
-      "holder": "queue"
-     },
-     {
-      "op": "read"
-     }
-    ]
-   },
-   "expect": {
-    "effects": [
-     "stop model-m",
-     "stop pool slots",
-     "held",
-     "not held",
-     "stop pool slots",
-     "held",
-     "not held",
-     "load model-x",
-     "stop model-x",
-     "stop pool slots",
-     "held",
-     "not held",
-     "start model-m on /engines/e1/llama-server",
-     "notice reloaded model-m e1"
-    ],
-    "reads": [
-     {
-      "enabled": true,
-      "installed": true,
-      "held": false,
-      "blocked": false,
-      "suspended_model_key": "model-m",
-      "last_signal_ago_ms": 0,
-      "holders": [],
-      "claimed": false,
-      "loads_on_release": null,
-      "deferred": null
-     },
-     {
-      "enabled": true,
-      "installed": true,
-      "held": true,
-      "blocked": true,
-      "suspended_model_key": "model-m",
-      "last_signal_ago_ms": 0,
-      "holders": [
-       "queue"
-      ],
-      "claimed": true,
-      "loads_on_release": "model-m",
-      "deferred": null
-     },
-     {
-      "enabled": true,
-      "installed": true,
-      "held": false,
-      "blocked": false,
-      "suspended_model_key": null,
-      "last_signal_ago_ms": 0,
-      "holders": [],
-      "claimed": false,
-      "loads_on_release": null,
-      "deferred": null
-     }
-    ]
-   }
-  },
-  {
    "id": "gg-062",
    "note": "GPGS-C-005.6 the acquire that refuses the reload suspended a model loaded since: that model is the one the next release loads",
    "input": {
@@ -2461,154 +2329,10 @@
    }
   },
   {
-   "id": "gg-033",
-   "note": "GPGS-C-005.3 suspended model on an engine no longer selected is not loaded",
-   "input": {
-    "settings": {
-     "gate": true,
-     "gate_node_path": true,
-     "cache": false,
-     "selected": "e1"
-    },
-    "engines": {
-     "e1": {
-      "binary": "/engines/e1/llama-server",
-      "exists": true
-     },
-     "e2": {
-      "binary": "/engines/e2/server",
-      "exists": true
-     }
-    },
-    "engine": {
-     "state": "running",
-     "opts": {
-      "model": "model-m",
-      "engine": "e1",
-      "engine_name": "llama.cpp",
-      "binary": "/engines/e1/llama-server",
-      "options": "ctx 8192",
-      "eligible": true
-     },
-     "unreported": false
-    },
-    "ops": [
-     {
-      "op": "acquire",
-      "holder": "gateNode"
-     },
-     {
-      "op": "set",
-      "selected": "e2"
-     },
-     {
-      "op": "release",
-      "holder": "gateNode"
-     }
-    ]
-   },
-   "expect": {
-    "effects": [
-     "stop model-m",
-     "stop pool slots",
-     "held",
-     "not held",
-     "log not reloading model-m: llama.cpp not selected"
-    ],
-    "reads": []
-   }
-  },
-  {
-   "id": "gg-034",
-   "note": "GPGS-C-005.3 paused load on an engine no longer selected: text cleared, not loaded",
-   "input": {
-    "settings": {
-     "gate": true,
-     "gate_node_path": true,
-     "cache": false,
-     "selected": "e1"
-    },
-    "engines": {
-     "e1": {
-      "binary": "/engines/e1/llama-server",
-      "exists": true
-     },
-     "e2": {
-      "binary": "/engines/e2/server",
-      "exists": true
-     }
-    },
-    "engine": {
-     "state": "running",
-     "opts": {
-      "model": "model-m",
-      "engine": "e1",
-      "engine_name": "llama.cpp",
-      "binary": "/engines/e1/llama-server",
-      "options": "ctx 8192",
-      "eligible": true
-     },
-     "unreported": false
-    },
-    "ops": [
-     {
-      "op": "acquire",
-      "holder": "gateNode"
-     },
-     {
-      "op": "user_load",
-      "opts": {
-       "model": "model-p",
-       "engine": "e1",
-       "engine_name": "llama.cpp",
-       "binary": "/engines/e1/llama-server",
-       "options": "ctx 8192",
-       "eligible": true
-      }
-     },
-     {
-      "op": "set",
-      "selected": "e2"
-     },
-     {
-      "op": "release",
-      "holder": "gateNode"
-     },
-     {
-      "op": "read"
-     }
-    ]
-   },
-   "expect": {
-    "effects": [
-     "stop model-m",
-     "stop pool slots",
-     "held",
-     "paused model-p",
-     "not held",
-     "log not reloading model-p: llama.cpp not selected",
-     "clear paused text"
-    ],
-    "reads": [
-     {
-      "enabled": true,
-      "installed": true,
-      "held": false,
-      "blocked": false,
-      "suspended_model_key": null,
-      "last_signal_ago_ms": 0,
-      "holders": [],
-      "claimed": false,
-      "loads_on_release": null,
-      "deferred": null
-     }
-    ]
-   }
-  },
-  {
    "id": "gg-035",
-   "note": "GPGS-C-005.4 engine removed during the render: engine gone text, not loaded",
+   "note": "GPGS-C-005.4 engine removed during the render: engine gone text, not loaded (today's guard: logged only; the split reports it, gg-069 and gg-070)",
    "input": {
+    "build": "today",
     "settings": {
      "gate": true,
      "gate_node_path": true,
@@ -2665,8 +2389,9 @@
   },
   {
    "id": "gg-036",
-   "note": "GPGS-C-005.4 engine moved to a binary that is missing: engine gone text, not loaded",
+   "note": "GPGS-C-005.4 engine moved to a binary that is missing: engine gone text, not loaded (today's guard: logged only; the split reports it, gg-069 and gg-070)",
    "input": {
+    "build": "today",
     "settings": {
      "gate": true,
      "gate_node_path": true,
@@ -4702,6 +4427,889 @@
       "deferred": null
      }
     ]
+   }
+  },
+  {
+   "id": "gg-063",
+   "note": "GPGS-C-010.1 a resumed paused load refused by an acquire before it spawns reports no failure and is the load the next release resumes",
+   "input": {
+    "build": "split",
+    "settings": {
+     "gate": true,
+     "gate_node_path": true,
+     "cache": false,
+     "selected": "e1"
+    },
+    "engines": {
+     "e1": {
+      "binary": "/engines/e1/llama-server",
+      "exists": true
+     },
+     "e2": {
+      "binary": "/engines/e2/server",
+      "exists": true
+     }
+    },
+    "engine": {
+     "state": "running",
+     "opts": {
+      "model": "model-m",
+      "engine": "e1",
+      "engine_name": "llama.cpp",
+      "binary": "/engines/e1/llama-server",
+      "options": "ctx 8192",
+      "eligible": true
+     },
+     "unreported": false
+    },
+    "ops": [
+     {
+      "op": "acquire",
+      "holder": "gateNode"
+     },
+     {
+      "op": "user_load",
+      "opts": {
+       "model": "model-p",
+       "engine": "e1",
+       "engine_name": "llama.cpp",
+       "binary": "/engines/e1/llama-server",
+       "options": "ctx 8192",
+       "eligible": true
+      }
+     },
+     {
+      "op": "release",
+      "holder": "gateNode",
+      "acquire_before_spawn": "queue"
+     },
+     {
+      "op": "read"
+     },
+     {
+      "op": "release",
+      "holder": "queue"
+     }
+    ]
+   },
+   "expect": {
+    "effects": [
+     "stop model-m",
+     "stop pool slots",
+     "held",
+     "paused model-p",
+     "not held",
+     "stop pool slots",
+     "held",
+     "not held",
+     "resume model-p on /engines/e1/llama-server",
+     "notice reloaded model-p e1"
+    ],
+    "reads": [
+     {
+      "enabled": true,
+      "installed": true,
+      "held": true,
+      "blocked": true,
+      "suspended_model_key": null,
+      "last_signal_ago_ms": 0,
+      "holders": [
+       "queue"
+      ],
+      "claimed": true,
+      "loads_on_release": "model-p",
+      "deferred": null
+     }
+    ]
+   }
+  },
+  {
+   "id": "gg-064",
+   "note": "GPGS-C-010.2 GPGS-C-010.4 the refusing holder releases before the refusal settles: the same model starts again with its options and cache, no holder left and nothing suspended",
+   "input": {
+    "build": "split",
+    "settings": {
+     "gate": true,
+     "gate_node_path": true,
+     "cache": true,
+     "selected": "e1"
+    },
+    "engines": {
+     "e1": {
+      "binary": "/engines/e1/llama-server",
+      "exists": true
+     },
+     "e2": {
+      "binary": "/engines/e2/server",
+      "exists": true
+     }
+    },
+    "engine": {
+     "state": "running",
+     "opts": {
+      "model": "model-m",
+      "engine": "e1",
+      "engine_name": "llama.cpp",
+      "binary": "/engines/e1/llama-server",
+      "options": "ctx 8192",
+      "eligible": true
+     },
+     "unreported": false
+    },
+    "ops": [
+     {
+      "op": "acquire",
+      "holder": "gateNode"
+     },
+     {
+      "op": "release",
+      "holder": "gateNode",
+      "acquire_before_spawn": "queue",
+      "release_before_settle": "queue"
+     },
+     {
+      "op": "read"
+     }
+    ]
+   },
+   "expect": {
+    "effects": [
+     "save cache model-m",
+     "stop model-m",
+     "stop pool slots",
+     "held",
+     "not held",
+     "stop pool slots",
+     "held",
+     "not held",
+     "start model-m on /engines/e1/llama-server",
+     "notice reloaded model-m e1",
+     "restore cache model-m"
+    ],
+    "reads": [
+     {
+      "enabled": true,
+      "installed": true,
+      "held": false,
+      "blocked": false,
+      "suspended_model_key": null,
+      "last_signal_ago_ms": 0,
+      "holders": [],
+      "claimed": false,
+      "loads_on_release": null,
+      "deferred": null
+     }
+    ]
+   }
+  },
+  {
+   "id": "gg-065",
+   "note": "GPGS-C-010.3 a reload refused twice in a row is kept each time and starts after the release that leaves no holder",
+   "input": {
+    "build": "split",
+    "settings": {
+     "gate": true,
+     "gate_node_path": true,
+     "cache": false,
+     "selected": "e1"
+    },
+    "engines": {
+     "e1": {
+      "binary": "/engines/e1/llama-server",
+      "exists": true
+     },
+     "e2": {
+      "binary": "/engines/e2/server",
+      "exists": true
+     }
+    },
+    "engine": {
+     "state": "running",
+     "opts": {
+      "model": "model-m",
+      "engine": "e1",
+      "engine_name": "llama.cpp",
+      "binary": "/engines/e1/llama-server",
+      "options": "ctx 8192",
+      "eligible": true
+     },
+     "unreported": false
+    },
+    "ops": [
+     {
+      "op": "acquire",
+      "holder": "gateNode"
+     },
+     {
+      "op": "release",
+      "holder": "gateNode",
+      "acquire_before_spawn": "queue"
+     },
+     {
+      "op": "release",
+      "holder": "queue",
+      "acquire_before_spawn": "gateNode"
+     },
+     {
+      "op": "read"
+     },
+     {
+      "op": "release",
+      "holder": "gateNode"
+     },
+     {
+      "op": "read"
+     }
+    ]
+   },
+   "expect": {
+    "effects": [
+     "stop model-m",
+     "stop pool slots",
+     "held",
+     "not held",
+     "stop pool slots",
+     "held",
+     "not held",
+     "stop pool slots",
+     "held",
+     "not held",
+     "start model-m on /engines/e1/llama-server",
+     "notice reloaded model-m e1"
+    ],
+    "reads": [
+     {
+      "enabled": true,
+      "installed": true,
+      "held": true,
+      "blocked": true,
+      "suspended_model_key": "model-m",
+      "last_signal_ago_ms": 0,
+      "holders": [
+       "gateNode"
+      ],
+      "claimed": true,
+      "loads_on_release": "model-m",
+      "deferred": null
+     },
+     {
+      "enabled": true,
+      "installed": true,
+      "held": false,
+      "blocked": false,
+      "suspended_model_key": null,
+      "last_signal_ago_ms": 0,
+      "holders": [],
+      "claimed": false,
+      "loads_on_release": null,
+      "deferred": null
+     }
+    ]
+   }
+  },
+  {
+   "id": "gg-066",
+   "note": "GPGS-C-010.4 a deferred load refused by a new render is kept and runs after that render, reported once",
+   "input": {
+    "build": "split",
+    "settings": {
+     "gate": true,
+     "gate_node_path": true,
+     "cache": false,
+     "selected": "e1"
+    },
+    "engines": {
+     "e1": {
+      "binary": "/engines/e1/llama-server",
+      "exists": true
+     },
+     "e2": {
+      "binary": "/engines/e2/server",
+      "exists": true
+     }
+    },
+    "engine": {
+     "state": "running",
+     "opts": {
+      "model": "model-m",
+      "engine": "e1",
+      "engine_name": "llama.cpp",
+      "binary": "/engines/e1/llama-server",
+      "options": "ctx 8192",
+      "eligible": true
+     },
+     "unreported": false
+    },
+    "ops": [
+     {
+      "op": "acquire",
+      "holder": "gateNode"
+     },
+     {
+      "op": "defer_load",
+      "opts": {
+       "model": "model-d",
+       "engine": "e1",
+       "engine_name": "llama.cpp",
+       "binary": "/engines/e1/llama-server",
+       "options": "ctx 8192",
+       "eligible": true
+      }
+     },
+     {
+      "op": "release",
+      "holder": "gateNode",
+      "acquire_before_spawn": "queue"
+     },
+     {
+      "op": "read"
+     },
+     {
+      "op": "release",
+      "holder": "queue"
+     },
+     {
+      "op": "read"
+     }
+    ]
+   },
+   "expect": {
+    "effects": [
+     "stop model-m",
+     "stop pool slots",
+     "held",
+     "deferred model-d",
+     "not held",
+     "stop pool slots",
+     "held",
+     "not held",
+     "start model-d on /engines/e1/llama-server reported",
+     "notice reloaded model-d e1"
+    ],
+    "reads": [
+     {
+      "enabled": true,
+      "installed": true,
+      "held": true,
+      "blocked": true,
+      "suspended_model_key": "model-d",
+      "last_signal_ago_ms": 0,
+      "holders": [
+       "queue"
+      ],
+      "claimed": true,
+      "loads_on_release": "model-d",
+      "deferred": null
+     },
+     {
+      "enabled": true,
+      "installed": true,
+      "held": false,
+      "blocked": false,
+      "suspended_model_key": null,
+      "last_signal_ago_ms": 0,
+      "holders": [],
+      "claimed": false,
+      "loads_on_release": null,
+      "deferred": null
+     }
+    ]
+   }
+  },
+  {
+   "id": "gg-067",
+   "note": "GPGS-C-010.5 suspended model on an engine no longer selected: not loaded, reported as a failed reload with its options",
+   "input": {
+    "build": "split",
+    "settings": {
+     "gate": true,
+     "gate_node_path": true,
+     "cache": false,
+     "selected": "e1"
+    },
+    "engines": {
+     "e1": {
+      "binary": "/engines/e1/llama-server",
+      "exists": true
+     },
+     "e2": {
+      "binary": "/engines/e2/server",
+      "exists": true
+     }
+    },
+    "engine": {
+     "state": "running",
+     "opts": {
+      "model": "model-m",
+      "engine": "e1",
+      "engine_name": "llama.cpp",
+      "binary": "/engines/e1/llama-server",
+      "options": "ctx 8192",
+      "eligible": true
+     },
+     "unreported": false
+    },
+    "ops": [
+     {
+      "op": "acquire",
+      "holder": "gateNode"
+     },
+     {
+      "op": "set",
+      "selected": "e2"
+     },
+     {
+      "op": "release",
+      "holder": "gateNode"
+     },
+     {
+      "op": "read"
+     }
+    ]
+   },
+   "expect": {
+    "effects": [
+     "stop model-m",
+     "stop pool slots",
+     "held",
+     "not held",
+     "reload failed model-m (ctx 8192): llama.cpp is no longer the selected engine"
+    ],
+    "reads": [
+     {
+      "enabled": true,
+      "installed": true,
+      "held": false,
+      "blocked": false,
+      "suspended_model_key": null,
+      "last_signal_ago_ms": 0,
+      "holders": [],
+      "claimed": false,
+      "loads_on_release": null,
+      "deferred": null
+     }
+    ]
+   }
+  },
+  {
+   "id": "gg-068",
+   "note": "GPGS-C-010.6 paused load on an engine no longer selected: paused text cleared, not loaded, reported as a failed reload",
+   "input": {
+    "build": "split",
+    "settings": {
+     "gate": true,
+     "gate_node_path": true,
+     "cache": false,
+     "selected": "e1"
+    },
+    "engines": {
+     "e1": {
+      "binary": "/engines/e1/llama-server",
+      "exists": true
+     },
+     "e2": {
+      "binary": "/engines/e2/server",
+      "exists": true
+     }
+    },
+    "engine": {
+     "state": "running",
+     "opts": {
+      "model": "model-m",
+      "engine": "e1",
+      "engine_name": "llama.cpp",
+      "binary": "/engines/e1/llama-server",
+      "options": "ctx 8192",
+      "eligible": true
+     },
+     "unreported": false
+    },
+    "ops": [
+     {
+      "op": "acquire",
+      "holder": "gateNode"
+     },
+     {
+      "op": "user_load",
+      "opts": {
+       "model": "model-p",
+       "engine": "e1",
+       "engine_name": "llama.cpp",
+       "binary": "/engines/e1/llama-server",
+       "options": "ctx 8192",
+       "eligible": true
+      }
+     },
+     {
+      "op": "set",
+      "selected": "e2"
+     },
+     {
+      "op": "release",
+      "holder": "gateNode"
+     },
+     {
+      "op": "read"
+     }
+    ]
+   },
+   "expect": {
+    "effects": [
+     "stop model-m",
+     "stop pool slots",
+     "held",
+     "paused model-p",
+     "not held",
+     "clear paused text",
+     "reload failed model-p (ctx 8192): llama.cpp is no longer the selected engine"
+    ],
+    "reads": [
+     {
+      "enabled": true,
+      "installed": true,
+      "held": false,
+      "blocked": false,
+      "suspended_model_key": null,
+      "last_signal_ago_ms": 0,
+      "holders": [],
+      "claimed": false,
+      "loads_on_release": null,
+      "deferred": null
+     }
+    ]
+   }
+  },
+  {
+   "id": "gg-069",
+   "note": "GPGS-C-010.7 GPGS-C-005.4 engine removed during the render: not loaded, reported as a failed reload with the engine gone text",
+   "input": {
+    "build": "split",
+    "settings": {
+     "gate": true,
+     "gate_node_path": true,
+     "cache": false,
+     "selected": "e1"
+    },
+    "engines": {
+     "e1": {
+      "binary": "/engines/e1/llama-server",
+      "exists": true
+     },
+     "e2": {
+      "binary": "/engines/e2/server",
+      "exists": true
+     }
+    },
+    "engine": {
+     "state": "running",
+     "opts": {
+      "model": "model-m",
+      "engine": "e1",
+      "engine_name": "llama.cpp",
+      "binary": "/engines/e1/llama-server",
+      "options": "ctx 8192",
+      "eligible": true
+     },
+     "unreported": false
+    },
+    "ops": [
+     {
+      "op": "acquire",
+      "holder": "gateNode"
+     },
+     {
+      "op": "engine_removed",
+      "engine": "e1"
+     },
+     {
+      "op": "release",
+      "holder": "gateNode"
+     }
+    ]
+   },
+   "expect": {
+    "effects": [
+     "stop model-m",
+     "stop pool slots",
+     "held",
+     "not held",
+     "reload failed model-m (ctx 8192): llama.cpp was updated or removed while ComfyUI was rendering, so the model was not loaded again. Load it from Models."
+    ],
+    "reads": []
+   }
+  },
+  {
+   "id": "gg-070",
+   "note": "GPGS-C-010.7 GPGS-C-005.4 engine moved to a binary that is missing: not loaded, reported as a failed reload with the engine gone text",
+   "input": {
+    "build": "split",
+    "settings": {
+     "gate": true,
+     "gate_node_path": true,
+     "cache": false,
+     "selected": "e1"
+    },
+    "engines": {
+     "e1": {
+      "binary": "/engines/e1/llama-server",
+      "exists": true
+     },
+     "e2": {
+      "binary": "/engines/e2/server",
+      "exists": true
+     }
+    },
+    "engine": {
+     "state": "running",
+     "opts": {
+      "model": "model-m",
+      "engine": "e1",
+      "engine_name": "llama.cpp",
+      "binary": "/engines/e1/llama-server",
+      "options": "ctx 8192",
+      "eligible": true
+     },
+     "unreported": false
+    },
+    "ops": [
+     {
+      "op": "acquire",
+      "holder": "gateNode"
+     },
+     {
+      "op": "engine_moved",
+      "engine": "e1",
+      "binary": "/engines/e1-b2/llama-server",
+      "exists": false
+     },
+     {
+      "op": "release",
+      "holder": "gateNode"
+     }
+    ]
+   },
+   "expect": {
+    "effects": [
+     "stop model-m",
+     "stop pool slots",
+     "held",
+     "not held",
+     "reload failed model-m (ctx 8192): llama.cpp was updated or removed while ComfyUI was rendering, so the model was not loaded again. Load it from Models."
+    ],
+    "reads": []
+   }
+  },
+  {
+   "id": "gg-071",
+   "note": "GPGS-C-010.7 a paused load whose engine was removed during the render is reported as a failed reload with the engine gone text",
+   "input": {
+    "build": "split",
+    "settings": {
+     "gate": true,
+     "gate_node_path": true,
+     "cache": false,
+     "selected": "e1"
+    },
+    "engines": {
+     "e1": {
+      "binary": "/engines/e1/llama-server",
+      "exists": true
+     },
+     "e2": {
+      "binary": "/engines/e2/server",
+      "exists": true
+     }
+    },
+    "engine": {
+     "state": "running",
+     "opts": {
+      "model": "model-m",
+      "engine": "e1",
+      "engine_name": "llama.cpp",
+      "binary": "/engines/e1/llama-server",
+      "options": "ctx 8192",
+      "eligible": true
+     },
+     "unreported": false
+    },
+    "ops": [
+     {
+      "op": "acquire",
+      "holder": "gateNode"
+     },
+     {
+      "op": "user_load",
+      "opts": {
+       "model": "model-p",
+       "engine": "e1",
+       "engine_name": "llama.cpp",
+       "binary": "/engines/e1/llama-server",
+       "options": "ctx 8192",
+       "eligible": true
+      }
+     },
+     {
+      "op": "engine_removed",
+      "engine": "e1"
+     },
+     {
+      "op": "release",
+      "holder": "gateNode"
+     },
+     {
+      "op": "read"
+     }
+    ]
+   },
+   "expect": {
+    "effects": [
+     "stop model-m",
+     "stop pool slots",
+     "held",
+     "paused model-p",
+     "not held",
+     "reload failed model-p (ctx 8192): llama.cpp was updated or removed while ComfyUI was rendering, so the model was not loaded again. Load it from Models."
+    ],
+    "reads": [
+     {
+      "enabled": true,
+      "installed": true,
+      "held": false,
+      "blocked": false,
+      "suspended_model_key": null,
+      "last_signal_ago_ms": 0,
+      "holders": [],
+      "claimed": false,
+      "loads_on_release": null,
+      "deferred": null
+     }
+    ]
+   }
+  },
+  {
+   "id": "gg-072",
+   "note": "GPGS-C-010.9 a refused reload whose holder releases after the guard stopped is not started and no reload failure is reported (only the existing stopping warning)",
+   "input": {
+    "build": "split",
+    "settings": {
+     "gate": true,
+     "gate_node_path": true,
+     "cache": false,
+     "selected": "e1"
+    },
+    "engines": {
+     "e1": {
+      "binary": "/engines/e1/llama-server",
+      "exists": true
+     },
+     "e2": {
+      "binary": "/engines/e2/server",
+      "exists": true
+     }
+    },
+    "engine": {
+     "state": "running",
+     "opts": {
+      "model": "model-m",
+      "engine": "e1",
+      "engine_name": "llama.cpp",
+      "binary": "/engines/e1/llama-server",
+      "options": "ctx 8192",
+      "eligible": true
+     },
+     "unreported": false
+    },
+    "ops": [
+     {
+      "op": "acquire",
+      "holder": "gateNode"
+     },
+     {
+      "op": "release",
+      "holder": "gateNode",
+      "acquire_before_spawn": "queue"
+     },
+     {
+      "op": "stop_guard"
+     },
+     {
+      "op": "release",
+      "holder": "queue"
+     }
+    ]
+   },
+   "expect": {
+    "effects": [
+     "stop model-m",
+     "stop pool slots",
+     "held",
+     "not held",
+     "stop pool slots",
+     "held",
+     "not held",
+     "warn reload failed: the daemon is stopping"
+    ],
+    "reads": []
+   }
+  },
+  {
+   "id": "gg-073",
+   "note": "GPGS-C-010.9 the guard stops before the refusal settles and the refusing holder has released: nothing starts again and nothing is reported",
+   "input": {
+    "build": "split",
+    "settings": {
+     "gate": true,
+     "gate_node_path": true,
+     "cache": false,
+     "selected": "e1"
+    },
+    "engines": {
+     "e1": {
+      "binary": "/engines/e1/llama-server",
+      "exists": true
+     },
+     "e2": {
+      "binary": "/engines/e2/server",
+      "exists": true
+     }
+    },
+    "engine": {
+     "state": "running",
+     "opts": {
+      "model": "model-m",
+      "engine": "e1",
+      "engine_name": "llama.cpp",
+      "binary": "/engines/e1/llama-server",
+      "options": "ctx 8192",
+      "eligible": true
+     },
+     "unreported": false
+    },
+    "ops": [
+     {
+      "op": "acquire",
+      "holder": "gateNode"
+     },
+     {
+      "op": "release",
+      "holder": "gateNode",
+      "acquire_before_spawn": "queue",
+      "stop_before_settle": true,
+      "release_before_settle": "queue"
+     }
+    ]
+   },
+   "expect": {
+    "effects": [
+     "stop model-m",
+     "stop pool slots",
+     "held",
+     "not held",
+     "stop pool slots",
+     "held",
+     "not held"
+    ],
+    "reads": []
    }
   }
  ]
