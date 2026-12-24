@@ -2947,4 +2947,153 @@ Status of RTMD-IMPL-CX-RP-1 after the integration: the Code (`readCodeBody`), ex
 - **Proposal:** one `jobWire(job)` in the job book that both `snapshot()` and `publish()` spread, a typed `MediaRunningJob` built by the job book for the queue snapshot (so `runningFrom` disappears), and the web's `runningOf` kept as the only parser at the wire boundary.
 - **Safety net:** the daemon's freeing-model progress suite and job lifecycle and snapshot suites under `src/media`, the web `mgen-events` suite and the Shell media status suites.
 - **Size and risk:** four daemon files, one web file; the event and snapshot shapes are a public contract, so the change must keep every field.
+## MGCH-R20-RP-1 (media-generation/chat): `ToolCallRecord` is declared twice
+
+- **Where:** `turbollm/src/chat/db.ts:425-463` and `turbollm/web/src/lib/chat-types.ts:35-50`; `turbollm/src/contract/chat.ts` already holds `ToolOutput` for the same reason.
+- **Problem:** one wire shape with two declarations, whose comments already differ (the web copy says `diff` is "not currently persisted", the daemon persists it). Breaks "one source of truth per piece of state".
+- **Evidence:** revision 20 adds `notRun` and `awaitingApproval` to the stored call; with two declarations one side can miss a field and the type checker cannot tell. The Details crash (MGCH-C-038.3) came from the same pattern.
+- **Proposal:** declare `ToolCallRecord` once in `src/contract/chat.ts`; `db.ts` and `chat-types.ts` re-export it. Planned as R3 of the revision 20 plan.
+- **Safety net:** daemon and web type checks; `contract.test.ts`.
+- **Size and risk:** three files, types only.
+- **Blocks this feature?** No (the plan does it as R3).
+
+## MGCH-R20-RP-2 (media-generation/chat): the approval executor reports outcomes as text and repeats its frame in seven branches
+
+- **Where:** `turbollm/src/tools/execute-with-approval.ts:113-185` (seven `await sink({ event: 'tool_call', data: { ..., status: 'done', result } })` branches: MCP refused, sandbox refused, refused before policy, Deny policy, unattended, budget run out, timeout, deny).
+- **Problem:** copy-paste of the terminal frame; the reason a call did not run exists only as result text, so callers cannot tell a deny from a stop or a timeout (the code-quality standard: one level of abstraction, no stringly-typed outcomes).
+- **Evidence:** a Stop during the wait is reported as "Denied by user." with `status: 'done'` (plan SB-10); revision 20 needs the reason as data and has to add it to three of these branches.
+- **Proposal:** a `GateOutcome` union (`ran`, `refused { reason }`, `not_run { reason: expired | declined | stopped }`) returned by one gate function, and one place that turns an outcome into the frame and the stored record.
+- **Safety net:** the executor's tests and `tool-approval.test.ts`, plus characterisation of each branch's frame and result text before the change.
+- **Size and risk:** one file and its two callers (`generation-core.ts`, routines' runner); shared by chat, routines and the External Chat API.
+- **Blocks this feature?** No.
+
+## MGCH-R20-RP-3 (media-generation/chat): no error boundary between a chat card and the page
+
+- **Where:** `turbollm/web/src/media/chat/MessageGenerations.tsx`, `GenerationCard.tsx`, `ResultDetails.tsx`; the chat screen has no boundary around a reply's parts.
+- **Problem:** a render error in one card unmounts the whole app (blank page), which the Details crash showed. Failure is not contained where it happens.
+- **Evidence:** MGCH-C-094 (the flat Details answer threw while rendering and blanked the page).
+- **Proposal:** a small error boundary per generation card that shows the card's own error text and logs the error; the shape check of MGCH-C-094 stays the first defence.
+- **Safety net:** a Vitest render of a card whose child throws.
+- **Size and risk:** one new component, one wrapper line.
+- **Blocks this feature?** No.
+
+## MGCH-R20-RP-4 (media-generation/chat): the approval registry is module-level mutable state
+
+- **Where:** `turbollm/src/tools/approval-gate.ts:16` (`const pending = new Map()`), read and written by `waitForToolApproval`, `resolveToolApproval` and `pendingToolApprovalName`.
+- **Problem:** hidden global state shared by every daemon instance in a process (tests boot several), not injected (the code-quality standard: every outbound effect and shared state behind an injected boundary).
+- **Evidence:** two test daemons in one process share pending approvals keyed only by `<convId>:<callId>`; the approval wait's timer is a bare `setTimeout`, so tests of the one-minute wait (MGCH-C-090, MGCH-C-092) must mock global timers.
+- **Proposal:** an `ApprovalRegistry` class with an injected clock, owned by `Deps`, passed to the executor and the approve route.
+- **Safety net:** the approval gate's tests and the approve route's tests.
+- **Size and risk:** the gate, the executor, the approve route, Code's ask mode (`code-session.ts`).
+- **Blocks this feature?** No.
+
+## MGCH-R20-RP-5 (media-generation/chat): the Details route builds its answer inline and reads the job as the owner
+
+- **Where:** `turbollm/src/chat/media/chat-media-routes.ts:32-49`; `turbollm/src/chat/media/chat-media-port.ts:77-79`.
+- **Problem:** an untyped wire answer built in the handler; the port offers only an owner read, so a route cannot ask with the caller's credential.
+- **Evidence:** the flat answer drifted from the web client's type unnoticed (MGCH-C-038.3); plan SB-8 (the owner's visibility for any reader).
+- **Proposal:** R1 of the plan types the answer; a `ChatMediaPort.statusFor(jobId, credential)` lets the route use the caller's visibility if the owner decides SB-8 is a bug.
+- **Safety net:** `api-details.test.ts` on the new shape.
+- **Size and risk:** two files.
+- **Blocks this feature?** No.
+
+## MGCH-R20-TA-RP-1 (media-generation/chat): the chat approval wait has no clock seam, so its tests mock the whole daemon's timers
+
+- **Where:** `turbollm/src/tools/approval-gate.ts:54-61` (`setTimeout(..., waitMs)` inside `waitForToolApproval`) and `turbollm/src/tools/execute-with-approval.ts:156-170` (`Date.now()` for `budget.waitedMs`); used by `turbollm/src/chat/media/test/test-support/not-run.ts` (`expireApproval`).
+- **Problem:** the wait's timer and its elapsed time read the global clock directly, not an injected boundary (standard: every outbound effect, including the clock, goes through an injected boundary).
+- **Evidence:** a wait of one minute is the shortest the settings take, so the flow checks of an expired call (MGCH-C-090, .091.3, .092.1, .092.4) enable `t.mock.timers` for `setTimeout` across the in-process daemon while the call reaches the gate, then reset it; every other timer the daemon arms in that window is mocked too and dropped at the reset. It works today only because nothing else the turn needs is timed in that window.
+- **Proposal:** give the chat turn's approval wait a clock port (a `ChatTurnsOptions`-style test option, or `Deps.clock`) that arms the timeout and reads elapsed time; the tests then end the wait through the port.
+- **Safety net:** `chat-routes.approval-wait.test.ts`, `execute-with-approval.test.ts`, `approval-gate.test.ts` and the new `tool-not-run.test.ts`, passing before and after.
+- **Size and risk:** two production files and the boot wiring; Code's ask mode shares `waitForToolApproval` (no limit there).
+- **Blocks this feature?** No.
+
+## MGCH-R20-TA-RP-2 (media-generation/chat): model-script reads a tool result by call ID only
+
+- **Where:** `turbollm/src/chat/media/test/test-support/model-script.ts` (`toolResultFor`, `toolResults`).
+- **Problem:** `toolResultFor(callId)` answers the first result with that ID in the last request that holds one, so two calls sharing an ID (MGCH-R20-SB-9) cannot be told apart through it; `tool-call-ids.test.ts` reads `toolResults()` by position instead.
+- **Evidence:** with call ID `call_0` used in two rounds, `toolResultFor('call_0')` answers the first call's result even after the second ran.
+- **Proposal:** key results by request index and position (`toolResultAt(request, position)`), and keep `toolResultFor` for the unique-ID case with an assertion that the ID is unique in that request.
+- **Safety net:** the tests that call `toolResultFor` (tool-approval, tool-lifecycle, tool-not-run, tool-withheld) passing before and after.
+- **Size and risk:** one test-support file.
+- **Blocks this feature?** No.
+
+## MGCH-R20-IMPL-RP-1 (media-generation/chat): `MessageBubble.tsx` holds the whole reply view in one file
+
+- **Where:** `turbollm/web/src/screens/chat/MessageBubble.tsx` (747 counted lines; `MessageBubble` has cognitive complexity 84 over 147 lines; `ToolCallCard` and `InlineToolStep` are above 15).
+- **Problem:** markdown rendering, tool cards, the live timeline, completed replies, edit mode, variants and research badges share one file, so each feature adds a branch to the same function (Biome `noExcessiveLinesPerFile`, `noExcessiveCognitiveComplexity` were already failing at base).
+- **Evidence:** revision 20 added the chat-reply image rule, not-run rows in reply order and the leading-card spacing there; each raised an existing finding (complexity 75 to 84, 723 to 747 lines).
+- **Proposal:** move `Markdown`/`ReplyMarkdown` to `screens/chat/Markdown.tsx`, tool rows to `screens/chat/tool-rows/`, and the completed-reply body (`text | segments | annotated`) to its own component chosen by a pure function.
+- **Safety net:** the `src/screens/chat` and `src/media/chat` Vitest suites and the mgch Playwright checks.
+- **Size and risk:** UI only, one screen; mechanical moves.
+- **Blocks this feature?** No.
+
+## MGCH-R20-IMPL-RP-2 (media-generation/chat): the approval executor grew three not-run branches
+
+- **Where:** `turbollm/src/tools/execute-with-approval.ts` (`executeToolCallWithApproval` complexity 51 to 70, 80 to 91 lines).
+- **Problem:** the not-run outcomes (`expired`, `declined`, `stopped`) are new branches beside the existing text-only ones; MGCH-R20-RP-2's `GateOutcome` would make them one return value.
+- **Evidence:** this revision added `answerNotRun` and three call sites to it.
+- **Proposal:** as MGCH-R20-RP-2.
+- **Safety net:** `execute-with-approval.test.ts`, `tool-not-run.test.ts`, `tool-withheld.test.ts`.
+- **Size and risk:** as MGCH-R20-RP-2.
+- **Blocks this feature?** No.
+
+## MGCH-R20-TA-RP-3 (media-generation/chat): the empty-reply extra pass overwrites the turn's usage
+
+- **Where:** `turbollm/src/chat/generation-core.ts` (the BUG-001 extra pass, `finalUsage = chunk.usage` inside its read loop, about line 1105).
+- **Problem:** the extra pass is a second engine request with no tools (`buildEngineRequest(..., 'none')`), yet its usage replaces the first round's, so the reply's stats (`promptTokens`, `genTokens`) describe a request the user never sees. One source of truth per piece of state is broken: the stats claim to be the turn's.
+- **Evidence:** the 49eab8c1 real-app check read "885+512 tokens" on a new Default agent chat as "the generate tools were not sent"; 885 is the extra pass's prompt (system prompt and user message, no tools) and 512 its output. The first round did offer the tools (`web-composer-paths.test.ts` MGCH-C-001.1 web composer path).
+- **Proposal:** keep the first round's usage as the turn's and record the extra pass separately (`stats.extraPass: { promptTokens, genTokens }`), or sum the two with the count of requests.
+- **Safety net:** a generation-core test with a scripted empty first round asserting the stored stats name both requests.
+- **Size and risk:** one function; the stats shape is read by the chat footer and the bench ledger (`bench_result{source:'chat'}`).
+- **Blocks this feature?** No.
+
+## MGCH-R20-TA-RP-4 (media-generation/chat): a chat request to mlx-lm with no max_tokens is cut at mlx-lm's 512-token default
+
+- **Where:** `turbollm/src/chat/generation-core.ts` (`buildEngineRequest`: no `max_tokens` when Settings has no cap, `clampMaxTokens`), with the MLX engine (`mlx_lm/server.py`, `--max-tokens` default 512).
+- **Problem:** "no cap" means "the engine's default", which is unlimited on llama-server and 512 on mlx-lm, so a thinking model's round ends mid-reasoning with no answer and no tool call. A hidden dependency on an engine default.
+- **Evidence:** on the owner's dev build, both requests of the new-chat turn (`a0f3518c`) ended after about 422 words of reasoning, cut mid-sentence; the reply was empty and the BUG-001 extra pass ran. The engine's `server.py` reads `max_tokens` from the body, else `--max-tokens` (default 512).
+- **Proposal:** when the turn has no cap, send the context room left (`ctxMax - promptTokens`) as `max_tokens` to engines whose default is finite (mlx, mlx-vlm), or start mlx-lm with `--max-tokens` set to the loaded context.
+- **Safety net:** a generation-core test asserting the request body for engine kind `mlx` carries a `max_tokens` when Settings has none.
+- **Size and risk:** request shaping for every MLX turn; routines and the gateway share `buildEngineRequest`.
+- **Blocks this feature?** No, but it makes MGCH-C-001 look broken on MLX models.
+
+## MGCH-R20-IMPL-RP-5 (media-generation/chat): the forced send's output is decided twice, and the command is parsed in two places
+
+- **Where:** `turbollm/src/chat/media/forced-routes.ts:39` (`output: output === 'auto' ? leadingCommand(text)?.command ?? 'image' : output`) and `:167`; `turbollm/src/chat/media/domain/send-route.ts` (`forcedOutput`); `turbollm/web/src/media/chat/composer-commands.ts` (`leadingCommand`, `LEADING_TOKEN = /^\/(\S+)(?:\s+|$)/`, against the daemon's `/^\/(image|video)(?=\s|$)/`).
+- **Problem:** `sendRoute` decides the forced output internally but returns only the mode, so the route handler re-derives the output from the text with its own fallback (`?? 'image'`), which is a second source of truth for the same decision. The web composer keeps its own command regex, which reads tokens differently from the API's (for example `/image\u00a0fox`).
+- **Evidence:** MGCH-C-010.1 (web composer body) came from the composer and the API reading the same send differently; a later change to `forcedOutput` would silently disagree with the `output` logged and stored by `freshSend`.
+- **Proposal:** `sendRoute` returns `output` on its `forced` route and the handlers use it; the composer's local check (MGCH-C-107) uses one shared command pattern exported from a module both packages import.
+- **Safety net:** `vectors-send-route.test.ts` extended with the output; `forced-output.test.ts`; `composer-commands` unit tests on the token edge cases.
+- **Size and risk:** two daemon files, one web file; the vector file is the test author's.
+- **Blocks this feature?** No.
+
+## MGCH-R20-TA-RP-5 (media-generation, parent): two definitions of "jobs queued" feed the status chip
+
+- **Where:** `turbollm/src/media/media-jobs.ts:54-67` (`queueSnapshot`: `queued: live.length - (running ? 1 : 0)`, `running` from `queue.runningId()`), `turbollm/src/media/queue/generation-queue.ts:44-46` (`waitingJobs`: jobs whose state is `queued`, the `mgen.queue` event's count), `turbollm/src/media/queue/job-runner.ts:37` (the runner's current job is set only once `runner.run` starts, after the backend start and the GPU free).
+- **Problem:** one piece of state (how many jobs wait) has two sources of truth that disagree while a job is `starting` or `freeing_gpu`: the snapshot counts it as queued and reports no running job, the event does not. The web reducer (`web/src/media/mgen-events.ts`) takes whichever came last, and `QueueStatus.publish` sends no new `mgen.queue` while its own count is unchanged, so a snapshot read during the start leaves the stale count shown.
+- **Evidence:** real-app run of media-generation/chat at 4ad434a5: the header chip read "Queued, 1 ahead · 1 queued" while the only job was starting (`status.running` null falls back to `mgen.stage.queued` with `ahead` filled from the global count, `web/src/media/mgen-status-text.ts:123`, `src/media/domain/status-view.ts:54`), and "1 queued" during the render.
+- **Proposal:** one queue count function in the queue (`waitingJobs`) used by both the snapshot and the event; the snapshot's `running` is the job that has left `queued`, whatever its state; the chip never fills `ahead` from the queue length.
+- **Safety net:** a parent node test on comfy-stub with autostart reading `/api/v1/status` and the `mgen.queue` events while the only job is `starting` and while it renders (MGEN-C-021, MGEN-C-080.3).
+- **Size and risk:** three parent files; every status reader (chip, panel, Settings > ComfyUI block, Android status) shares the shape.
+- **Blocks this feature?** No (parent-owned).
+
+## MGCH-R20-TA-RP-6 (media-generation/chat): the card turns an unknown step and total into 0, and freezes its live text at the stage change
+
+- **Where:** `turbollm/web/src/media/chat/card-view.ts:41` (`step: job.step ?? 0, total: job.total ?? 0`), `turbollm/web/src/media/chat/GenerationCard.tsx:28-36` (`cardJob`, same coercion) and `:46-50` (`useAnnounced` stores the text of the render where the state changed).
+- **Problem:** null used as a signal is coerced to a number the job never had, and the announcement copies a formatted stage text rather than deciding what to say from the job, so the parent's step-less stage-change event becomes "Rendering, step 0 of 0" in both the visible line and the live region, and the live region keeps it for the whole render.
+- **Evidence:** real-app run at 4ad434a5, step1.log: visible "Rendering, step 0 of 0" for three seconds before step 1, live region "Rendering, step 0 of 0" until Done.
+- **Proposal:** `CardJob.step` and `total` stay nullable; `cardView` answers the rendering stage without counts until the total is known (needs a spec decision on the text: the spec's only rendering string carries step and total); the announcement is chosen in `announcements.ts` from the job, not from rendered text.
+- **Safety net:** `card-stages.test.tsx` MGCH-C-071.3 (both tests), `card-view.vectors.test.ts`.
+- **Size and risk:** two chat web files.
+- **Blocks this feature?** No.
+- **Status (implementation of 4d3fef42):** the coercion is gone: `CardJob.step` and `total` stay undefined until the job reports them, `cardView` gives no rendering text without them and says so (`keepsEarlierStage`), and the card keeps its earlier stage line and announcement until the first step (SPEC-FEEDBACK MGCH-R20-IMPL-10). The announcement still copies formatted text in `GenerationCard.tsx` (`useShownStage`, `useAnnounced`), not a decision in `announcements.ts`; moving it there remains proposed.
+
+## MGCH-R20-IMPL-RP-7 (media-generation/chat): the card reads the stored part state through an unchecked cast
+
+- **Where:** `turbollm/web/src/media/chat/GenerationCard.tsx` `cardJob` (`part.lastState as CardJobState`, `job.state as CardJobState`), and the repeated `ReturnType<typeof useJobCard>` / `ReturnType<typeof useJobCard>['entry']` parameter types in the same file.
+- **Problem:** a value from storage and from the parent's snapshot is cast to the card's state union without a check (fail fast at the boundary); the hook's return type has no name, so every sub-component restates it.
+- **Evidence:** a stored part whose `lastState` is not one of the nine states (an older row, a typo in the daemon) reaches `cardView`'s exhaustive switch and makes `stageText` return undefined, which the card then renders as an empty stage, with no error anywhere.
+- **Proposal:** a `cardJobState(value: string): CardJobState` parser in `card-view.ts` that maps an unknown state to a visible failure; export `JobCard` as the named return type of `useJobCard`.
+- **Safety net:** a `card-view` unit test for an unknown stored state; `card-reopen.test.tsx`.
+- **Size and risk:** two chat web files.
 - **Blocks this feature?** No.

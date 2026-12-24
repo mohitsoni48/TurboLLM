@@ -28,6 +28,7 @@ const CHARS_PER_TOKEN = 4
 
 export interface OfferedTool {
   name: string
+  description?: string
   parameters: { type?: string; properties?: Record<string, unknown>; required?: string[] }
 }
 
@@ -55,6 +56,7 @@ export const UNSCRIPTED_REPLY = 'unscripted reply'
 export class ModelScript {
   readonly requests: ModelRequest[] = []
   private readonly scripts: ScriptStep[][] = []
+  private responder: ((request: ModelRequest) => ScriptStep[]) | null = null
   private readonly held = new Set<() => void>()
   private readonly waiters = new Set<{ count: number; resolve: () => void }>()
   private server: Server | null = null
@@ -90,6 +92,13 @@ export class ModelScript {
   /** Scripts the reply to the next engine request (one per round of a turn; scripts queue up in order). */
   next(...steps: ScriptStep[]): this {
     this.scripts.push(steps)
+    return this
+  }
+
+  /** Answers every request no queued script answers by what `respond` returns for it, so a model can react to the
+   *  request (a model that calls a tool again whenever the request still offers it, contract:mgch-withheld-tools). */
+  respondWith(respond: (request: ModelRequest) => ScriptStep[]): this {
+    this.responder = respond
     return this
   }
 
@@ -153,13 +162,14 @@ export class ModelScript {
     }
     const body = JSON.parse(raw) as { messages?: EngineMessage[]; tools?: { function: OfferedTool }[]; stream?: boolean }
     const messages = body.messages ?? []
-    this.requests.push({ at: Date.now(), messages, tools: (body.tools ?? []).map((t) => t.function), raw, images: imagesOf(messages) })
+    const request: ModelRequest = { at: Date.now(), messages, tools: (body.tools ?? []).map((t) => t.function), raw, images: imagesOf(messages) }
+    this.requests.push(request)
     for (const waiter of [...this.waiters]) {
       if (this.requests.length < waiter.count) continue
       this.waiters.delete(waiter)
       waiter.resolve()
     }
-    const steps = this.scripts.shift() ?? [{ text: UNSCRIPTED_REPLY }]
+    const steps = this.scripts.shift() ?? this.responder?.(request) ?? [{ text: UNSCRIPTED_REPLY }]
     if (body.stream === false) return this.answerWhole(req, res, steps)
     await this.answerStreamed(req, res, steps, messages)
   }

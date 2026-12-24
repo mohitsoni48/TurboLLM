@@ -92,7 +92,7 @@ export interface MessageView {
   variantGroup?: string | null
   isActive?: boolean
   stats?: Record<string, unknown>
-  toolCalls?: { id?: string; name?: string; status?: string; result?: unknown; error?: unknown }[]
+  toolCalls?: { id?: string; name?: string; status?: string; result?: unknown; error?: unknown; notRun?: string; awaitingApproval?: boolean }[]
   timeline?: unknown[]
   skillIds?: string[]
   generationParts?: GenerationPartView[]
@@ -114,9 +114,10 @@ export interface GenerationPartView {
   source?: Record<string, unknown>
 }
 
-/** One part of a message's `parts` view (vector `mgch_reply_parts`, camelCase on the wire). */
+/** One part of a message's `parts` view (vectors `mgch_reply_parts` and `mgch_unrun_call`, camelCase on the wire); a
+ *  `tool_call` part is a generate call that never ran (plan section 3: `callId`, `tool`, `prompt`, `status`). */
 export interface ReplyPartView {
-  type: 'text' | 'image' | 'video' | 'generation'
+  type: 'text' | 'image' | 'video' | 'generation' | 'tool_call'
   text?: string
   partId?: string
   jobId?: string | null

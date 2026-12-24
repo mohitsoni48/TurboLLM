@@ -1,6 +1,7 @@
 // The structured tool result a generate call returns to the model (MGCH-C-003, MGCH-C-005, MGCH-C-040.3, MGCH-C-101),
 // built from the parent's job record with its media items, or from a refusal (no job). Spelled in snake_case: it is
 // the JSON the model reads.
+import { SHOWN_NOTE } from './shown-note'
 
 export interface EndedJobMedia {
   id: string
@@ -56,6 +57,7 @@ function doneResult(job: EndedJob): Record<string, unknown> {
     length_s: resolved.length_s ?? null,
     workflow: job.workflow ?? null,
     shown_to_user: true,
+    note: SHOWN_NOTE,
   }
 }
 

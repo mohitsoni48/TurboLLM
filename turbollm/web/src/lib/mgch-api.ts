@@ -1,7 +1,8 @@
 // The requests media-generation/chat makes (plan section 5): a forced send and its turn, a part's Retry and Details,
 // a job's Cancel and status read, the model wait read, and a media item's view and file. Everything goes to the
 // daemon; nothing here addresses ComfyUI (MGCH-W-003).
-import type { JobSnapshot, MediaRecord, ModelWait, PartDetails } from '../media/chat/generation-types'
+import { type PartDetailsAnswer, readDetailsAnswer } from '../media/chat/details-answer'
+import type { JobSnapshot, MediaRecord, ModelWait } from '../media/chat/generation-types'
 import { ApiError, authHeaders } from './api'
 import { chatSseEvents } from './chat-api'
 import type { ChatFrame } from './chat-types'
@@ -107,8 +108,19 @@ export function retryPart(convId: string, messageId: string, partId: string): Pr
   return postJson(`${partUrl(convId, messageId, partId)}/retry`, {})
 }
 
-export function readPartDetails(convId: string, messageId: string, partId: string, signal?: AbortSignal): Promise<PartDetails> {
-  return readJson(`${partUrl(convId, messageId, partId)}/details`, withDeadline(signal))
+/** A Details read answered 200 with a body that does not hold the job record and the media records (MGCH-C-094.2). */
+export class DetailsUnreadable extends Error {
+  constructor() {
+    super('The details answer holds no job record and media records.')
+    this.name = 'DetailsUnreadable'
+  }
+}
+
+/** A part's Details: the job record and media records, checked; any other body fails the read like an error does. */
+export async function readPartDetails(convId: string, messageId: string, partId: string, signal?: AbortSignal): Promise<PartDetailsAnswer> {
+  const answer = readDetailsAnswer(await readJson<unknown>(`${partUrl(convId, messageId, partId)}/details`, withDeadline(signal)))
+  if (!answer) throw new DetailsUnreadable()
+  return answer
 }
 
 /** Asks the parent to cancel a job; answers the state it reports (MGCH-C-033). */

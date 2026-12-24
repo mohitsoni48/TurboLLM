@@ -419,3 +419,13 @@ How: `lib/reload-stream.ts` keeps the last reload event in the query cache under
 shows the newer of that event and the status read's `engine.reloadFailure`. A dismiss is saved in `localStorage`.
 `components/SettingRow.tsx` holds the General row layout's classes and the `data-part` markers.
 Evidence: the web reload notice and backend rows suites, and the row layout end-to-end test.
+## media-generation/chat revision 20 (`docs/dexter/media-generation-chat-web-typescript-plan.md`)
+
+### Markdown image sources checked with the platform URL parser (MGCH-C-095, MGCH-C-112)
+
+- **Decision:** a chat reply's markdown image loads only when `URL.canParse(src)` holds and the parsed URL's protocol is `http:` or `https:` with a host (`turbollm/web/src/screens/chat/markdown-image-source.ts`). Any other source renders its alt text through react-markdown's `img` component override, which is set only for chat replies (`ReplyMarkdown`).
+- **Why:** the WHATWG parser is what the browser itself uses for `src`, so a relative, protocol-relative, `data:`, `blob:` or `file:` source cannot slip through a hand-written pattern. No library is added.
+
+### The result frame bound in CSS (MGCH-C-093)
+
+- **Decision:** the frame's width is `min(100% + 2 × card inset, width at the height bound)` with `aspect-ratio`, and a negative side margin clamped to the card inset (`GenerationResult.tsx`, `frameStyle`). The column bound needs no measuring in script and holds on resize.

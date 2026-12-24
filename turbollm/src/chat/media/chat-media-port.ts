@@ -8,7 +8,9 @@ import type { Deps } from '../../deps'
 import { decideAccess, type MediaCredential } from '../../media/domain/access'
 import type { MediaEvent } from '../../media/events/media-event-hub'
 import { apiCredential, OWNER } from '../../media/http/credential'
+import { deletedView, mediaView } from '../../media/http/media-views'
 import { failureBody } from '../../media/http/refusal'
+import { denied } from '../../media/http/route-access'
 import type { MediaWiring } from '../../media/http/register-media'
 import type { SubmitOutcome } from '../../media/job-service'
 import type { MediaItem } from '../../media/store/media-repository'
@@ -76,6 +78,28 @@ export class ChatMediaPort {
 
   status(jobId: string): JobSnapshot | null {
     return this.media.module.jobs.status(jobId, OWNER) as JobSnapshot | null
+  }
+
+  /** The refusal the parent's job status read gives `credential`, or null when it may read jobs (MGCH-R20-SB-8). */
+  jobReadRefusal(c: Context, credential: MediaCredential): Response | null {
+    return denied(c, credential, 'status')
+  }
+
+  /** Job `jobId`'s record as the parent's job status read shows it to `credential`, or null when it does not. */
+  visibleJobRecord(jobId: string, credential: MediaCredential): Record<string, unknown> | null {
+    const snapshot = this.media.module.jobs.status(jobId, credential)
+    const record = snapshot?.record
+    return record !== null && typeof record === 'object' ? (record as Record<string, unknown>) : null
+  }
+
+  /** Each of the items `ids` names as the parent's media read answers it on this machine (MGCH-R20-SF-1); an ID the
+   *  store does not know is left out. */
+  mediaRecords(ids: readonly string[]): Record<string, unknown>[] {
+    return ids.flatMap((id) => {
+      const item = this.media.store.get(id)
+      if (!item) return []
+      return [this.media.store.repo.isLive(id) ? mediaView(item) : deletedView(item)]
+    })
   }
 
   cancel(jobId: string): Promise<string | null> {

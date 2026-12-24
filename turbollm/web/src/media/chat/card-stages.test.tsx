@@ -254,6 +254,42 @@ describe('the card for a screen reader', () => {
     expect(said.length, JSON.stringify(said)).toBeLessThanOrEqual(5)
   })
 
+  // The parent's job events for a ComfyUI render, as job-book.ts `publish` sends them: the stage change to rendering
+  // is sent when the job's state changes, before the backend reports its first step, so it carries no step, total or
+  // percent; each step then carries the whole-workflow percent (domain/percent.ts `workflowPercent`, four of the
+  // default text to image graph's seven nodes done before the sampler). The real-app run of 4ad434a5 (step1.log)
+  // showed this order: "Rendering, step 0 of 0" for three seconds, then steps 1 to 20 at 57 % to 71 %.
+  it('MGCH-C-071.3 the rendering announcement of a ComfyUI render states a step the job reached, not step 0 of 0', async () => {
+    const daemon = await openForcedReply(jobSnapshot(JOB_ID))
+    daemon.seed(chatMediaItem('m-1'))
+    const card = await findCard()
+    const region = inCard(card, 'mgch.card.live_region') as HTMLElement
+    const log = recordAnnouncements(card)
+    const total = 20
+    const comfyPercent = (step: number) => (100 * (4 + step / total)) / 7
+    const regionDuringSteps: string[] = []
+
+    try {
+      await publish(daemon, { ...jobSnapshot(JOB_ID), state: 'starting', stage: 'starting_backend' })
+      await publish(daemon, { ...jobSnapshot(JOB_ID), state: 'rendering', stage: 'rendering', step: null, total: null, percent: null })
+      for (let step = 1; step <= total; step++) {
+        await publish(daemon, renderingJob(JOB_ID, step, total, comfyPercent(step)))
+        regionDuringSteps.push(shownText(region))
+      }
+      await publish(daemon, { ...renderingJob(JOB_ID, total, total, comfyPercent(total)), state: 'saving', stage: 'saving' })
+      await publish(daemon, endedJob(JOB_ID, 'done', { mediaIds: ['m-1'] }))
+      await waitFor(() => expect(inCard(card, 'mgch.result.image') ?? screen.queryByTestId('mgch.result.image')).not.toBeNull(), { timeout: 2_000 })
+    } finally {
+      log.stop()
+    }
+
+    const reachedSteps = Array.from({ length: total }, (_, index) => chatText('mgen.stage.rendering', { step: index + 1, total }))
+    const rendering = log.announcements.filter((a) => chatPattern('mgen.stage.rendering').test(a.text))
+    expect(rendering, `one rendering announcement: ${JSON.stringify(log.announcements)}`).toHaveLength(1)
+    expect(reachedSteps, `the rendering announcement "${rendering[0]?.text}" names a step of the job`).toContain(rendering[0]?.text)
+    expect(regionDuringSteps.filter((text) => text === chatText('mgen.stage.rendering', { step: 0, total: 0 })), 'the live region while steps 1 to 20 render').toEqual([])
+  })
+
   it('MGCH-C-071.4 the card progress indicator exposes the whole percent 42 as its value with maximum 100', async () => {
     const daemon = await openForcedReply(jobSnapshot(JOB_ID))
     const card = await findCard()

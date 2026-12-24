@@ -1,6 +1,6 @@
 import type { GenerationPart, PartAddedFrame, PartDoneFrame, WaitingFrame } from '../media/chat/generation-types'
 
-import type { ToolOutput } from '@contract/chat'
+import type { NotRunReason, ToolOutput } from '@contract/chat'
 
 export interface MessageStats {
   promptTokens: number
@@ -50,13 +50,19 @@ export interface ToolCallRecord {
   diff?: string
   patch?: string
   firstChangedLine?: number
+  /** A generate call that never ran (MGCH-C-090, MGCH-C-091): why. */
+  notRun?: NotRunReason
 }
+
+export type { NotRunReason }
 
 export interface LiveToolCall {
   id: string
   name: string
   args: Record<string, unknown>
-  status: 'pending' | 'done' | 'error' | 'awaiting_approval'
+  /** `not_run`: a generate call that ended at the approval gate without running (`notRun` says why). */
+  status: 'pending' | 'done' | 'error' | 'awaiting_approval' | 'not_run'
+  notRun?: NotRunReason
   result?: string
   /** run_python only: the files the run handed back (images and downloads), as attachment references. */
   files?: string[]
@@ -223,7 +229,7 @@ export type ChatSseEvent =
   | { event: 'progress';  data: { phase: string; processed: number; total: number; pct: number; tps: number } }
   | { event: 'reasoning'; data: { delta: string } }
   | { event: 'delta';     data: { delta: string } }
-  | { event: 'tool_call'; data: { id: string; name: string; args: Record<string, unknown>; status: 'pending' | 'done' | 'error' | 'awaiting_approval'; result?: string; files?: string[]; outputs?: ToolOutput[]; notKept?: string[]; diff?: string; patch?: string; firstChangedLine?: number } }
+  | { event: 'tool_call'; data: { id: string; name: string; args: Record<string, unknown>; status: LiveToolCall['status']; notRun?: NotRunReason; result?: string; files?: string[]; outputs?: ToolOutput[]; notKept?: string[]; diff?: string; patch?: string; firstChangedLine?: number } }
   /** A note about this turn for the user: e.g. the loaded model cannot call tools, so none were sent. */
   | { event: 'notice';    data: { message: string } }
   /** `message`: the reply as the daemon saved it (null when it was deleted meanwhile). */

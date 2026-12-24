@@ -2601,3 +2601,114 @@ Raised while writing the seam plan (`docs/dexter/media-generation-web-typescript
 
 - **Built:** the job event, the job snapshot (status read and subscriber snapshot), the queue snapshot's `running` and the status's `running` carry `model`: the chat model's name while the job's state is `freeing_gpu`, and null in every other state (the field is always present). The status's top-level `model` is unchanged (the model being reloaded, while the phase is reloading). A job that runs while the gate node already holds the GPU never enters `freeing_gpu`, so its `model` stays null.
 - **Ask:** add `model` to the job event and snapshot shape in common.md (MGEN-C-041, MGEN-C-105) if it should be part of the contract other targets build to.
+## media-generation/chat · web-typescript (implementation contract revision 20, planning)
+
+Raised while planning the revision 20 criteria (docs/dexter/media-generation-chat-web-typescript-plan.md, section 5). Nothing below is built.
+
+### MGCH-R20-SF-1: Details media records name their type `type`, the parent's media read names it `media_type` (MGCH-C-038.3, MGCH-C-038.4, MGCH-C-094)
+
+- **Status:** Open. Blocks the media half of the Details answer and of the client's shape check.
+- **The conflict:** contract:mgch-details-shape requires the answer's `media` to equal the parent's media read (`media_i`, `GET /api/v1/media/:id`) and requires each received body, fed to `tools/reference/mgch_details_answer.py`, to give `shows`. The reference refuses a media record without `type` (`records_of`), and vectors `mgch_details_answer/da-001`, `da-002`, `da-011` use `type`. The parent's media read answers `media_type` and no `type` (`turbollm/src/media/http/media-views.ts` `mediaView`). Both observations cannot hold.
+- **Options:** (1) the Details answer carries the parent's view unchanged, and the reference and vectors read `media_type` (no daemon change beyond the route; spec change in chat validation). (2) The route adds `type` beside the parent's fields; then `media` is not equal to the media read field for field, so the check's equality becomes "every field of the media read, plus `type`". (3) The parent's media view gains `type` (parent-owned, another branch; every media read changes).
+
+### MGCH-R20-SF-2: A call awaiting approval after an earlier call of the same reply expired cannot happen (MGCH-C-090, MGCH-C-091, vector `mgch_unrun_call/uc-008`)
+
+- **Status:** Open. Does not block building; decides one vector and one reading.
+- **The conflict:** the reply's approval wait is shared by its calls (`turbollm/src/tools/execute-with-approval.ts` `ApprovalWaitBudget`): once it has run out, every later Ask call of the reply is answered at once with the no-answer result and never shows the bar. `uc-008` (flow:mgch-turn-end-awaiting-approval, "Concurrent") has `generate_image` expire and then `generate_video` pending at Stop in the same reply.
+- **Options:** (1) keep the shared wait; `uc-008`'s second call is answered at once and stored `expired`, and the plan reads "its approval wait runs out" (MGCH-C-090) as the reply's wait, so a call answered at once after it is `expired`. (2) The generate tools get a wait of their own per call (changes the existing approval flow for them, and the model can again hold the chat through repeated waits, which MGCH-C-092 limits per tool only).
+
+### MGCH-R20-SF-3: What the model receives for a call to a generate tool withheld for the rest of the turn (MGCH-C-092)
+
+- **Status:** Open. Blocks only that branch.
+- **The question:** a withheld tool is not offered, but a model can still name it (small models do). The spec says no further approval request appears; it does not say what the call is answered with or how its row reads.
+- **Options:** (1) answer at once with the result of the earlier not-run call (no-answer or denied) and store the row with the same not-run state; (2) answer as a tool the turn does not offer (`Error: unknown tool "generate_image"`, as an unlisted tool is answered today) with an error row; (3) a new model-facing text saying the user did not run it earlier in this turn.
+
+### MGCH-R20-SF-4: The "visible top" of a text reply in measure:mgch-reply-spacing (MGCH-C-093.5)
+
+- **Status:** Open. Blocks the exact card offset.
+- **The question:** the check compares the gap above a card's visible box with the gap above the text reply's "visible box, the painted extent of the element (border or first painted content)". For text, the element's box and the first line's ink differ by the half-leading and the glyph's internal space (about 5 to 8 px at 15 px type with line height 1.7).
+- **Options:** (1) the `chat.reply.text` element's box (the card then has no top margin when it leads the reply); (2) the first line's ink box (the card is offset by the measured difference, which changes with font and zoom).
+
+### MGCH-R20-SF-5: Which renders MGCH-C-112's image rule covers
+
+- **Status:** Open. Does not block chat replies.
+- **The question:** MGCH-C-112 applies the rule in "the shared reply renderer". That component (`Markdown` in `turbollm/web/src/screens/chat/MessageBubble.tsx`) also renders folder file previews (`folder-files/FilePreview.tsx`), routine run results (`RoutineEditPage.tsx`) and Code transcripts (`CodeTranscript.tsx`). A folder's README with `![diagram](docs/diagram.png)` shows a broken image today and would show its alt text.
+- **Options:** (1) every use of `Markdown` (one rule, the plan's default); (2) chat and Code replies only, through a prop.
+
+### MGCH-R20-SF-6: How the "error" run of flow:mgch-turn-end-awaiting-approval ends the turn (MGCH-C-091, vector `uc-007`)
+
+- **Status:** Open. Test seam question.
+- **The question:** while a call awaits approval the turn has no engine request in flight (`turbollm/src/chat/generation-core.ts` waits in `executeToolCallWithApproval` between rounds), so the harness cannot make "the engine end the reply with an error while the bar is shown". The only ways a turn ends during the wait are its abort controller (Stop, deleting the chat, an engine stop) or the process ending.
+- **Options:** (1) the run stands for an engine stop (the engine's kill switch aborting live turns) and observes the same `stopped` state; (2) the harness makes the sink throw; (3) drop the run, as Stop and restart already cover the turn ending during the wait.
+
+## media-generation/chat · web-typescript (implementation, contract revision 20)
+
+Raised while building on `fix/media-chat-web-typescript` (tests at `609e81ef`). The owner's clarify answers SF-1 to SF-6, SB-8 and SB-9 are built as decided; the items below are what building met.
+
+### MGCH-R20-IMPL-1: CHEF-C-070.2 pins the old flat Details answer (conflicts with MGCH-C-038.3)
+
+- **Status:** Open. One existing test fails by design.
+- **The conflict:** `turbollm/src/chat/test/chef-workflow-details.characterisation.test.ts:35` reads `body.workflow_name` and `body.workflow_version` from the flat Details answer. MGCH-C-038.3 (and SF-1) makes the answer `{job, media}`, so the same facts are now at `job.workflow.name` and `job.workflow.version`, and the test reads `undefined`. It passes at `609e81ef` and fails on the candidate. The CHEF-C-070.3 failures in the same run are git-ancestry checks that fail at `609e81ef` too.
+- **Options:** (1) the chat-engine-fixes owner updates the characterisation test to read `job.workflow` (the facts it pins are unchanged); (2) keep a flat copy of the fields in the answer (MGCH-C-038.3 forbids anything but `job` and `media`).
+
+### MGCH-R20-IMPL-2: the request key format is pinned, so SB-9 adds a position only when the call ID repeats
+
+- **Status:** Open. Built as described; confirm or change.
+- **The conflict:** `turbollm/src/chat/media/test/tool-lifecycle.test.ts:36` pins `request_key` to `chat:<chat>:<reply>:<callId>`. SB-9 says the key includes the message and the call position.
+- **Built:** the key keeps `chat:<chat>:<reply>:<callId>` for a call ID used once in the reply; an empty ID, or an ID already submitted in the reply, gets `#<n>` (its position among the reply's generate calls) appended, so two calls never share a job (`turbollm/src/chat/media/generate-tools.ts`, `callKey`). Part IDs follow the same key.
+- **Options:** (1) keep this; (2) always append the position and update the lifecycle test's expected key.
+
+### MGCH-R20-IMPL-3: the not-run hooks are a separate port, not members of `TurnTool` (plan R2)
+
+- **Status:** Informational.
+- **Why:** `turbollm/src/tools/turn-tool.test.ts:36` pins `TurnTool`'s members to `definition`, `name`, `run`. The not-run hooks (`withheldResult`, `awaitingApproval`, `notRun`) are in `NotRunTurnTool` (`turbollm/src/tools/not-run-tool.ts`), which extends `TurnTool`; the executor checks for it with `showsNotRun`. Other tools keep their existing frames unchanged.
+
+### MGCH-R20-IMPL-4: the stored not-run fields extend `ToolCallRecord` and are not added to it
+
+- **Status:** Informational.
+- **Why:** `turbollm/src/ext/dto.test.ts:16` builds a `Required<ToolCallRecord>` and maps every field to the External Chat API. Adding `notRun` and `awaitingApproval` to `ToolCallRecord` would put them on that API. They are on `GatedToolCallRecord` in `turbollm/src/chat/db.ts`, which the chat turn stores; the External API DTO is unchanged. This also means plan R3 (one `ToolCallRecord` declaration, MGCH-R20-RP-1) was not done here.
+
+### MGCH-R20-IMPL-5: how a video's length and its items' durations read in Details (MGCH-C-038.4)
+
+- **Status:** Open. Presentation choice.
+- **Built:** one Length row: the job's `length_s` in the locale's number format, then each media item's `duration_s` in parentheses with at most two fraction digits, for example `4 (4.04)`. With no `length_s` only the durations show.
+- **Options:** keep this, or name a format (separate Duration row per item, seconds unit text).
+
+### MGCH-R20-IMPL-6: Details reads media from this daemon only
+
+- **Status:** Open. Does not block.
+- **Built:** the `media` records of a Details answer come from this daemon's media store (the live item, or its deleted view). An item a forwarding device holds only on its host is not read again from the host for Details. SF-1 says the records equal "the parent media read"; on a forwarding device that read goes to the host.
+- **Question:** should a forwarding device's Details read media records from the host?
+
+### MGCH-R20-IMPL-7: the result frame reaches over the card's padding to meet the column bound (MGCH-C-093.1, MGCH-C-093.3)
+
+- **Status:** Open. Design choice to confirm.
+- **The conflict:** measure:mgch-result-frame takes the column as the assistant message's content width. The card's 12 px padding and 1 px border make its content box 26 px narrower, so a frame inside it cannot reach the reference width (it measured 678 px against 704 px at 1440 and 332 px against 358 px at 390).
+- **Built:** a frame wider than the card's content box reaches out over the card's padding and border, evenly on both sides, up to the card's outer edges (`turbollm/web/src/media/chat/GenerationResult.tsx`, `frameStyle`; `MGCH_CARD_INSET_PX` in `result-frame.ts`). A wide image therefore spans the card edge to edge. A frame that fits, such as a portrait result at the height bound, stays inside the padding.
+- **Options:** (1) keep edge-to-edge media in the card; (2) the check measures the card's content box as the column; (3) the card loses its side padding.
+
+### MGCH-R20-IMPL-8: the engine-error end of a waiting turn is reachable only through the test hook
+
+- **Status:** Informational, per SF-6.
+- **Built:** `turbollm/src/chat/turn-test-hooks.ts` (`endTurnWithEngineError`) aborts the waiting turn with an `EngineStreamError`. `generation-core.ts` treats an abort whose reason is that error as an engine failure, not a Stop. No production path aborts a turn with that reason today, so the branch exists for the hook's run of flow:mgch-turn-end-awaiting-approval.
+
+### MGCH-R20-IMPL-9: a leading command in a send with output `image` or `video` (MGCH-C-010.1 web composer body, MGCH-C-020)
+
+- **Status:** Open. Spec wording to update; the built behaviour follows the coordinator's brief and the existing MGCH-C-020 text.
+- **The gap:** MGCH-C-103 strips a leading `/image ` or `/video ` only with output `auto`, and MGCH-C-020 says output `image` or `video` uses "the message text as prompt". The web composer posts the typed text with the command and `output: 'image'`, so on 49eab8c1 the job prompt was `/image a red fox`.
+- **Built (`turbollm/src/chat/media/domain/send-route.ts`, `explicitOutputPrompt`):** with output `image` or `video`, a leading command naming that same output (as `leadingCommand` reads it) is not part of the prompt: `/image a red fox` with output `image` gives prompt `a red fox`; `/image` alone with output `image` is refused with `invalid_input` on `prompt`, as `/image` alone is with `auto` (MGCH-C-011.2). The stored user message still reads as typed (MGCH-C-010.3).
+- **Mismatched case:** a leading command naming the other output (`/video waves` with output `image`) is kept as text: the explicit output decides the kind and the whole trimmed text is the prompt, as MGCH-C-020 reads today. No client sends this (the web composer derives `output` from the command). Options: (1) keep the text as is (built); (2) strip any leading command and keep the explicit output; (3) refuse with `invalid_input` on `output`.
+- **Proposed spec change:** MGCH-C-103: "With output `image` or `video`, a leading command naming the same output is not part of the prompt." and a vector in `mgch_send_route` for `/image a red fox` with output `image` and for the mismatched case.
+
+### MGCH-R20-IMPL-10: what a card shows between the change to rendering and the first step (MGCH-C-030.2, MGCH-C-071.3, MGCH-C-109)
+
+- **Status:** Open. Spec wording to confirm; the built behaviour follows the coordinator's brief.
+- **The gap:** the parent sends the change to `rendering` before the backend reports a step (`turbollm/src/media/queue/job-book.ts`), so that snapshot carries no step and total. The only approved rendering text, `string:mgen.stage.rendering`, names both. On 4ad434a5 the card turned the missing numbers into 0 and showed and announced "Rendering, step 0 of 0", the live region keeping it for the whole render.
+- **Built (`turbollm/web/src/media/chat/card-view.ts` `keepsEarlierStage`, `GenerationCard.tsx` `useShownStage`, `useAnnounced`):** no approved string without counts exists, so a rendering snapshot without step and total has no stage text of its own. The card keeps the stage line it showed before (for example `string:mgen.stage.starting_backend`) until the first step arrives, then shows `string:mgen.stage.rendering` with that step and total. The live region announces the rendering stage once, at that first step, with the first step's text. A card opened on a rendering job that has not reported a step yet (nothing shown before) shows no stage line until the step arrives; the title, percent and Cancel are unchanged.
+- **Options:** (1) keep this; (2) add a string such as `mgen.stage.rendering_started` ("Rendering") to the parent's strings, shown and announced at the stage change, then the counted text from the first step on (the announcement stays one per stage).
+
+### MGCH-R20-IMPL-11: Enter on a command typed in full, and the suggestion list after the needs-prompt notice (MGCH-C-011.2)
+
+- **Status:** Informational.
+- **Built (`turbollm/web/src/media/chat/useComposerCommands.ts`, `listKeyOf`, `isTypedInFull`):** while the `/` list is open, Enter on the highlighted `/image` or `/video` entry when the composer already holds exactly that command is the composer's, not the list's: the message goes to the send check, which shows `string:mgch.command.needs_prompt` and sends nothing. Enter on a partial token (`/ima`) still chooses the entry and inserts `/image `. Tab, the arrows and Escape are unchanged.
+- **Also built (owner-reported, no criterion):** while the needs-prompt or one-image notice shows for the composer's text, the suggestion list is closed, so it no longer stays open over the reply; editing the text clears the notice and the list follows the text again.
