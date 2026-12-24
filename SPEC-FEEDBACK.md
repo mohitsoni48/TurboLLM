@@ -2485,3 +2485,60 @@ Raised while planning the revision 26 criteria (docs/dexter/media-generation-gal
 - **Status:** Informational.
 - **The note:** "Media renders the same sidebar through `components/WorkspaceTwoColumnShell.tsx` … so the two toolbars already hold the same controls" (`validation/checks.md:45`).
 - **The code:** Media's toolbar has no Import, because the shell does not pass `onImport` (see MGGL-R26-SF-1). flow:mggl-web-list-toolbar's "every toolbar control present in Chat is present in Media" fails on the shipped build for that reason, as well as for the field width the note does name.
+
+## media-generation/gallery · web-typescript (implementation, contract revision 26)
+
+Raised while building revision 26 against the test author's tests at `49540282`. Six Vitest tests still fail. The
+entries below explain why the product was not bent to them.
+
+### MGGL-R26-IMPL-1: gallery-viewer.test.tsx expects the chat title in the origin row (MGGL-C-006.1, MGGL-C-066.4)
+
+- **Test:** `web/src/media/gallery/gallery-viewer.test.tsx:64` has `expect(field(viewer, 'origin')).toContain('Trip ideas')` for an item made in a chat.
+- **Spec:** MGGL-C-066 puts the chat title on the `string:mggl.viewer.chat` row (`mggl.viewer.chat`). The origin row `string:mggl.viewer.origin` appears only for an item with no chat, in place of the chat row (MGGL-C-066.4). `gallery-viewer-rows.test.tsx` checks it that way.
+- **Built:** the chat row. The plan's section 6 list of tests to update missed this one.
+- **Asked:** update the test to read `mggl.viewer.chat`.
+
+### MGGL-R26-IMPL-2: gallery-a11y C-060.1 and gallery-tile-menu C-065.5 disagree on Tab from a tile
+
+- **Test:** `gallery-a11y.test.tsx:47` expects the next Tab from the focused tile to leave every tile. `gallery-tile-menu.test.tsx` (MGGL-C-065.5, "reachable by keyboard from its tile") expects Tab from the tile to reach that tile's menu button.
+- **Built:** the tab-stop tile's menu button is in the tab order (`tabIndex` 0), the others' are not. MGGL-C-065.5 passes and C-060.1's last step fails.
+- **Asked:** C-060.1's step should expect the menu button of the same tile, or leave the tile only after it.
+
+### MGGL-R26-IMPL-3: gallery-filters C-002.4 looks for the All item without opening the chat filter (MGGL-C-064)
+
+- **Test:** `gallery-filters.test.tsx:110` calls `findIn(tab.root, 'mggl.filter.chat.all')` with the filter closed.
+- **Built:** MGGL-C-064 asks for a themed list control with no native select. Its items, All among them, exist only while the list is open (Radix menu). The trigger shows "All chats" as its value.
+- **Asked:** open `mggl.filter.chat` first, or read the trigger's value.
+
+### MGGL-R26-IMPL-4: gallery-header-counts C-063.1 and C-063.4 run a word-boundary pattern over textContent
+
+- **Test:** `itemCountsOn` matches `/\b\d[\d,]* items?\b/g` against the `textContent` of `mggl.screen`.
+- **Problem:** `textContent` joins neighbouring elements with no separator. The storage figure "… used by 1 item" is followed directly by the type filter's legend "Type", so the text reads "1 itemType" and `\b` after "item" fails. Any real header with an element after the figure fails the same way. checks.md's `collectText` means visible text, where block elements are separate.
+- **Built:** the figure as the spec words it, in its own `<p>`. Nothing was added only to put whitespace into `textContent`.
+- **Asked:** collect the text per element (each text node or element joined with a space) before matching.
+
+### MGGL-R26-IMPL-5: `mggl.tile.menu_label` is not in common.md's Strings table, so C-061.1 flags it
+
+- **Test:** `gallery-strings.test.tsx` (MGGL-C-061.1) builds its marker catalogue from common.md's Strings table. The owner's SF-2 decision added `mggl.tile.menu_label` ("More actions for {title}"), which the table does not have yet, so "More actions for" shows as unmarked text.
+- **Built:** the key in `mggl-strings.ts`, as decided.
+- **Asked:** add the key to the Strings table (or to the test's catalogue).
+
+### MGGL-R26-IMPL-6: placeholderFits subtracts the field's padding twice in Chrome (MGGL-W-005.1)
+
+- **Helper:** `web/e2e/mggl/test/mggl-layout.ts` `placeholderFits` takes `field.clientWidth - paddingLeft - paddingRight`.
+- **Problem:** for an `<input>` Chrome reports `clientWidth` without the padding. A 103 px field with 1 px borders and 24 + 6 px padding reads `clientWidth` 71, not 101. The test's own reference split (`searchMinimum`) counts the padding once, so the two judges disagree by the padding.
+- **Built:** the split follows the reference. The field's padding is now small (`pl-5 pr-0.5`, a 12 px icon), so both judges hold at every layout the test runs. A wider padding would fail the helper while the placeholder is visibly whole.
+- **Asked:** use `getBoundingClientRect().width` minus borders and padding.
+
+### MGGL-R26-IMPL-7: The tile column minimum is an implementation choice (MGGL-C-065, MGGL-C-003.1)
+
+- **Spec:** no value for tile width.
+- **Found:** at 390 x 844 with the old 180 px minimum the grid has one 358 px column. The fourth band tile then lies outside `value:mggl.prefetch_screens`, and `mggl-tile.e2e.ts` expects its thumbnail without scrolling.
+- **Built:** a 170 px minimum, so a phone-width window shows two columns. Columns are whole pixels (`GalleryGrid.tsx` `tileColumns`), so a thumbnail's edges are not half-covered. The viewer's media area is laid on whole pixels too (`viewer-frame.ts` `wholePixelFrame`).
+- **Asked:** confirm, or give a tile size.
+
+### MGGL-R26-IMPL-8: Notes on the decisions as built
+
+- **SB-3:** built as "the chosen chat is no longer among the chat options". It resets to All chats when the chat is deleted, and also when every item of that chat is deleted, because the options list only chats that have media.
+- **SF-2:** `{title}` is the tile's accessible name. While the tile is blurred, that is the blur's hidden name, so the label never reveals the prompt.
+- **Suspected bug (SF-1):** Media's Import reads a JSON file's model in the page while the upload runs. If that read ends after the upload has finished and the chat has opened, the model-mismatch line is not passed on. Chat's own Import shows it whenever it arrives. Rare on small files. Not fixed: it needs a shared import state that outlives the route.

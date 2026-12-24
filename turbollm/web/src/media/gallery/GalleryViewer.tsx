@@ -11,7 +11,7 @@ import { requestMediaAddress } from '../../lib/mggl-api'
 import { browserLocale } from '../mgen-strings'
 import { isDeletedItem } from './gallery-list'
 import { tileLabel } from './gallery-text'
-import { useMgglText } from './mggl-strings'
+import { useMgglCountText, useMgglText } from './mggl-strings'
 import { saveFromAddress } from '../../lib/save-from-address'
 import { addressRefusalText } from './transfer-address'
 import { pageTimeZone, useGalleryItem } from './use-gallery-queries'
@@ -38,6 +38,7 @@ function useDeletedAtOpen(mediaId: string, item: GalleryItemAnswer | undefined):
 
 export function GalleryViewer({ mediaId, unreachableHost, previous, next, onClose, onOpenInChat, onAskDelete }: ViewerProps) {
   const t = useMgglText()
+  const count = useMgglCountText()
   const item = useGalleryItem(mediaId).data
   const deletedAtOpen = useDeletedAtOpen(mediaId, item)
   const [failure, setFailure] = useState<{ mediaId: string; text: string } | null>(null)
@@ -59,7 +60,7 @@ export function GalleryViewer({ mediaId, unreachableHost, previous, next, onClos
           aria-describedby={undefined}
           className="fixed inset-4 z-50 flex flex-col gap-3 overflow-y-auto rounded-[var(--radius-lg)] border border-border bg-panel p-4 shadow-[var(--shadow-2)] focus:outline-none md:inset-10"
         >
-          <DialogPrimitive.Title className="sr-only">{item ? tileLabel(t, item, browserLocale()) : t('mggl.title')}</DialogPrimitive.Title>
+          <DialogPrimitive.Title className="sr-only">{item ? tileLabel(t, count, item, browserLocale()) : t('mggl.title')}</DialogPrimitive.Title>
           <ViewerNavigation previous={previous} next={next} onClose={onClose} />
           {item && <ViewerBody item={item} unreachableHost={unreachableHost} deletedAtOpen={deletedAtOpen} actions={{ download, onOpenInChat, onAskDelete }} />}
           {error !== null && (

@@ -6,16 +6,15 @@ import { useState } from 'react'
 import type { GalleryItem, GalleryItemAnswer } from '@contract/media-gallery'
 import { WorkspaceTwoColumnShell } from '../../components/WorkspaceTwoColumnShell'
 import { markDeleted } from '../../lib/mggl-stream'
-import { browserLocale, formatCount } from '../mgen-strings'
 import { GalleryContent } from './GalleryContent'
 import { GalleryDeleteDialog } from './GalleryDeleteDialog'
 import { GalleryHeader } from './GalleryHeader'
 import { GalleryViewer } from './GalleryViewer'
-import { useMgglText } from './mggl-strings'
+import { useMgglCountText } from './mggl-strings'
 import { useOpenInChat } from './open-in-chat'
 import { useViewerRoute } from './use-viewer-route'
 import { useGalleryAnnouncer } from './use-gallery-announcer'
-import { useGalleryItems } from './use-gallery-queries'
+import { useChatOptions, useGalleryItems } from './use-gallery-queries'
 import { type GallerySelection, useGallerySelection } from './use-gallery-selection'
 import { useMediaHost } from './use-media-host'
 import type { GalleryFilters } from './filter-state'
@@ -24,15 +23,15 @@ const ALL: GalleryFilters = { type: 'all', chat: null }
 const keyOf = (filters: GalleryFilters) => `${filters.type}/${filters.chat ?? ''}`
 
 export default function MediaGalleryScreen() {
-  const t = useMgglText()
-  const [filters, setFilters] = useState<GalleryFilters>(ALL)
+  const countText = useMgglCountText()
+  const [filters, setFilters] = useChosenChatKept(useState<GalleryFilters>(ALL))
   const { query, items, count } = useGalleryItems(filters)
   const host = useMediaHost()
   const selection = useGallerySelection(items.map((item) => item.id))
   const viewer = useViewerRoute(items)
   const openInChat = useOpenInChat()
   const counted = query.isPending ? null : count
-  const announcer = useGalleryAnnouncer(keyOf(filters), counted === null ? null : t('mggl.result_count', { count: formatCount(counted, browserLocale()) }))
+  const announcer = useGalleryAnnouncer(keyOf(filters), counted === null ? null : countText('mggl.result_count', counted))
 
   const changeFilters = (next: GalleryFilters) => {
     if (keyOf(next) === keyOf(filters)) return
@@ -40,7 +39,7 @@ export default function MediaGalleryScreen() {
     announcer.filtersChanged(keyOf(next))
   }
   const deleting = useDeleting(items, selection, (ids) => {
-    announcer.say(t('mggl.deleted_announce', { count: formatCount(ids.length, browserLocale()) }))
+    announcer.say(countText('mggl.deleted_announce', ids.length))
     if (viewer.mediaId !== null && ids.includes(viewer.mediaId)) viewer.close()
   })
   const actions = { download: viewer.download, openInChat: (item: GalleryItem) => void openInChat(item), askDelete: deleting.ask }
@@ -69,7 +68,7 @@ export default function MediaGalleryScreen() {
           onOpen={viewer.open}
         />
         <div role="status" aria-live="polite" className="sr-only">
-          {announcer.message}
+          <span key={announcer.announcement.sequence}>{announcer.announcement.text}</span>
         </div>
       </div>
       {viewer.mediaId !== null && (
@@ -86,6 +85,18 @@ export default function MediaGalleryScreen() {
       {deleting.items.length > 0 && <GalleryDeleteDialog items={deleting.items} onClose={deleting.cancel} onDeleted={deleting.done} />}
     </WorkspaceTwoColumnShell>
   )
+}
+
+/** The filters, with a chosen chat that left the chat filter's options (it was deleted) reset to every chat (SB-3), so
+ *  the filter never reads "All chats" while it still narrows the list to a chat that is gone. */
+function useChosenChatKept([filters, setFilters]: [GalleryFilters, (filters: GalleryFilters) => void]): [GalleryFilters, (filters: GalleryFilters) => void] {
+  const options = useChatOptions().data
+  if (filters.chat !== null && options !== undefined && !options.some((option) => option.id === filters.chat)) {
+    const reset = { ...filters, chat: null }
+    setFilters(reset)
+    return [reset, setFilters]
+  }
+  return [filters, setFilters]
 }
 
 /** The items a delete confirmation is open for: the selection when the item asked about is in it, else that item. */

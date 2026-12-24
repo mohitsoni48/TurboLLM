@@ -2813,6 +2813,7 @@ Status of RTMD-IMPL-CX-RP-1 after the integration: the Code (`readCodeBody`), ex
 - **Safety net:** `web/src/screens/chat/list-toolbar-layout.test.ts`, `web/src/media/gallery/gallery-media-import.test.tsx`, the Chat import tests and `web/e2e/mggl/test/mggl-sidebar.e2e.ts`.
 - **Size and risk:** one file split in two, plus the Media shell. Low to medium.
 - **Blocks this feature?** No, but it is the natural place to build MGGL-W-005.
+- **Status (implementation, revision 26):** done. `web/src/screens/chat/SidebarListToolbar.tsx` is the one expanded toolbar, fed by `list-toolbar-layout.ts`, and used by Chat and Media. The collapsed rail keeps its own short column of icon buttons.
 
 ## MGGL-R26-RP-6: Each browser test stack boots its own daemon and Vite server with copied code
 
@@ -2822,4 +2823,23 @@ Status of RTMD-IMPL-CX-RP-1 after the integration: the Code (`readCodeBody`), ex
 - **Proposal:** one `e2e/shared/daemon-stack.ts` taking the entry file, ready prefix, port and extra environment, used by both stacks.
 - **Safety net:** the two stacks' own suites.
 - **Size and risk:** test code only. Low.
+- **Blocks this feature?** No.
+
+## MGGL-R26-RP-7: ChatScreen and ConversationSidebar are too large to change safely
+
+- **Where:** `turbollm/web/src/screens/ChatScreen.tsx` (2 184 lines) and `turbollm/web/src/screens/chat/ConversationSidebar.tsx` (1 060 lines). Revision 26 added the import handoff (`useImportHandoff`) to the first and the toolbar actions to the second.
+- **Problem:** both files are far past the size the code-quality standard expects (Structure: god component). Both carry lint findings from before this change: Biome and react-hooks findings in `ChatScreen.tsx`, and a11y findings in `ConversationSidebar.tsx`. Every feature that touches chat adds to them.
+- **Evidence:** `sh .dexter/quality/web/biome.sh` and `eslint.sh` on both files report the same findings at `49540282` and after this change.
+- **Proposal:** take the import and export wiring (`useChatTransfer`, the handoff, the hidden input and the feedback lines) out of ChatScreen into one `ChatTransferArea` used by Chat and the Media shell. Split ConversationSidebar into the folder tree, the row and the sidebar frame.
+- **Safety net:** `web/src/screens/chat/*.test.tsx`, `web/src/media/gallery/transfer/*.test.tsx`, `gallery-media-import.test.tsx`, `mggl-sidebar.e2e.ts`.
+- **Size and risk:** large, medium risk. Several features change these files.
+- **Blocks this feature?** No.
+
+## MGGL-R26-RP-8: Media's import result reaches Chat through history state
+
+- **Where:** `turbollm/web/src/media/gallery/transfer/imported-chat-handoff.ts`, `use-import-opening-chat.ts`, `ChatScreen.tsx` `useImportHandoff`.
+- **Problem:** the skipped-items notice and the model mismatch ride in `location.state`, which ChatScreen reads once and then clears with a replace navigation. History state is a loose channel (Structure: hidden coupling): it is untyped at the boundary, and a result that arrives after the navigation has no way through (SPEC-FEEDBACK MGGL-R26-IMPL-8).
+- **Proposal:** a small import-result store (one module-level store read with `useSyncExternalStore`), written by the import hook and read by the chat it opened, so a late result still lands.
+- **Safety net:** `gallery-media-import.test.tsx` and the Chat import tests.
+- **Size and risk:** three files. Low.
 - **Blocks this feature?** No.

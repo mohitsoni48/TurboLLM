@@ -192,6 +192,18 @@ the model it names.
 Evidence: `web/src/media/gallery/transfer/chat-export.test.tsx`, `chat-import.test.tsx`,
 `chat-import-characterisation.test.tsx`.
 
+### Plural forms, the themed chat filter and measured layouts (revision 26: MGGL-C-062 to C-067, MGGL-W-001, W-005)
+How: counted strings are looked up by `Intl.PluralRules` category in the catalogue's `one: … / other: …` forms
+(`media/gallery/count-text.ts`), with the number formatted by `Intl.NumberFormat`. There is no i18n library. The chat
+filter is the project's Radix dropdown menu with a radio group (`components/ui/dropdown-menu.tsx`
+`DropdownMenuRadioGroup` and `DropdownMenuRadioItem`, `media/gallery/ChatFilterSelect.tsx`), not a native `<select>`,
+so it takes the theme. The workspace mode row and the list toolbar measure themselves with a `ResizeObserver` and
+decide through pure layout functions (`components/mode-row-layout.ts`, `screens/chat/list-toolbar-layout.ts`). The
+tile grid and the viewer's media area are laid on whole pixels from the measured width (`GalleryGrid.tsx`
+`tileColumns`, `viewer-frame.ts` `wholePixelFrame`).
+Evidence: `count-text.test.ts`, `gallery-chat-filter.test.tsx`, `mode-row-layout.test.ts`,
+`list-toolbar-layout.test.ts`, `web/e2e/mggl/test/*.e2e.ts`.
+
 
 ## media-generation/nsfw-blur (`docs/dexter/media-generation-nsfw-blur-web-typescript-plan.md`)
 

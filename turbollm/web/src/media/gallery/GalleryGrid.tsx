@@ -43,9 +43,41 @@ function rowLength(list: HTMLElement): number {
   return Math.max(1, level === tiles.length ? 1 : level)
 }
 
+/** The narrowest a tile column may be, and the gap between columns and rows, in CSS pixels. A phone-width window
+ *  (390) fits two columns, so its first screen and the prefetch window hold several tiles. */
+const TILE_MIN_PX = 170
+const TILE_GAP_PX = 8
+
+/** As many whole-pixel columns of at least TILE_MIN_PX as fit `width`, so every tile and its picture area sit on
+ *  whole pixels and draw their thumbnail edges crisply (MGGL-C-065.1). */
+export function tileColumns(width: number): string | undefined {
+  if (width <= 0) return undefined
+  const count = Math.max(1, Math.floor((width + TILE_GAP_PX) / (TILE_MIN_PX + TILE_GAP_PX)))
+  const column = Math.max(1, Math.floor((width - TILE_GAP_PX * (count - 1)) / count))
+  return `repeat(${count}, ${column}px)`
+}
+
+/** The grid's column template, followed as the list's width changes; undefined until it is measured. */
+function useTileColumns(list: HTMLUListElement | null): string | undefined {
+  const [columns, setColumns] = useState<string | undefined>(undefined)
+  useEffect(() => {
+    if (!list || typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(() => setColumns(tileColumns(list.clientWidth)))
+    observer.observe(list)
+    return () => observer.disconnect()
+  }, [list])
+  return columns
+}
+
 export function GalleryGrid({ items, selected, unreachableHost, actions, paging, label, onTileClick, onTileKey }: GridProps) {
   const gridRef = useRef<HTMLDivElement>(null)
-  const listRef = useRef<HTMLUListElement>(null)
+  const [list, setList] = useState<HTMLUListElement | null>(null)
+  const listRef = useRef<HTMLUListElement | null>(null)
+  const columns = useTileColumns(list)
+  const attachList = (element: HTMLUListElement | null) => {
+    listRef.current = element
+    setList(element)
+  }
   const [watcher] = useState(() => new WindowWatcher())
   const [focusedId, setFocusedId] = useState<string | null>(null)
   useEffect(() => {
@@ -73,7 +105,12 @@ export function GalleryGrid({ items, selected, unreachableHost, actions, paging,
   return (
     <WindowWatcherContext.Provider value={watcher}>
       <div ref={gridRef} data-testid="mggl.grid" className="min-h-0 flex-1 overflow-y-auto px-4 pb-6 md:px-8">
-        <ul ref={listRef} aria-label={label} className="grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-2">
+        <ul
+          ref={attachList}
+          aria-label={label}
+          className="grid grid-cols-[repeat(auto-fill,minmax(170px,1fr))] gap-2"
+          style={columns === undefined ? undefined : { gridTemplateColumns: columns }}
+        >
           {items.map((item, index) => (
             <GalleryTile
               key={item.id}
