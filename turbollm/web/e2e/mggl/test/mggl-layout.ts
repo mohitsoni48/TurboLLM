@@ -161,7 +161,9 @@ export function placeholderFits(locator: Locator): Promise<boolean> {
     document.body.appendChild(probe)
     const needed = probe.getBoundingClientRect().width
     probe.remove()
-    const content = field.clientWidth - Number.parseFloat(style.paddingLeft) - Number.parseFloat(style.paddingRight)
+    // Chrome's clientWidth for an <input> already leaves out its padding, so the content box comes from the border box.
+    const insets = ['borderLeftWidth', 'borderRightWidth', 'paddingLeft', 'paddingRight'] as const
+    const content = insets.reduce((width, inset) => width - Number.parseFloat(style[inset]), field.getBoundingClientRect().width)
     return field.placeholder !== '' && needed <= content + 0.5
   })
 }

@@ -26,7 +26,18 @@ const ITEM_COUNT = /\b\d[\d,]* items?\b/g
 function itemCountsOn(root: HTMLElement): string[] {
   const screenElement = root.querySelector('[data-testid="mggl.screen"]')
   if (!screenElement) throw new Error('no mggl.screen')
-  return normalisedText(screenElement).match(ITEM_COUNT) ?? []
+  return separatedText(screenElement).match(ITEM_COUNT) ?? []
+}
+
+/**
+ * The screen's text with its text nodes kept apart by a space, as they read on screen, so a count followed directly
+ * by the next element's text ("1 item" then "Type") is not read as one word.
+ */
+function separatedText(element: Element): string {
+  const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
+  const pieces: string[] = []
+  for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) pieces.push(node.textContent ?? '')
+  return pieces.join(' ').replace(/\s+/g, ' ').trim()
 }
 
 /** `mggl.result_count` is not on screen: absent, or present with no text. */
