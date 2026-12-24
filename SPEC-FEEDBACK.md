@@ -2540,3 +2540,9 @@ Raised while writing the seam plan (`docs/dexter/media-generation-web-typescript
 - **Open:** MGEN-C-116 says the failure is sent with the model's "load options". The recorded start options include absolute paths: the engine binary, the model file, and files named in `extraArgs`, such as a projector. The event reaches remote credentials that hold `models:load`.
 - **Built:** `options: { ctx }`, the context size the model was loaded with. The full options stay on the daemon, and load again uses them.
 - **Ask:** name the load options the event should carry.
+
+### MGEN-R48-IMPL-SF-6: MGEN-C-035.4's held run reads the engine state Stopped while the render holds the GPU, which MGEN-C-036 forbids
+
+- **Conflict:** `src/media/test/gpu-start-paths.test.ts` ("MGEN-C-035.4 a same-engine restart that fails, with no hold or after being held…", line 113) loads M, starts a render, asks for a restart that is held, and then asserts the engine status reads `stopped` while the render runs. Since revision 48, MGEN-C-036 and MGEN-C-116 say that while a reload is pending (from the render's unload of M) the engine state the status reports "never reads Stopped": it reads `reload_pending`. The MGEN-C-035.4 scenario itself asks only for the failed-load state after each run and no success; it does not ask for `stopped` during the hold.
+- **Built:** MGEN-C-036. The test fails at line 113 with `reload_pending` (it passed on 398496a9, before the pending reload existed). Its other assertions are not reached in the held run.
+- **Ask:** update the held run's intermediate assertion to `reload_pending` (or drop it), as MGEN-C-036.3 reads it.

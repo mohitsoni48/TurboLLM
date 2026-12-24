@@ -8,8 +8,8 @@ import type { PromptCacheKeeper } from './comfy-guard-prompt-cache'
 import type { AutoTune, ReloadFailureRecord, ReloadLog, SwapLock } from './comfy-guard-ports'
 import { LOAD_PAUSED } from './comfy-guard-reverse-gate'
 import { type AttemptEnd, attemptEndOf, EngineGoneError, notRunnableReason, type ReloadChoice, type ReloadRun } from './comfy-guard-reload-attempt'
-import { isActive, ReloadStarter, STOPPING, targetOf, tellEffects } from './comfy-guard-reload-attempt'
-import { BusyError, type Manager, type StartOpts, type State } from './manager'
+import { isActive, ReloadStarter, STOPPING, targetOf, tellEffects, thrownEndOf } from './comfy-guard-reload-attempt'
+import type { Manager, StartOpts, State } from './manager'
 import { PendingReload, type PendingReloadEffect, type ReloadTarget } from './pending-reload'
 
 export interface ModelReloadCollaborators {
@@ -247,6 +247,7 @@ export class ModelReload {
   private async attempt(run: ReloadRun, choice: ReloadChoice): Promise<void> {
     const opts = choice.opts
     let end: AttemptEnd
+    let started: StartOpts | null = null
     try {
       const c = this.collaborators
       const notRunnable = opts && notRunnableReason(opts, c.engineLookup(opts.engine.id), c.fileExists, c.store.snapshot().activeEngineId)
@@ -254,26 +255,19 @@ export class ModelReload {
         if (choice.kind === 'paused' && !(notRunnable instanceof EngineGoneError)) this.collaborators.manager.clearError()
         end = { result: 'failed', error: notRunnable, isRecorded: false }
       } else {
-        await this.starter.start(run, choice)
+        started = await this.starter.start(run, choice)
         end = attemptEndOf(this.collaborators.manager.status(), opts)
       }
     } catch (e) {
-      end = this.thrownEnd(run, e, opts)
+      end = this.isStopped ? { result: 'stopped' } : thrownEndOf(e, run, this.collaborators.manager.status(), opts)
     }
-    if (run !== this.current) return
-    this.follow(null)
-    await this.settle(end, choice)
-  }
-
-  private thrownEnd(run: ReloadRun, e: unknown, opts: StartOpts | null): AttemptEnd {
-    const error = e instanceof Error ? e : new Error(String(e))
-    // A reload the daemon's stop cut short, or whose refusal the stop overtook, reports nothing (MGEN-C-036.5, SF-6).
-    if (this.isStopped) return { result: 'stopped' }
-    if (run.isRefused) return { result: 'refused' }
-    const status = this.collaborators.manager.status()
-    if (error instanceof BusyError) return attemptEndOf(status, opts, true)
-    const isRecorded = status.state === 'error' && status.err?.message === error.message
-    return { result: error instanceof EngineGoneError ? 'failed' : 'unreported', error, isRecorded }
+    if (run === this.current) {
+      this.follow(null)
+      await this.settle(end, choice)
+    }
+    // After the outcome, so the restore's wait for readiness is the only listener (GPGS-C-103.1), and after the swap
+    // lock: a cache saved from the old build of a moved engine names its version, so is not restored.
+    if (started && choice.savedFile) await this.collaborators.promptCache.restoreWhenRunning(started, choice.savedFile, run.render)
   }
 
   /** The attempt's one outcome (MGEN-C-116). A refused attempt keeps its model (and cache) for the release that next

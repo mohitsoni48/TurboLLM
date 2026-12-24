@@ -2834,7 +2834,7 @@ Status of RTMD-IMPL-CX-RP-1 after the integration: the Code (`readCodeBody`), ex
 ## MGEN-R48-RP-7 (media-generation): the reload's loaded outcome comes from the engine state, not from the start returning
 
 - **Where:** `turbollm/src/engines/comfy-guard-reload.ts` (`follow`, `onEngineState`) and `turbollm/src/engines/manager.ts:457-499`. `start` returns only after `awaitNotStarting`, which polls the state every 200 ms on `loadTiming`.
-- **Problem:** `Manager.start` settles some time after the engine reads running. Under a test clock it does not settle until shutdown. An outcome taken from its return therefore comes late. As a workaround, the reload listens to the Manager's state while an attempt is the current one, and takes the loaded outcome at the change to running.
+- **Problem:** `Manager.start` settles some time after the engine reads running. Under a test clock it does not settle until shutdown. An outcome taken from its return therefore comes late. As a workaround, the reload listens to the Manager's state while an attempt is the current one, and takes the loaded outcome at the change to running. Because the prompt-cache restore wait has its own readiness listener and GPGS-C-103.1 allows only one, the attempt settles its outcome as soon as its start returns and only then waits to restore the cache; a start that returns with the engine still starting is read as this attempt's load (`attemptEndOf`), including when the status names no model yet (the guard's test managers do that; the real Manager names it). A load that fails after that point reaches the failed-load state through the Manager but is not reported as a reload failure.
 - **Proposal:** make `Manager.start` resolve on the state change itself (a promise the readiness check settles), so the guard can await it and drop the listener.
 - **Safety net:** the parent reload flows and the 200-sequence test, the guard restore wait suite, and the Manager start tests.
 - **Size and risk:** `manager.ts` and the guard. Every load goes through this start path.
@@ -2842,7 +2842,7 @@ Status of RTMD-IMPL-CX-RP-1 after the integration: the Code (`readCodeBody`), ex
 
 ## MGEN-R48-RP-8 (media-generation): `comfy-guard-reload.ts` is at the 300-line limit
 
-- **Where:** `turbollm/src/engines/comfy-guard-reload.ts` has 299 non-blank lines, and GPGS-C-102.1 allows 300.
+- **Where:** `turbollm/src/engines/comfy-guard-reload.ts` has 294 non-blank lines (after the thrown-start outcome moved to `thrownEndOf` in `comfy-guard-reload-attempt.ts`), and GPGS-C-102.1 allows 300.
 - **Problem:** the unit holds the choice of what to reload (deferred, paused or suspended: `takeChoice`, `reloadOnReleaseInstead`, `modelKeyLoadedOnRelease`) as well as the attempt and its outcomes. The next change will not fit.
 - **Proposal:** move the choice, with its prompt cache file, into `comfy-guard-reload-choice.ts`. `ModelReload` keeps the unload, the attempt and the outcome.
 - **Safety net:** the guard characterisation, reload outcome, swap and restore wait suites.

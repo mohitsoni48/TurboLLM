@@ -3,7 +3,7 @@
 import type { Engine } from '../config/config'
 import type { PromptCacheKeeper } from './comfy-guard-prompt-cache'
 import type { ReloadFailureRecord, ReloadLog, SwapLock } from './comfy-guard-ports'
-import type { LoadHooks, Manager, StartOpts, State, Status } from './manager'
+import { BusyError, type LoadHooks, type Manager, type StartOpts, type State, type Status } from './manager'
 import type { PendingReloadEffect, ReloadTarget } from './pending-reload'
 
 /** One reload attempt: the render it began under, whether a new render refused it, and the engine it starts on. `choice`
@@ -51,12 +51,22 @@ export const notSelected = (name: string): string => `${name} is no longer the s
  *  decision MGEN-R48-SF-6: refused, and started again when the GPU is free, unless another model now runs). */
 export function attemptEndOf(status: Status, opts: StartOpts | null, isBusy = false): AttemptEnd {
   const isRunning = status.state === 'running'
-  // Its model still starting once the start settled is this attempt's load: what follows is the engine's own.
+  // Its model still starting once the start settled is this attempt's load: what follows is the engine's own. A start
+  // that names no model yet is the attempt's own too: the swap lock let no other load in.
   const isUp = isRunning || status.state === 'starting'
-  if (isUp && (!opts || status.model?.key === opts.model.key)) return { result: 'loaded' }
+  if (isUp && (!opts || !status.model || status.model.key === opts.model.key)) return { result: 'loaded' }
   if (status.state === 'error' && !isBusy) return { result: 'failed', error: new Error(status.err?.message ?? 'the engine failed'), isRecorded: true }
   if (isBusy && !isRunning && status.state !== 'starting') return { result: 'refused' }
   return { result: 'replaced' }
+}
+
+/** The end of an attempt whose start threw, the daemon's stop aside (which reports nothing, MGEN-C-036.5, SF-6). */
+export function thrownEndOf(e: unknown, run: ReloadRun, status: Status, opts: StartOpts | null): AttemptEnd {
+  const error = e instanceof Error ? e : new Error(String(e))
+  if (run.isRefused) return { result: 'refused' }
+  if (error instanceof BusyError) return attemptEndOf(status, opts, true)
+  const isRecorded = status.state === 'error' && status.err?.message === error.message
+  return { result: error instanceof EngineGoneError ? 'failed' : 'unreported', error, isRecorded }
 }
 
 /** Where a model's engine stands now: gone (removed, or moved to a binary that is missing), not the selected one, or
@@ -119,7 +129,9 @@ export class ReloadStarter {
 
   constructor(private readonly collaborators: ReloadStarterCollaborators) {}
 
-  start(run: ReloadRun, choice: ReloadChoice): Promise<void> {
+  /** Resolves to the options a model was started with, whose saved prompt cache the caller restores; null for a
+   *  resumed paused load, which has none. */
+  start(run: ReloadRun, choice: ReloadChoice): Promise<StartOpts | null> {
     return choice.kind === 'paused' ? this.resumePausedLoad(run) : this.reloadModel(run, choice)
   }
 
@@ -132,7 +144,7 @@ export class ReloadStarter {
     this.isStopped = true
   }
 
-  private async resumePausedLoad(run: ReloadRun): Promise<void> {
+  private async resumePausedLoad(run: ReloadRun): Promise<null> {
     const recorded = this.collaborators.manager.restartOpts()
     const resume = recorded && this.onEngineNow(recorded)
     run.engine = resume?.engine
@@ -142,10 +154,11 @@ export class ReloadStarter {
       await (resume && resume !== recorded ? manager.load(resume, checks) : manager.restart(checks))
       this.noteReloaded(run, resume)
     })
+    return null
   }
 
-  private async reloadModel(run: ReloadRun, choice: ReloadChoice): Promise<void> {
-    if (!choice.opts) return
+  private async reloadModel(run: ReloadRun, choice: ReloadChoice): Promise<StartOpts | null> {
+    if (!choice.opts) return null
     const start = this.onEngineNow(choice.opts)
     run.engine = start.engine
     const checks = this.checksFor(run)
@@ -153,8 +166,7 @@ export class ReloadStarter {
       await this.collaborators.manager.start(start, checks, choice.report)
       this.noteReloaded(run, start)
     })
-    // After the swap lock: a cache saved from the old build of a moved engine names its version, so is not restored.
-    if (choice.savedFile) await this.collaborators.promptCache.restoreWhenRunning(start, choice.savedFile, run.render)
+    return start
   }
 
   /** Checked inside the load gate and again right before the spawn: between the two the start awaits its preflight

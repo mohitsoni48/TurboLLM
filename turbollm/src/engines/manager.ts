@@ -935,9 +935,6 @@ export class Manager {
     announceEngineChange()
   }
 
-  /** Clear a terminal error so a stale failure (e.g. a vLLM load that failed because the
-   *  active engine couldn't serve here) doesn't linger in the UI after the user switches
-   *  engines. No-op unless currently in 'error' — never disturbs a running/starting engine. */
   /** The failed-load state (MGEN-C-033) of a load that never reached the engine: the ComfyUI guard's reload of a model
    *  whose engine is gone or no longer selected. As load()'s catch leaves it; a running or starting engine is left be. */
   recordLoadFailure(opts: StartOpts, err: Error): void {
@@ -949,6 +946,9 @@ export class Manager {
     else this.state = 'error'
   }
 
+  /** Clear a terminal error so a stale failure (e.g. a vLLM load that failed because the
+   *  active engine couldn't serve here) doesn't linger in the UI after the user switches
+   *  engines. No-op unless currently in 'error' — never disturbs a running/starting engine. */
   clearError(): void {
     if (this.state === 'error') {
       this.state = 'stopped'
