@@ -63,7 +63,7 @@ export class MediaJobs implements JobService {
     return {
       ...this.deps.status.view(),
       running: running && maySee(viewer, running.record.credential) ? runningView(running) : null,
-      queued: live.length - (running ? 1 : 0),
+      queued: this.deps.queue.waitingCount(),
       jobs: visible.map((job) => book.snapshot(job.record)),
     }
   }

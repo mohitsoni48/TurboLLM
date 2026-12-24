@@ -53,6 +53,8 @@ export class GenerationQueue {
   private readonly unlisten: () => void
   private draining: Promise<void> | null = null
   private stopped = false
+  /** The job the queue has taken from the waiting line: starting the backend, freeing the GPU or rendering. */
+  private current: LiveJob | null = null
 
   constructor(
     private readonly deps: {
@@ -151,8 +153,14 @@ export class GenerationQueue {
     return this.model.jobs()
   }
 
+  /** The job the queue is working on, from its start (backend start included) to its end; never counted as waiting. */
   runningId(): string | null {
-    return this.runner.runningJob()?.record.id ?? null
+    return this.current?.record.id ?? null
+  }
+
+  /** Jobs waiting behind the running one: the one count the snapshot, the status and the queue event share. */
+  waitingCount(): number {
+    return waitingJobs(this.model, this.book)
   }
 
   /** Stops taking work: the running job's backend work and saving end, and nothing more starts. */
@@ -193,6 +201,7 @@ export class GenerationQueue {
   /** Runs one job to its end; answers whether the queue now holds the GPU. */
   private async runOne(job: LiveJob, held: boolean): Promise<boolean> {
     const id = job.record.id
+    this.current = job
     this.book.apply(job, 'start')
     this.deps.listener.started()
     let holds = held
@@ -208,6 +217,7 @@ export class GenerationQueue {
       await this.runner.run({ job, inputs: prepared?.inputs ?? {}, workflow: prepared?.workflow ?? null })
       return holds
     } finally {
+      this.current = null
       this.removeEnded(id)
     }
   }

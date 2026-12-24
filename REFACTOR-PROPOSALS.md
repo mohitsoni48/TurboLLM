@@ -2897,6 +2897,7 @@ Status of RTMD-IMPL-CX-RP-1 after the integration: the Code (`readCodeBody`), ex
 - **Safety net:** `queue-count-running.test.ts`, `jobs-queue.test.ts`, the queue phase and model wait vectors.
 - **Size and risk:** three daemon files; the snapshot shape is a wire contract, unchanged.
 - **Blocks this feature?** No; the clarify fixes the count now, this records the single-owner design.
+- **Status:** done in the rev 48 clarify implementation. `GenerationQueue` keeps its current job from `start` to the end (`runningId()`) and has one `waitingCount()` over `waitingJobs`. `MediaJobs.queueSnapshot` reads both, so the snapshot, the status read and the `mgen.queue` event share one count. The runner's own `runningJob()` is left as it is: cancel uses it to decide whether to interrupt the backend.
 
 ## MGEN-R48-RP-13 (media-generation, test support): the chat fake daemon derives the engine state from its loaded model
 
@@ -2906,4 +2907,14 @@ Status of RTMD-IMPL-CX-RP-1 after the integration: the Code (`readCodeBody`), ex
 - **Proposal:** the chat daemon keeps one engine record (state, model, pending reload) that tests set through `setEngine`, and the status and model list read from it.
 - **Safety net:** the mgch composer and wait tests, `composer-reload-pending.test.tsx`.
 - **Size and risk:** one test-support file; every mgch chat test uses it.
+- **Blocks this feature?** No.
+
+## MGEN-R48-RP-14 (web): `ModelLoadMenu` is one 179-line component in a 327-line file
+
+- **Where:** `turbollm/web/src/components/ModelLoadMenu.tsx`: the component function (about lines 40-470), with the label rule at `:102`.
+- **Problem:** the profile's Biome size and complexity limits, already exceeded at 0e9a8926: function length 179 (max 50), cognitive complexity 28 (max 15), file length 327 (max 300), and two `useKeyWithClickEvents` findings. The trigger label, the keyboard highlight, the grouping of local and linked models, the eject row and the blocked reason all live in one function.
+- **Evidence:** a change to what the trigger names, such as the clarify's "the picker shows the unloaded model's name", has to be made through a component prop (`loadedName`) because no separate trigger exists, and the screen has to know which name wins.
+- **Proposal:** split it into `ModelPickerTrigger` (label, icon, blocked reason, test ID), `ModelPickerList` (groups, search, highlight) and a pure `pickerLabel({ loaded, remote, unloadedForRender, ejecting })`, which gets vector tests.
+- **Safety net:** `ModelLoadMenu*.test.tsx`, `composer-reload-pending.test.tsx`, the chat and code screens' model picker tests.
+- **Size and risk:** one component and its two callers (`ChatScreen`, `CodeHomeScreen`).
 - **Blocks this feature?** No.

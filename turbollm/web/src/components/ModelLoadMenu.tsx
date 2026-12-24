@@ -277,6 +277,7 @@ export function ModelLoadMenu({
   return (
     <DropdownMenu open={open} onOpenChange={setOpenAndReset}>
       <DropdownMenuTrigger
+        data-testid={`${screen}.model_picker`}
         className={cn(
           'flex h-8 max-w-[160px] items-center gap-1.5 rounded-md border border-border bg-panel px-2.5 text-[13px] text-ink transition-colors hover:border-[color:var(--accent)] disabled:opacity-60 md:max-w-[260px]',
           blockedReason && 'cursor-not-allowed opacity-60 hover:border-border',

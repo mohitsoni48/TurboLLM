@@ -36,6 +36,8 @@ import { firstImageInput, PanelOpenerProvider } from '../media/chat/panel-contex
 import { useComposerCommands } from '../media/chat/useComposerCommands'
 import { useGenerationPanel } from '../media/chat/useGenerationPanel'
 import { useMediaAccess } from '../media/chat/useMediaAccess'
+import { modelUnloadedForRender } from '../media/chat/model-unloaded-for-render'
+import { useMgenText } from '../media/mgen-strings'
 import { useMgchText } from '../media/chat/mgch-strings'
 import { cn, readLastChatConvId, writeLastChatConvId } from '../lib/utils'
 import { chatAddress, useChatInAddress } from '../lib/chat-address'
@@ -435,6 +437,7 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
   const mediaAccess = useMediaAccess()
   const generationPanel = useGenerationPanel()
   const mgchText = useMgchText()
+  const mgenText = useMgenText()
 
   const selectSkill = (skill: { id: string; name: string }) => {
     setInput(commands.slash ? `/${skill.id} ` : completeMention(input, skill.id))
@@ -1270,6 +1273,9 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
   // has answered this credential (a refusal included: the send then says why, MGCH-W-003.2). Neither answering (a wrong
   // key, or a scoped token where media generation is unreachable) keeps it off as before.
   const composerUsable = ready || mediaAccess.answered || (!!status && !scopedTokenLimited)
+  // A render unloaded the chat model: plain text waits, a typed /image or /video still goes (MGEN-C-036.9, MGCH-C-055.1).
+  const unloadedForRender = modelUnloadedForRender(status)
+  const noModelPlaceholder = unloadedForRender ? mgenText('mgen.composer.reload_pending') : scopedTokenLimited ? 'Load a model on the host to chat' : 'Load a model to start chatting'
 
   // At most one tool call awaits interactive approval at a time (the tool loop is sequential).
   // Read from the timeline — the actual live-updated source — not a separate tracked array.
@@ -1605,7 +1611,7 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
             models={allModels}
             hidden={modelsHidden}
             loadedKey={activeRemoteId ?? loadedChatModel?.key ?? null}
-            loadedName={remoteChoice ? `${remoteChoice.name} — ${remoteChoice.machine}` : (loadedChatModel?.name ?? null)}
+            loadedName={remoteChoice ? `${remoteChoice.name} — ${remoteChoice.machine}` : (loadedChatModel?.name ?? unloadedForRender)}
             pending={modelBusy}
             ejecting={modelActions.eject.isPending}
             onLoad={handleLoadModel}
@@ -2066,7 +2072,7 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
                       ? 'Compacting conversation…'
                       : ready
                         ? `Message ${truncateName(remoteChoice?.name ?? loadedChatModel?.name ?? 'the model')}`
-                        : scopedTokenLimited ? 'Load a model on the host to chat' : 'Load a model to start chatting'
+                        : noModelPlaceholder
                   }
                   value={input}
                   disabled={!composerUsable || !!live || !!editingId || mut.compact.isPending || compactingHere}

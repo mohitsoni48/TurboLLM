@@ -2552,3 +2552,37 @@ Raised while writing the seam plan (`docs/dexter/media-generation-web-typescript
 - **Seen:** QA at e8b635b6 (`settings-390-light.png`). At 390 px the General Theme row and the shares-GPU row (both `SETTING_ROW_CLASS` in `turbollm/web/src/components/SettingRow.tsx`: a column below 640 px) put the control under the text, as the owner's SF-3 decided. The "Blur NSFW results" row (`turbollm/web/src/media/nsfw/BlurSetting.tsx:30`) is a `label` with `flex items-center justify-between` at every width, so its checkbox stays at the right end, and its help sits outside the row, not as the row's description.
 - **Not changed here:** MGEN-C-009 says "Rows other features add to this category (media-generation/nsfw-blur's blur setting) are theirs and are not changed here", so the parent target leaves it.
 - **Ask:** should media-generation/nsfw-blur adopt the General row layout (title, description, control: `SettingRow`) for its blur row, as a new MGNB criterion with a layout check? Option A: yes, the category reads as one list at every width; the switch's accessible description becomes the help text. Option B: keep it; the category mixes two row layouts on narrow screens.
+
+## media-generation · web-typescript (implementation, contract revision 48): the owner's render-time clarify
+
+### MGEN-R48-CLR-SF-1: the engine chip's reload pending label is now "Paused for media", but common.md still says "Unloaded for media generation" (MGEN-C-036.9, MGEN-C-083.1)
+
+- **Clarify:** "the reload pending label fits on one line in the 1440 sidebar, shortened to Paused for media if needed."
+- **Why it was needed:** at 1440 px the rail is `xl:w-48` (192 px) with `xl:px-3`, and the chip's block has `xl:pl-3`. The pill's padding, border, dot and gap take 32 px, which leaves about 124 px for the text at 12 px. "Unloaded for media generation" is about 170 px wide. Even with no block padding and a smaller pill it does not fit, and the e2e also requires the pill to end inside the rail. Making the rail wider would change every screen's layout, which the clarify did not ask for. `mgen-engine-chip-layout.spec.ts` failed with "wraps onto 2 lines" and passes with the short label.
+- **Built:** `mgen.engine.reload_pending` = "Paused for media" in `turbollm/web/src/media/mgen-strings.ts`.
+- **Ask:** change the row in `specs/media-generation/common.md` (line 122) to "Paused for media". Until then, two web tests that read their expected text from common.md fail: `src/media/ReloadNotice.test.tsx` "MGEN-C-036.9 the shell engine state reads the reload pending label…" and `src/media/mgen-strings.test.tsx` "MGEN-C-083.1 every visible text…" (catalogue text of mgen.engine.reload_pending).
+
+### MGEN-R48-CLR-SF-2: `mgen.composer.reload_pending` is not in common.md's Strings table
+
+- **Built:** the key, with the clarified text "While the image renders the chat model is unloaded. It loads again when the render ends.", is in `mgen-strings.ts`. The chat composer shows it as its placeholder while the engine reads `reload_pending` with a `pendingReload` and no chat model is loaded.
+- **Ask:** add the row `string:mgen.composer.reload_pending` to common.md's Strings table and add a criterion for it, so the string tests check it the same way as the other keys.
+
+### MGEN-R48-CLR-SF-3: "Send disabled" applies to plain chat text; a forced /image or /video still sends (MGCH-C-055.1, SF-22)
+
+- **Conflict to note:** the clarify says the composer shows the message "with Send disabled". Approved MGCH-C-055.1 (owner SF-22) says that while the model is swapped out, Send stays usable for a forced `/image a fox`.
+- **Built:** both. The ready rule (`ChatScreen.tsx`, `ready` and the Send button's `!ready && !commands.forcedCommand(...)`) is unchanged. Plain text cannot be sent: Send is disabled, and Enter shows "Load a model first." and sends nothing. A typed `/image …` or `/video …` still enables Send. Also unchanged is MGCH-C-050's case: while the queue phase is `reloading` and the status names the model (`useMediaAccess().swappedOut`), the composer takes plain messages, and the daemon holds them until the model is loaded.
+- **Ask:** confirm. If Send should also be disabled for a forced command during the render, MGCH-C-055.1 must change.
+
+### MGEN-R48-CLR-SF-4 (suspected bug, not fixed): nodes ComfyUI answers from its cache are never counted, so a re-run's percent stays low until the job ends (MGEN-C-105, MGEN-C-040.2)
+
+- **Location:** `turbollm/src/media/backend/comfyui/comfyui-backend.ts`, `hear()` and `progress()`. `nodesTotal` is every node of the graph (line 120). `nodesDone` counts only nodes that got an `executing` message. The `execution_cached` message, which lists the nodes ComfyUI did not run again, is ignored.
+- **What happens:** on a second render of the same workflow with only the seed changed, ComfyUI caches the loaders and text encoders and sends no `executing` for them. With the rev 48 unit count (7 nodes, 4 of them cached, 20 steps), the last sampling step reads 20 / 26, about 77%, instead of about 92%. The bar then jumps to 100 when the job ends. Before rev 48 the same gap existed: the old formula topped out near 71%.
+- **Reproduce:** run a default text to image job twice against a real ComfyUI, with the same prompt and a new seed. Read `mgen.job` percent at the last step of the second job.
+- **Severity:** low. The percent is cosmetic, but the bar on repeat renders, which are the common case, stops well short of the end.
+- **Ask:** fix now (count `execution_cached` nodes as done), fix later, or intended.
+
+### MGEN-R48-CLR-SF-5 (open): a workflow with more than one sampler holds the bar during most of the later sampler (MGEN-C-105)
+
+- **Open:** a sampler's step count is known only once its first `progress` arrives. The rev 48 rule counts the running sampler as its steps, and every other node, earlier samplers included, as one unit. When a second sampler starts, the unit total grows. Because the sent percent never decreases (`clampPercent`), the bar holds where the first sampler left it until the second sampler's steps catch up: for 9 nodes with two 20 step samplers, it holds at about 86% for the first 15 of the second sampler's 20 steps. All four shipped default workflows have one `KSampler`, so only imported workflows with several samplers (two pass video, hires fix) are affected.
+- **Options:** (A) keep this. (B) the backend reads each sampler's `steps` input from the graph when the job is accepted, so every step of every sampler is counted from the start. This is exact for `KSampler`, and it is a guess for custom samplers whose steps come from another node. (C) count earlier samplers' steps as done units, which shortens the hold but does not remove it.
+- **Built:** A. It is the plain reading of the clarify. No code was written for B or C.
