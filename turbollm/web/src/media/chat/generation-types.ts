@@ -78,19 +78,6 @@ export interface MediaRecord {
   nsfw_reason?: string
 }
 
-/** A part's Details (`GET .../parts/:partId/details`): the parent's job record and media views. */
-export interface PartDetails {
-  job: {
-    id: string
-    mode: GenerationMode
-    requested: Record<string, unknown>
-    resolved: Record<string, unknown>
-    workflow: { name: string; version: string | number }
-    ignored_fields: string[]
-  }
-  media: MediaRecord[]
-}
-
 /** The turn frames a reply's generations add (plan section 5). */
 export interface PartAddedFrame {
   partId: string

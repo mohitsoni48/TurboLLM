@@ -12,15 +12,20 @@ function ordered(parts: GenerationPart[], timeline: MessageTimelineBlock[] | und
   return [...placed, ...parts.filter((part) => !placed.includes(part))]
 }
 
-export function MessageGenerations({ parts, timeline, convId, messageId }: {
+/** A first part with no space above it, so a reply led by a card has the gap above a text reply (MGCH-C-093.5). */
+const LEADING_CLASS = '[&>:first-child]:mt-0'
+
+export function MessageGenerations({ parts, timeline, convId, messageId, leading = false }: {
   parts: GenerationPart[] | undefined
   timeline: MessageTimelineBlock[] | undefined
   convId: string | undefined
   messageId: string
+  /** Nothing of the reply is shown above its first part. */
+  leading?: boolean
 }) {
   if (!parts?.length || !convId) return null
   return (
-    <div>
+    <div className={leading ? LEADING_CLASS : undefined}>
       {ordered(parts, timeline).map((part) =>
         part.notIncluded ? (
           <NotIncludedMediaLine key={part.partId} media={part.notIncluded} />

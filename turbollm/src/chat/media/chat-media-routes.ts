@@ -1,10 +1,13 @@
 // The chat's own media routes (plan section 5): a card's Retry and a result's Details. Retry submits the part's
 // requested fields again with the same origin and a new request key, and the same part names the new job; it never
-// asks the model (MGCH-C-034, MGCH-C-040.4). A part copied by a fork is read-only (MGCH-C-082.7). Details reads the
-// part's job record (MGCH-C-038). Registered beside the chat routes when media generation is wired.
+// asks the model (MGCH-C-034, MGCH-C-040.4). A part copied by a fork is read-only (MGCH-C-082.7). Details answers the
+// part's job record and media records (MGCH-C-038), with the permission of the parent's job read and never the
+// submitter's credential or the request key (MGCH-R20-SB-8). Registered beside the chat routes when media generation
+// is wired.
 import { randomUUID } from 'node:crypto'
 import type { Context, Hono } from 'hono'
 import type { ContentfulStatusCode } from 'hono/utils/http-status'
+import type { DetailsJobRecord, DetailsMediaRecord, PartDetailsAnswer } from '../../contract/media-chat'
 import type { Deps } from '../../deps'
 import { chatRefusalBody, chatRefusalStatus, mediaRefusalBody } from '../chat-refusal'
 import type { Message } from '../db'
@@ -32,21 +35,24 @@ export function registerChatMediaRoutes(app: Hono, d: Deps): void {
   app.get(`${PART_ROUTE}/details`, (c) => {
     const found = partOf(c, d)
     if ('response' in found) return found.response
-    const record = found.part.jobId ? port.status(found.part.jobId)?.record : null
+    const credential = port.credentialOf(c)
+    const refused = port.jobReadRefusal(c, credential)
+    if (refused) return refused
+    const record = found.part.jobId ? port.visibleJobRecord(found.part.jobId, credential) : null
     if (!record) return c.json(chatRefusalBody('not_found', 'This generation has no job.'), 404)
-    const { requested, resolved } = record
-    return c.json({
-      mode: record.mode,
-      prompt: requested.prompt,
-      negative_prompt: requested.negative_prompt ?? null,
-      seed: resolved.seed,
-      steps: resolved.steps,
-      size: { width: resolved.width, height: resolved.height },
-      length_s: resolved.length_s ?? null,
-      workflow: record.workflow,
-      ignored_fields: record.ignored_fields,
-    })
+    return c.json(detailsAnswer(port, found.part, record))
   })
+}
+
+/** Fields of the job record Details never answers (MGCH-R20-SB-8). */
+const UNANSWERED_JOB_FIELDS = new Set(['credential', 'request_key'])
+
+/** The part's job record and media records: the items the part names, or the job's when it names none. */
+function detailsAnswer(port: ChatMediaPort, part: GenerationPart, record: Record<string, unknown>): PartDetailsAnswer {
+  const job = Object.fromEntries(Object.entries(record).filter(([field]) => !UNANSWERED_JOB_FIELDS.has(field))) as unknown as DetailsJobRecord
+  const jobMedia = Array.isArray(record.media_ids) ? record.media_ids.map(String) : []
+  const ids = part.mediaItems.length > 0 ? part.mediaItems.map((item) => item.id) : jobMedia
+  return { job, media: port.mediaRecords(ids) as unknown as DetailsMediaRecord[] }
 }
 
 function partOf(c: Context, d: Deps): { message: Message; part: GenerationPart } | { response: Response } {

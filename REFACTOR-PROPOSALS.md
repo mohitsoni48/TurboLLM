@@ -2831,3 +2831,23 @@ Status of RTMD-IMPL-CX-RP-1 after the integration: the Code (`readCodeBody`), ex
 - **Safety net:** the tests that call `toolResultFor` (tool-approval, tool-lifecycle, tool-not-run, tool-withheld) passing before and after.
 - **Size and risk:** one test-support file.
 - **Blocks this feature?** No.
+
+## MGCH-R20-IMPL-RP-1 (media-generation/chat): `MessageBubble.tsx` holds the whole reply view in one file
+
+- **Where:** `turbollm/web/src/screens/chat/MessageBubble.tsx` (747 counted lines; `MessageBubble` has cognitive complexity 84 over 147 lines; `ToolCallCard` and `InlineToolStep` are above 15).
+- **Problem:** markdown rendering, tool cards, the live timeline, completed replies, edit mode, variants and research badges share one file, so each feature adds a branch to the same function (Biome `noExcessiveLinesPerFile`, `noExcessiveCognitiveComplexity` were already failing at base).
+- **Evidence:** revision 20 added the chat-reply image rule, not-run rows in reply order and the leading-card spacing there; each raised an existing finding (complexity 75 to 84, 723 to 747 lines).
+- **Proposal:** move `Markdown`/`ReplyMarkdown` to `screens/chat/Markdown.tsx`, tool rows to `screens/chat/tool-rows/`, and the completed-reply body (`text | segments | annotated`) to its own component chosen by a pure function.
+- **Safety net:** the `src/screens/chat` and `src/media/chat` Vitest suites and the mgch Playwright checks.
+- **Size and risk:** UI only, one screen; mechanical moves.
+- **Blocks this feature?** No.
+
+## MGCH-R20-IMPL-RP-2 (media-generation/chat): the approval executor grew three not-run branches
+
+- **Where:** `turbollm/src/tools/execute-with-approval.ts` (`executeToolCallWithApproval` complexity 51 to 70, 80 to 91 lines).
+- **Problem:** the not-run outcomes (`expired`, `declined`, `stopped`) are new branches beside the existing text-only ones; MGCH-R20-RP-2's `GateOutcome` would make them one return value.
+- **Evidence:** this revision added `answerNotRun` and three call sites to it.
+- **Proposal:** as MGCH-R20-RP-2.
+- **Safety net:** `execute-with-approval.test.ts`, `tool-not-run.test.ts`, `tool-withheld.test.ts`.
+- **Size and risk:** as MGCH-R20-RP-2.
+- **Blocks this feature?** No.

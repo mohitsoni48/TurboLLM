@@ -57,7 +57,8 @@ import { Markdown } from '../chat/MessageBubble'
 //     going cramped/illegible. ADR-252 still holds: prose stays sans (mono only
 //     where it earns it), light+dark both first-class, no literal terminal chrome.
 
-type ToolStatus = 'pending' | 'done' | 'error' | 'awaiting_approval'
+/** `not_run` reaches only a chat's generate calls (MGCH-C-090); Code's tools never end so. */
+type ToolStatus = 'pending' | 'done' | 'error' | 'awaiting_approval' | 'not_run'
 
 interface NormalizedCall {
   id: string
@@ -137,12 +138,14 @@ const STATUS_COLOR: Record<ToolStatus, string> = {
   done: 'var(--ok)',
   error: 'var(--err)',
   awaiting_approval: 'var(--warn)',
+  not_run: 'var(--faint)',
 }
 
 function StatusIcon({ status }: { status: ToolStatus }) {
   if (status === 'pending') return <Loader2 size={13} className="shrink-0 animate-spin" style={{ color: STATUS_COLOR.pending }} />
   if (status === 'done') return <CheckCircle2 size={13} className="shrink-0" style={{ color: STATUS_COLOR.done }} />
   if (status === 'error') return <XCircle size={13} className="shrink-0" style={{ color: STATUS_COLOR.error }} />
+  if (status === 'not_run') return null
   return <HelpCircle size={13} className="shrink-0" style={{ color: STATUS_COLOR.awaiting_approval }} />
 }
 

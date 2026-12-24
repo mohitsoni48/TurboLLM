@@ -397,3 +397,14 @@ stream in `holdOpen` (lanAuth's admission, as every SSE stream) and, through the
 (`ConfigStore.onUpdate` plus `keyHashStillAccepted(hash, d, { ext: true })`), aborts it once its key is no longer
 accepted; abort closes only the subscription, so the run goes on. No library, no change to `auth.ts`.
 Evidence: `src/rtmd/test/ext-revoked-stream.test.ts` (E1 from a LAN peer and from the host, E2 kept open).
+
+## media-generation/chat revision 20 (`docs/dexter/media-generation-chat-web-typescript-plan.md`)
+
+### Markdown image sources checked with the platform URL parser (MGCH-C-095, MGCH-C-112)
+
+- **Decision:** a chat reply's markdown image loads only when `URL.canParse(src)` holds and the parsed URL's protocol is `http:` or `https:` with a host (`turbollm/web/src/screens/chat/markdown-image-source.ts`). Any other source renders its alt text through react-markdown's `img` component override, which is set only for chat replies (`ReplyMarkdown`).
+- **Why:** the WHATWG parser is what the browser itself uses for `src`, so a relative, protocol-relative, `data:`, `blob:` or `file:` source cannot slip through a hand-written pattern. No library is added.
+
+### The result frame bound in CSS (MGCH-C-093)
+
+- **Decision:** the frame's width is `min(100% + 2 × card inset, width at the height bound)` with `aspect-ratio`, and a negative side margin clamped to the card inset (`GenerationResult.tsx`, `frameStyle`). The column bound needs no measuring in script and holds on resize.

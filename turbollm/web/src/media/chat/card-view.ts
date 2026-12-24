@@ -1,5 +1,5 @@
-// What a generation card shows for one job snapshot (MGCH-C-030, MGCH-C-033, MGCH-C-034, MGCH-C-035, MGCH-C-082):
-// its title, the parent's stage or end text, whether the result shows, and whether Cancel or Retry are offered. A
+// What a generation card shows for one job snapshot (MGCH-C-030, MGCH-C-033, MGCH-C-034, MGCH-C-035, MGCH-C-039,
+// MGCH-C-082): its title (generating while the job runs, the result once done, the end state text otherwise), the parent's stage or end text, whether the result shows, and whether Cancel or Retry are offered. A
 // fork's or an edit's copy of a part (a reference part) never acts on the job.
 import { isEndState } from './announcements'
 import type { KeyedText } from './keyed-text'
@@ -25,7 +25,7 @@ export interface CardViewInput {
 }
 
 export interface CardView {
-  title: string
+  title: KeyedText
   text: KeyedText | null
   showsResult: boolean
   canCancel: boolean
@@ -46,12 +46,18 @@ function stageText(job: CardJob): KeyedText | null {
   }
 }
 
+function titleOf(kind: CardViewInput['kind'], job: CardJob): KeyedText {
+  if (job.state === 'done') return { key: kind === 'video' ? 'mgch.card.title_video_done' : 'mgch.card.title_image_done', args: {} }
+  if (isEndState(job.state)) return stageText(job) ?? { key: `mgen.state.${job.state}`, args: {} }
+  return { key: kind === 'video' ? 'mgch.card.title_video' : 'mgch.card.title_image', args: {} }
+}
+
 export function cardView({ kind, job, linkDown, partKind }: CardViewInput): CardView {
   const ended = isEndState(job.state)
   const owning = partKind === 'owning'
   const reconnecting = linkDown && !ended
   return {
-    title: kind === 'video' ? 'mgch.card.title_video' : 'mgch.card.title_image',
+    title: titleOf(kind, job),
     text: reconnecting ? { key: 'mgen.stage.reconnecting', args: { machine: job.machine ?? '' } } : stageText(job),
     showsResult: job.state === 'done',
     canCancel: owning && !ended,

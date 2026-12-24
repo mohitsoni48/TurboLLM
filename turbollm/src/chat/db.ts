@@ -9,7 +9,7 @@ import { FOLDER_FILES_DDL, runMigrations, SEARCH_INDEX_BACKFILL_TABLE, UNFINISHE
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import type { Routine, RoutineRun, RoutineFlavor, CodingAgentChoice, ScheduleRule } from '../routines/schema'
-import type { ToolOutput } from '../contract/chat'
+import type { NotRunReason, ToolOutput } from '../contract/chat'
 import { SqliteChatStore } from './store/sqlite-chat-store.js'
 import { AttachmentStore } from './attachments.js'
 import { LOCAL_SCOPE } from './store/chat-store.js'
@@ -453,6 +453,16 @@ export interface ToolCallRecord {
    *  this call's patch on disk (revert.ts). A later revert reaching the call again (one further
    *  back, or one after /resume) skips it rather than reversing it a second time. */
   reverted?: boolean
+}
+
+/** A chat reply's tool call with its approval gate state, kept beside ToolCallRecord's public and internal fields
+ *  (ext/dto.ts) and never sent by the External Chat API. */
+export interface GatedToolCallRecord extends ToolCallRecord {
+  /** A generate call that ended at the approval gate without running (MGCH-C-090, MGCH-C-091): why. */
+  notRun?: NotRunReason
+  /** A generate call still waiting for its approval, stored before the bar shows so a turn that ends meanwhile keeps
+   *  it (MGCH-C-091); the startup reconcile closes it as `notRun: 'stopped'` (abortUnfinishedReplies). */
+  awaitingApproval?: true
 }
 
 /** Code, item 6 (2026-07-13): an ordered text/tool-call timeline for an assistant message, in
@@ -1068,11 +1078,24 @@ export class ConversationStore {
   abortUnfinishedReplies(): number {
     // Reads only the partial index idx_messages_unfinished (v53), then checks each hit's
     // conversation by primary key — this runs at every startup, so it must not scan history.
-    return ((this.db.prepare(
-      `UPDATE messages SET stats = '{"aborted":true}'
-        WHERE ${UNFINISHED_REPLY}
-          AND EXISTS (SELECT 1 FROM conversations c WHERE c.id = messages.conv_id AND c.kind <> 'code')`,
-    ).run() as unknown) as Changes).changes
+    const ofChat = `${UNFINISHED_REPLY} AND EXISTS (SELECT 1 FROM conversations c WHERE c.id = messages.conv_id AND c.kind <> 'code')`
+    return this.transaction(() => {
+      this.stopAwaitingCalls(ofChat)
+      return ((this.db.prepare(`UPDATE messages SET stats = '{"aborted":true}' WHERE ${ofChat}`).run() as unknown) as Changes).changes
+    })
+  }
+
+  /** A generate call of an unfinished reply still waiting for its approval never ran: its turn died with the process
+   *  (MGCH-C-091.4). Closed as not run (stopped), so the reply shows it so. */
+  private stopAwaitingCalls(ofChat: string): void {
+    const rows = this.db.prepare(`SELECT id, tool_calls FROM messages WHERE ${ofChat} AND tool_calls LIKE '%"awaitingApproval"%'`).all() as unknown as Array<{ id: string; tool_calls: string }>
+    const write = this.db.prepare(`UPDATE messages SET tool_calls = $tc WHERE id = $id`)
+    for (const row of rows) {
+      const calls = safeJson(row.tool_calls) as GatedToolCallRecord[] | null
+      if (!Array.isArray(calls)) continue
+      const closed = calls.map(({ awaitingApproval, ...call }) => (awaitingApproval ? { ...call, notRun: 'stopped' as const } : call))
+      write.run({ $tc: JSON.stringify(closed), $id: row.id } as P)
+    }
   }
 
   /** Most-recent assistant gen t/s per model (spec 04 §5 `lastTps`). For each

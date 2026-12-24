@@ -109,7 +109,7 @@ function CardProgress({ card, part, partRef, view, stage, running }: {
   return (
     <>
       {view.text && <p data-testid="mgch.card.stage" className="mt-1.5 text-ink">{stage}</p>}
-      {running && <CardPercent entry={card.entry} label={t(view.title)} />}
+      {running && <CardPercent entry={card.entry} label={t(view.title.key, view.title.args)} />}
       {card.preview && (
         <BlurredMedia surface="preview" jobId={card.jobId ?? part.jobId} media="image" className="mt-2 inline-block max-w-full rounded-lg align-top">
           {({ blurred, withheld }) => (
@@ -139,9 +139,10 @@ export function GenerationCard({ part, convId, messageId }: { part: GenerationPa
   if (setup) {
     return <SetupCard view={setup.view} reason={setup.reason} values={access.machine ? { machine: access.machine } : undefined} onRetry={owning ? card.retry : undefined} retrying={card.retrying} />
   }
+  const title = t(view.title.key, view.title.args)
   return (
-    <fieldset data-testid="mgch.card" aria-label={t(view.title)} className={CARD_CLASS}>
-      <p data-testid="mgch.card.title" className="font-medium text-ink">{t(view.title)}</p>
+    <fieldset data-testid="mgch.card" aria-label={title} className={CARD_CLASS}>
+      <p data-testid="mgch.card.title" className="font-medium text-ink">{title}</p>
       <p data-testid="mgch.card.prompt" className="mt-0.5 text-muted">{prompt}</p>
       {access.denied ? (
         <p className="mt-1.5 text-muted">{t('mgen.error.permission_denied', { capability: 'media:generate' })}</p>

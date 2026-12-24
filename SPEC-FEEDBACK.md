@@ -2484,3 +2484,54 @@ Raised while planning the revision 20 criteria (docs/dexter/media-generation-cha
 - **Status:** Open. Test seam question.
 - **The question:** while a call awaits approval the turn has no engine request in flight (`turbollm/src/chat/generation-core.ts` waits in `executeToolCallWithApproval` between rounds), so the harness cannot make "the engine end the reply with an error while the bar is shown". The only ways a turn ends during the wait are its abort controller (Stop, deleting the chat, an engine stop) or the process ending.
 - **Options:** (1) the run stands for an engine stop (the engine's kill switch aborting live turns) and observes the same `stopped` state; (2) the harness makes the sink throw; (3) drop the run, as Stop and restart already cover the turn ending during the wait.
+
+## media-generation/chat · web-typescript (implementation, contract revision 20)
+
+Raised while building on `fix/media-chat-web-typescript` (tests at `609e81ef`). The owner's clarify answers SF-1 to SF-6, SB-8 and SB-9 are built as decided; the items below are what building met.
+
+### MGCH-R20-IMPL-1: CHEF-C-070.2 pins the old flat Details answer (conflicts with MGCH-C-038.3)
+
+- **Status:** Open. One existing test fails by design.
+- **The conflict:** `turbollm/src/chat/test/chef-workflow-details.characterisation.test.ts:35` reads `body.workflow_name` and `body.workflow_version` from the flat Details answer. MGCH-C-038.3 (and SF-1) makes the answer `{job, media}`, so the same facts are now at `job.workflow.name` and `job.workflow.version`, and the test reads `undefined`. It passes at `609e81ef` and fails on the candidate. The CHEF-C-070.3 failures in the same run are git-ancestry checks that fail at `609e81ef` too.
+- **Options:** (1) the chat-engine-fixes owner updates the characterisation test to read `job.workflow` (the facts it pins are unchanged); (2) keep a flat copy of the fields in the answer (MGCH-C-038.3 forbids anything but `job` and `media`).
+
+### MGCH-R20-IMPL-2: the request key format is pinned, so SB-9 adds a position only when the call ID repeats
+
+- **Status:** Open. Built as described; confirm or change.
+- **The conflict:** `turbollm/src/chat/media/test/tool-lifecycle.test.ts:36` pins `request_key` to `chat:<chat>:<reply>:<callId>`. SB-9 says the key includes the message and the call position.
+- **Built:** the key keeps `chat:<chat>:<reply>:<callId>` for a call ID used once in the reply; an empty ID, or an ID already submitted in the reply, gets `#<n>` (its position among the reply's generate calls) appended, so two calls never share a job (`turbollm/src/chat/media/generate-tools.ts`, `callKey`). Part IDs follow the same key.
+- **Options:** (1) keep this; (2) always append the position and update the lifecycle test's expected key.
+
+### MGCH-R20-IMPL-3: the not-run hooks are a separate port, not members of `TurnTool` (plan R2)
+
+- **Status:** Informational.
+- **Why:** `turbollm/src/tools/turn-tool.test.ts:36` pins `TurnTool`'s members to `definition`, `name`, `run`. The not-run hooks (`withheldResult`, `awaitingApproval`, `notRun`) are in `NotRunTurnTool` (`turbollm/src/tools/not-run-tool.ts`), which extends `TurnTool`; the executor checks for it with `showsNotRun`. Other tools keep their existing frames unchanged.
+
+### MGCH-R20-IMPL-4: the stored not-run fields extend `ToolCallRecord` and are not added to it
+
+- **Status:** Informational.
+- **Why:** `turbollm/src/ext/dto.test.ts:16` builds a `Required<ToolCallRecord>` and maps every field to the External Chat API. Adding `notRun` and `awaitingApproval` to `ToolCallRecord` would put them on that API. They are on `GatedToolCallRecord` in `turbollm/src/chat/db.ts`, which the chat turn stores; the External API DTO is unchanged. This also means plan R3 (one `ToolCallRecord` declaration, MGCH-R20-RP-1) was not done here.
+
+### MGCH-R20-IMPL-5: how a video's length and its items' durations read in Details (MGCH-C-038.4)
+
+- **Status:** Open. Presentation choice.
+- **Built:** one Length row: the job's `length_s` in the locale's number format, then each media item's `duration_s` in parentheses with at most two fraction digits, for example `4 (4.04)`. With no `length_s` only the durations show.
+- **Options:** keep this, or name a format (separate Duration row per item, seconds unit text).
+
+### MGCH-R20-IMPL-6: Details reads media from this daemon only
+
+- **Status:** Open. Does not block.
+- **Built:** the `media` records of a Details answer come from this daemon's media store (the live item, or its deleted view). An item a forwarding device holds only on its host is not read again from the host for Details. SF-1 says the records equal "the parent media read"; on a forwarding device that read goes to the host.
+- **Question:** should a forwarding device's Details read media records from the host?
+
+### MGCH-R20-IMPL-7: the result frame reaches over the card's padding to meet the column bound (MGCH-C-093.1, MGCH-C-093.3)
+
+- **Status:** Open. Design choice to confirm.
+- **The conflict:** measure:mgch-result-frame takes the column as the assistant message's content width. The card's 12 px padding and 1 px border make its content box 26 px narrower, so a frame inside it cannot reach the reference width (it measured 678 px against 704 px at 1440 and 332 px against 358 px at 390).
+- **Built:** a frame wider than the card's content box reaches out over the card's padding and border, evenly on both sides, up to the card's outer edges (`turbollm/web/src/media/chat/GenerationResult.tsx`, `frameStyle`; `MGCH_CARD_INSET_PX` in `result-frame.ts`). A wide image therefore spans the card edge to edge. A frame that fits, such as a portrait result at the height bound, stays inside the padding.
+- **Options:** (1) keep edge-to-edge media in the card; (2) the check measures the card's content box as the column; (3) the card loses its side padding.
+
+### MGCH-R20-IMPL-8: the engine-error end of a waiting turn is reachable only through the test hook
+
+- **Status:** Informational, per SF-6.
+- **Built:** `turbollm/src/chat/turn-test-hooks.ts` (`endTurnWithEngineError`) aborts the waiting turn with an `EngineStreamError`. `generation-core.ts` treats an abort whose reason is that error as an engine failure, not a Stop. No production path aborts a turn with that reason today, so the branch exists for the hook's run of flow:mgch-turn-end-awaiting-approval.

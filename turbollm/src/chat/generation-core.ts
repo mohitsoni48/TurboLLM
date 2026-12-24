@@ -26,7 +26,7 @@ import { fitReasoningEffort, reasoningLevelsFor, type ReasoningEffort } from './
 import type { ReasoningLevels } from '../models/reasoning-levels'
 import type { EmitSink } from './emit-sink.js'
 import type { EngineMessage } from './chat-compaction.js'
-import type { ClaimVerdict, Conversation, MessageStats, ResearchMeta, ResearchSource, ToolCallRecord, ToolOutput } from './db'
+import type { ClaimVerdict, Conversation, GatedToolCallRecord, MessageStats, ResearchMeta, ResearchSource, ToolCallRecord, ToolOutput } from './db'
 import { checkReply } from '../tools/research-referee.js'
 import { executeToolCallWithApproval, newApprovalWaitBudget } from '../tools/execute-with-approval'
 import { buildSaveSkillTool } from '../agents/agent-tools'
@@ -47,6 +47,8 @@ import { callChatUpstream, type ChatUpstream } from './chat-upstream'
 import { servingEngine, servingEngineKind } from '../engines/serving'
 import type { SandboxTurn } from '../sandbox/run-python'
 import type { TurnTool } from '../tools/turn-tool'
+import { type NotRunReason, showsNotRun } from '../tools/not-run-tool'
+import type { ToolDefinition } from '../tools/tool-registry'
 import { type ParkedCall, settleParkedCalls } from './tool-parking'
 import { readToolArguments } from './tool-arguments'
 
@@ -412,7 +414,7 @@ export async function runGenerationCore<S = never>(d: Deps, turn: GenerationTurn
   // Accumulated across all tool iterations for persistence
   let fullContent = ''
   let fullReasoning = ''
-  const allToolCalls: ToolCallRecord[] = []
+  const allToolCalls: GatedToolCallRecord[] = []
 
   // Stats from the final (non-tool) round
   const requestStart = Date.now()
@@ -578,9 +580,12 @@ export async function runGenerationCore<S = never>(d: Deps, turn: GenerationTurn
       // sampling is the thread's (samplingOverride), so a Min P it sets is named as the thread's.
       const ignoredNote = localLitert ? litertLmIgnoredFieldsNote(reqBody, { fromThread: true }) : undefined
       if (ignoredNote) await noteOnce(ignoredNote)
-      let roundTools = toolDefs
-      if (localLitert && toolDefs.length > 0) {
-        const pick = litertLmToolsFor(litertModel, toolDefs, iterMessages, upstream.ctxMax)
+      // A turn tool withheld for the rest of the turn (a generate tool whose call expired or was declined, MGCH-C-092)
+      // is left out of this round's request.
+      const offeredDefs = withoutWithheld(toolDefs, approval.turnTools)
+      let roundTools = offeredDefs
+      if (localLitert && offeredDefs.length > 0) {
+        const pick = litertLmToolsFor(litertModel, offeredDefs, iterMessages, upstream.ctxMax)
         roundTools = pick.tools
         if (pick.note) await noteOnce(pick.note)
       }
@@ -873,6 +878,9 @@ export async function runGenerationCore<S = never>(d: Deps, turn: GenerationTurn
           let callOutputs: ToolOutput[] | undefined
           let callNotKept: string[] | undefined
           let callSettle: ParkedCall['settle'] | undefined
+          let callNotRun: NotRunReason | undefined
+          /** Where the call's record stands in allToolCalls once it was stored while waiting for its approval. */
+          let storedAt = -1
 
           if (blocked !== undefined) {
             result = blocked
@@ -933,9 +941,16 @@ export async function runGenerationCore<S = never>(d: Deps, turn: GenerationTurn
               sandbox: approval.sandbox,
               turnTools: approval.turnTools,
               replyText: fullContent,
+              // Stored at once, before the bar shows, so a turn that ends while it waits (even a hard kill) keeps the
+              // call after the text written before it (MGCH-C-091).
+              beforeApprovalWait: () => {
+                storedAt = allToolCalls.push({ id: tc.id, name: tc.name, args: parsedArgs, awaitingApproval: true }) - 1
+                saveProgress()
+              },
             })
             result = approved.result
             callSettle = approved.settle
+            callNotRun = approved.notRun
             callError = approved.error
             callFiles = approved.files
             callOutputs = approved.outputs
@@ -970,13 +985,15 @@ export async function runGenerationCore<S = never>(d: Deps, turn: GenerationTurn
             } catch { /* parsing is best-effort */ }
           }
 
-          allToolCalls.push({ id: tc.id, name: tc.name, args: parsedArgs, result: callError ? undefined : result, error: callError, ...(callFiles ? { files: callFiles } : {}), ...(callOutputs ? { outputs: callOutputs } : {}), ...(callNotKept ? { notKept: callNotKept } : {}) })
+          const record: GatedToolCallRecord = { id: tc.id, name: tc.name, args: parsedArgs, result: callError ? undefined : result, error: callError, ...(callFiles ? { files: callFiles } : {}), ...(callOutputs ? { outputs: callOutputs } : {}), ...(callNotKept ? { notKept: callNotKept } : {}), ...(callNotRun ? { notRun: callNotRun } : {}) }
+          if (storedAt >= 0) allToolCalls[storedAt] = record
+          else allToolCalls.push(record)
           replyChanged('toolCall')
 
           // Inject tool result into iterMessages
           iterMessages.push({ role: 'tool', content: result, tool_call_id: tc.id })
           settled.push({ id: tc.id, name: tc.name, args: parsedArgs, result })
-          if (callSettle) parked.push({ settle: callSettle, record: allToolCalls[allToolCalls.length - 1], message: iterMessages[iterMessages.length - 1], settled: settled[settled.length - 1] })
+          if (callSettle) parked.push({ settle: callSettle, record, message: iterMessages[iterMessages.length - 1], settled: settled[settled.length - 1] })
         }
         if (parked.length > 0) {
           await settleParkedCalls(parked, { emit, onPark: (on) => ports.onGenerationPark?.(on) })
@@ -1150,7 +1167,9 @@ export async function runGenerationCore<S = never>(d: Deps, turn: GenerationTurn
   } catch (e: unknown) {
     // Whatever was thrown once the turn was stopped is the Stop's doing (a linked host's leg cut off
     // under it, a body that errors otherwise than with an AbortError): not an engine failure.
-    const isAbort = (e as Error)?.name === 'AbortError' || ac.signal.aborted
+    // A turn ended by an engine failure while no request was in flight (its AbortController aborted with the failure,
+    // turn-test-hooks.ts) ends as that failure, not as a Stop.
+    const isAbort = !(ac.signal.reason instanceof EngineStreamError) && ((e as Error)?.name === 'AbortError' || ac.signal.aborted)
     aborted = isAbort
     if (!isAbort) {
       engineFailed = true
@@ -1492,6 +1511,12 @@ export function resilientSink(sink: EmitSink): EmitSink & { clientGone: () => bo
     }
   }
   return Object.assign(wrapped, { clientGone: () => gone })
+}
+
+/** The tool definitions less those of turn tools withheld for the rest of the turn (not-run-tool.ts). */
+function withoutWithheld(defs: ToolDefinition[], turnTools: readonly TurnTool[] | undefined): ToolDefinition[] {
+  const withheld = new Set((turnTools ?? []).filter((tool) => showsNotRun(tool) && tool.withheldResult() !== null).map((tool) => tool.name))
+  return withheld.size === 0 ? defs : defs.filter((def) => !withheld.has(def.function.name))
 }
 
 /** An error the engine reported INSIDE a 200 stream, as `data: {"error": ...}`. llama-server does this when a

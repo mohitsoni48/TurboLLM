@@ -1,9 +1,9 @@
-// A done generation's media inline in the reply (MGCH-C-037): each image at its own aspect ratio, each video with play
-// controls and paused, a deleted item's marker in its place; then Details and, for an image, Use as input. Each item is
-// wrapped as `chat.message.media` (media-generation/gallery SF-7) so the gallery's open in chat can mark it, and a
+// A done generation's media inline in the reply (MGCH-C-037, MGCH-C-093): each item in a frame of its own aspect ratio
+// within the column and the height bound, each video with play controls and paused, a deleted item's marker in its
+// place; then Details and, for an image, Use as input. Each item is wrapped as `chat.message.media` (media-generation/gallery SF-7) so the gallery's open in chat can mark it, and a
 // video streams from a view address rather than being read into page memory (gallery SB-20). Each item's pixels sit in
 // media-generation/nsfw-blur's blur wrapper.
-import { type ReactNode, useState } from 'react'
+import { type CSSProperties, type ReactNode, useState } from 'react'
 import { useIsMarked } from '../gallery/open-in-chat'
 import { useViewAddress } from '../gallery/use-gallery-queries'
 import { BlurredMedia } from '../nsfw/BlurredMedia'
@@ -11,12 +11,16 @@ import type { GenerationMediaItem } from './generation-types'
 import { useMgchText } from './mgch-strings'
 import { usePanelOpener } from './panel-context'
 import { ResultDetails } from './ResultDetails'
+import { MGCH_CARD_INSET_PX, MGCH_RESULT_MAX_HEIGHT_PX, resultFrame } from './result-frame'
 import type { PartRef } from './useJobCard'
 import { useMediaFileUrl, useMediaRecord } from './useMediaItem'
 
-const MEDIA_CLASS = 'block max-h-96 max-w-full bg-panel-2 object-contain'
-/** The blur wrapper is the media's box: as large as the item is shown, the card's spacing outside it. */
-const WRAPPER_CLASS = 'mt-2 inline-block max-w-full rounded-lg align-top'
+/** The media fills its frame, which has the media's own ratio, so nothing is drawn around it (MGCH-C-093). */
+const MEDIA_CLASS = 'block h-full w-full'
+/** An item whose size is not known yet is shown at its natural size within the column and the height bound. */
+const UNSIZED_MEDIA_CLASS = 'block max-w-full'
+/** The frame is the media's box: as large as the item is shown. */
+const FRAME_CLASS = 'mt-2 overflow-hidden rounded-lg'
 
 /** The wrapper of one item in a reply: names the item, and marks it when the chat was opened on it from the gallery. */
 function ChatMedia({ mediaId, messageId, children }: { mediaId: string; messageId: string; children: ReactNode }) {
@@ -37,7 +41,7 @@ function MediaItemView({ item, prompt, jobId }: { item: GenerationMediaItem; pro
   const viewUrl = useViewAddress(item.id, !deleted && video)
   const width = record?.width ?? item.width
   const height = record?.height ?? item.height
-  const aspect = width && height ? { aspectRatio: `${width} / ${height}` } : undefined
+  const sized = width && height ? { width, height } : null
   if (deleted) {
     return (
       <div data-testid="chat.message.media.deleted">
@@ -49,28 +53,45 @@ function MediaItemView({ item, prompt, jobId }: { item: GenerationMediaItem; pro
   // where blur is on.
   const verdict = record ? (record.nsfw_verdict ?? 'pending') : undefined
   const videoLabel = t('mgch.result.video_label', { prompt })
-  const shown = { width, height, style: aspect, className: MEDIA_CLASS }
+  const shown = sized ? { width: sized.width, height: sized.height, className: MEDIA_CLASS } : { className: UNSIZED_MEDIA_CLASS, style: { maxHeight: MGCH_RESULT_MAX_HEIGHT_PX } }
   return (
-    <BlurredMedia surface="card" mediaId={item.id} jobId={record?.job_id ?? jobId} verdict={verdict} media={item.type} playControl={videoLabel} className={WRAPPER_CLASS}>
-      {({ blurred, withheld }) =>
-        video ? (
-          // Generated videos are silent or carry no speech to caption; one with sound starts muted and its controls
-          // unmute it. Blurred, it has no controls and is never played (MGNB-C-004).
-          <video
-            data-testid="mgch.result.video"
-            controls={!(blurred || withheld)}
-            muted
-            preload="metadata"
-            aria-label={blurred ? undefined : videoLabel}
-            src={unlessWithheld(withheld, viewUrl)}
-            {...shown}
-          />
-        ) : (
-          <img data-testid="mgch.result.image" data-media-id={item.id} alt={blurred ? '' : t('mgch.result.image_alt', { prompt })} src={unlessWithheld(withheld, fileUrl)} {...shown} />
-        )
-      }
-    </BlurredMedia>
+    <div data-testid="mgch.result.frame" className={FRAME_CLASS} style={frameStyle(sized)}>
+      <BlurredMedia surface="card" mediaId={item.id} jobId={record?.job_id ?? jobId} verdict={verdict} media={item.type} playControl={videoLabel} className={sized ? 'h-full w-full' : 'inline-block max-w-full align-top'}>
+        {({ blurred, withheld }) =>
+          video ? (
+            // Generated videos are silent or carry no speech to caption; one with sound starts muted and its controls
+            // unmute it. Blurred, it has no controls and is never played (MGNB-C-004).
+            <video
+              data-testid="mgch.result.video"
+              controls={!(blurred || withheld)}
+              muted
+              preload="metadata"
+              aria-label={blurred ? undefined : videoLabel}
+              src={unlessWithheld(withheld, viewUrl)}
+              {...shown}
+            />
+          ) : (
+            <img data-testid="mgch.result.image" data-media-id={item.id} alt={blurred ? '' : t('mgch.result.image_alt', { prompt })} src={unlessWithheld(withheld, fileUrl)} {...shown} />
+          )
+        }
+      </BlurredMedia>
+    </div>
   )
+}
+
+/** The frame of a sized item: the media's ratio, as wide as the height bound allows and no wider than the chat column.
+ *  The column is the card's outer width, so a frame wider than the card's content box reaches out over the card's
+ *  padding and border, evenly on both sides, up to edge to edge (MGCH-C-093.1, MGCH-C-093.3). */
+function frameStyle(sized: { width: number; height: number } | null): CSSProperties | undefined {
+  if (!sized) return undefined
+  const frame = resultFrame(sized, MGCH_RESULT_MAX_HEIGHT_PX)
+  const bleed = `clamp(-${MGCH_CARD_INSET_PX}px, calc((100% - ${frame.width}px) / 2), 0px)`
+  return {
+    width: `min(calc(100% + ${2 * MGCH_CARD_INSET_PX}px), ${frame.width}px)`,
+    aspectRatio: `${sized.width} / ${sized.height}`,
+    marginLeft: bleed,
+    marginRight: bleed,
+  }
 }
 
 /** The media's address, none while the blur setting is not known yet (MGNB-C-002.5). */
