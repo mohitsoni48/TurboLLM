@@ -27,6 +27,9 @@ export interface MessageStats {
   voice?: boolean
   /** Why the turn ended without a reply, as the daemon kept it (a failed reload after media generation, MGCH-C-053). */
   error?: string
+  /** The turn ended on its own with no visible text and no generation part (CHEF-C-115): the reply shows
+   *  string:chef.reply.empty where its text would be. */
+  noAnswer?: boolean
 }
 
 /** A file a run_python call handed back (GitHub #52): the daemon's own declaration, so the two cannot drift. */

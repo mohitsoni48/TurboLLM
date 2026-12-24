@@ -71,6 +71,9 @@ export type ReplyChange = 'text' | 'toolCall'
 export interface FinalReply extends ReplySnapshot {
   stats: Partial<MessageStats>
   researchMeta: ResearchMeta | undefined
+  /** The turn ended on its own (not stopped, failed or waiting) with no visible text, after the extra pass if one ran
+   *  (CHEF-C-115). The persistence that knows the reply's generation parts decides whether it ended with no answer. */
+  endedWithoutText?: true
 }
 
 /** Where the turn's reply lands. The core calls nothing else to persist, and never `d.db`. */
@@ -633,18 +636,13 @@ export async function runGenerationCore<S = never>(d: Deps, turn: GenerationTurn
       const res = await callChatUpstream(upstream, reqBody, ac.signal, undefined, ledgers ? d : undefined)
       requesting = false
 
-      if (!res.ok || !res.body) {
-        // The engine's own reason, from its body or (LiteRT-LM) its status line, says far more than the status code.
-        let reason = await engineErrorReason(res)
-        if (reason) reason = engineErrorText(d, engineKind, reason)
-        // Thrown, not returned: the catch below sends it as engine_error, puts back a Regenerate's
-        // or a Save & Resend's old turn when this one produced nothing (restoreReplaced), and
-        // otherwise falls through to the one save. A return here skipped that save, so a later tool
-        // round refused this way (its request past n_ctx with round 1's tool result in it, a 503
-        // after a model swap, a linked host's host_busy) lost round 1's text, reasoning and tool
-        // calls, all already streamed, and left the reply empty.
-        throw new EngineStreamError(reason ? `Engine returned ${res.status}: ${reason}` : `Engine returned ${res.status}`, { status: res.status, reason: reason || undefined })
-      }
+      // Thrown, not returned: the catch below sends it as engine_error, puts back a Regenerate's
+      // or a Save & Resend's old turn when this one produced nothing (restoreReplaced), and
+      // otherwise falls through to the one save. A return here skipped that save, so a later tool
+      // round refused this way (its request past n_ctx with round 1's tool result in it, a 503
+      // after a model swap, a linked host's host_busy) lost round 1's text, reasoning and tool
+      // calls, all already streamed, and left the reply empty.
+      if (!res.ok || !res.body) throw await engineRefusal(d, engineKind, res)
 
       // Per-round state
       let roundContent = ''
@@ -1089,89 +1087,89 @@ export async function runGenerationCore<S = never>(d: Deps, turn: GenerationTurn
       const res = await callChatUpstream(upstream, reqBody, ac.signal, undefined, ledgers ? d : undefined)
       requesting = false
 
-      if (res.ok && res.body) {
-        const reader = res.body.getReader()
-        const decoder = new TextDecoder()
-        let buf = ''
-        // `.catch()` is load-bearing (GitHub #177) — see the identical guard in the main round
-        // loop above: on abort the fetch layer errors the body stream first, and cancelling an
-        // already-errored stream returns a REJECTED promise, which bare `void` left floating.
-        const cancelReader = () => { void reader.cancel().catch(() => {}) }
-        if (ac.signal.aborted) {
-          cancelReader()
-        } else {
-          ac.signal.addEventListener('abort', cancelReader, { once: true })
-        }
-
-        let parseState = initParseState()
-        pendingParse = parseState
-        roundLoop: while (true) {
-          const { done, value } = await reader.read()
-          if (done) break
-          buf += decoder.decode(value, { stream: true })
-          const lines = buf.split('\n')
-          buf = lines.pop() ?? ''
-          for (const line of lines) {
-            if (!line.startsWith('data: ')) continue
-            const raw = line.slice(6).trim()
-            if (raw === '[DONE]') break roundLoop
-            let chunk: Record<string, unknown>
-            try { chunk = JSON.parse(raw) as Record<string, unknown> } catch { continue }
-            const engineError = loop.streamErrors === 'ignore' ? undefined : streamChunkError(chunk)
-            if (engineError) {
-              // Nothing more is read from this stream: hang up so the engine stops, and drop the abort hook with it.
-              ac.signal.removeEventListener('abort', cancelReader)
-              cancelReader()
-              throw new EngineStreamError(engineErrorText(d, engineKind, engineError))
-            }
-            if (chunk.usage) ports.onUsage?.(chunk.usage)
-            const choices = chunk.choices as Array<{ delta?: { content?: string; reasoning_content?: string; reasoning?: string }; finish_reason?: string }> | undefined
-            if (!choices?.length) continue
-            const delta = choices[0].delta ?? {}
-            const rc = (delta.reasoning_content ?? delta.reasoning) as string | undefined
-            if (rc) {
-              fullReasoning += rc
-              replyChanged('text')
-              await emit({ event: 'reasoning', data: { delta: rc } })
-              continue
-            }
-            const raw_content = delta.content ?? ''
-            if (!raw_content) continue
-            const { state: nextState, events: parseEvents } = feedChunk(parseState, raw_content)
-            parseState = nextState
-            pendingParse = parseState
-            for (const ev of parseEvents) {
-              if (ev.type === 'reasoning') {
-                fullReasoning += ev.text
-                replyChanged('text')
-                await emit({ event: 'reasoning', data: { delta: ev.text } })
-              } else {
-                fullContent += ev.text
-                if (!ttftMs) ttftMs = Date.now() - requestStart
-                liveOut++
-                if (localAccounting) d.manager.setLiveGen({ phase: 'gen', pct: 0, outputTokens: liveOut })
-                replyChanged('text')
-                await emit({ event: 'delta', data: { delta: ev.text } })
-              }
-            }
-          }
-        }
-        ac.signal.removeEventListener('abort', cancelReader)
-        if (!replyAsStreamed) ac.signal.throwIfAborted() // a quiet end on Stop, as in the round loop above
-        pendingParse = null
-        for (const ev of flushState(parseState)) {
-          if (ev.type === 'reasoning') {
-            fullReasoning += ev.text
-            replyChanged('text')
-            await emit({ event: 'reasoning', data: { delta: ev.text } })
-          } else {
-            fullContent += ev.text
-            replyChanged('text')
-            await emit({ event: 'delta', data: { delta: ev.text } })
-          }
-        }
-        if (replyAsStreamed) ac.signal.throwIfAborted()
+      // A refused extra pass is the engine's failure, as a refused round is (CHEF-R15-SB-1), not an answer that never came.
+      if (!res.ok || !res.body) throw await engineRefusal(d, engineKind, res)
+      const reader = res.body.getReader()
+      const decoder = new TextDecoder()
+      let buf = ''
+      // `.catch()` is load-bearing (GitHub #177) — see the identical guard in the main round
+      // loop above: on abort the fetch layer errors the body stream first, and cancelling an
+      // already-errored stream returns a REJECTED promise, which bare `void` left floating.
+      const cancelReader = () => { void reader.cancel().catch(() => {}) }
+      if (ac.signal.aborted) {
+        cancelReader()
+      } else {
+        ac.signal.addEventListener('abort', cancelReader, { once: true })
       }
+
+      let parseState = initParseState()
+      pendingParse = parseState
+      roundLoop: while (true) {
+        const { done, value } = await reader.read()
+        if (done) break
+        buf += decoder.decode(value, { stream: true })
+        const lines = buf.split('\n')
+        buf = lines.pop() ?? ''
+        for (const line of lines) {
+          if (!line.startsWith('data: ')) continue
+          const raw = line.slice(6).trim()
+          if (raw === '[DONE]') break roundLoop
+          let chunk: Record<string, unknown>
+          try { chunk = JSON.parse(raw) as Record<string, unknown> } catch { continue }
+          const engineError = loop.streamErrors === 'ignore' ? undefined : streamChunkError(chunk)
+          if (engineError) {
+            // Nothing more is read from this stream: hang up so the engine stops, and drop the abort hook with it.
+            ac.signal.removeEventListener('abort', cancelReader)
+            cancelReader()
+            throw new EngineStreamError(engineErrorText(d, engineKind, engineError))
+          }
+          if (chunk.usage) ports.onUsage?.(chunk.usage)
+          const choices = chunk.choices as Array<{ delta?: { content?: string; reasoning_content?: string; reasoning?: string }; finish_reason?: string }> | undefined
+          if (!choices?.length) continue
+          const delta = choices[0].delta ?? {}
+          const rc = (delta.reasoning_content ?? delta.reasoning) as string | undefined
+          if (rc) {
+            fullReasoning += rc
+            replyChanged('text')
+            await emit({ event: 'reasoning', data: { delta: rc } })
+            continue
+          }
+          const raw_content = delta.content ?? ''
+          if (!raw_content) continue
+          const { state: nextState, events: parseEvents } = feedChunk(parseState, raw_content)
+          parseState = nextState
+          pendingParse = parseState
+          for (const ev of parseEvents) {
+            if (ev.type === 'reasoning') {
+              fullReasoning += ev.text
+              replyChanged('text')
+              await emit({ event: 'reasoning', data: { delta: ev.text } })
+            } else {
+              fullContent += ev.text
+              if (!ttftMs) ttftMs = Date.now() - requestStart
+              liveOut++
+              if (localAccounting) d.manager.setLiveGen({ phase: 'gen', pct: 0, outputTokens: liveOut })
+              replyChanged('text')
+              await emit({ event: 'delta', data: { delta: ev.text } })
+            }
+          }
+        }
+      }
+      ac.signal.removeEventListener('abort', cancelReader)
+      if (!replyAsStreamed) ac.signal.throwIfAborted() // a quiet end on Stop, as in the round loop above
+      pendingParse = null
+      for (const ev of flushState(parseState)) {
+        if (ev.type === 'reasoning') {
+          fullReasoning += ev.text
+          replyChanged('text')
+          await emit({ event: 'reasoning', data: { delta: ev.text } })
+        } else {
+          fullContent += ev.text
+          replyChanged('text')
+          await emit({ event: 'delta', data: { delta: ev.text } })
+        }
+      }
+      if (replyAsStreamed) ac.signal.throwIfAborted()
     }
   } catch (e: unknown) {
     // Whatever was thrown once the turn was stopped is the Stop's doing (a linked host's leg cut off
@@ -1260,7 +1258,13 @@ export async function runGenerationCore<S = never>(d: Deps, turn: GenerationTurn
       : undefined
 
   // The one terminal write. Awaited only after the local ledgers below, which ran after it before the port existed.
-  const finalized = persistence.finalize({ content: fullContent, reasoning: fullReasoning, toolCalls: allToolCalls, stats, researchMeta })
+  // Not stopped (aborted), failed or restored (returned above), and not waiting: a turn waiting on an approval has not
+  // reached its end (CHEF-C-115).
+  const endedWithoutText = !aborted && !engineFailed && needsExtraPass(fullContent)
+  const finalized = persistence.finalize({
+    content: fullContent, reasoning: fullReasoning, toolCalls: allToolCalls, stats, researchMeta,
+    ...(endedWithoutText ? { endedWithoutText: true as const } : {}),
+  })
   // Both are LOCAL measurements of LOCAL hardware. A remote turn's t/s describes the
   // HOST's GPU: reporting it as a bench_result for this machine's config would poison the
   // fleet-wide bench corpus, and folding it into this manager's session averages is the
@@ -1483,6 +1487,14 @@ export class EngineStreamError extends Error {
   constructor(message: string, readonly refusal?: { status: number; reason: string | undefined }) {
     super(message)
   }
+}
+
+/** The engine's refusal of a request (an HTTP error status, or no body) as the turn's failure. The engine's own
+ *  reason, from its body or (LiteRT-LM) its status line, says far more than the status code. */
+async function engineRefusal(d: Deps, engineKind: string, res: Response): Promise<EngineStreamError> {
+  let reason = await engineErrorReason(res)
+  if (reason) reason = engineErrorText(d, engineKind, reason)
+  return new EngineStreamError(reason ? `Engine returned ${res.status}: ${reason}` : `Engine returned ${res.status}`, { status: res.status, reason: reason || undefined })
 }
 
 /** What the catch makes of a thrown failure (GenerationOutcome.failure); `requesting`: it came from the request itself. */

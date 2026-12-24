@@ -3046,6 +3046,7 @@ Status of RTMD-IMPL-CX-RP-1 after the integration: the Code (`readCodeBody`), ex
 - **Safety net:** a generation-core test with a scripted empty first round asserting the stored stats name both requests.
 - **Size and risk:** one function; the stats shape is read by the chat footer and the bench ledger (`bench_result{source:'chat'}`).
 - **Blocks this feature?** No.
+- **Status (chat-engine-fixes implementation rev 15):** done as CHEF-C-116 by the first option: the round's figures are kept and the extra pass's are not stored.
 
 ## MGCH-R20-TA-RP-4 (media-generation/chat): a chat request to mlx-lm with no max_tokens is cut at mlx-lm's 512-token default
 
@@ -3056,6 +3057,7 @@ Status of RTMD-IMPL-CX-RP-1 after the integration: the Code (`readCodeBody`), ex
 - **Safety net:** a generation-core test asserting the request body for engine kind `mlx` carries a `max_tokens` when Settings has none.
 - **Size and risk:** request shaping for every MLX turn; routines and the gateway share `buildEngineRequest`.
 - **Blocks this feature?** No, but it makes MGCH-C-001 look broken on MLX models.
+- **Status (chat-engine-fixes implementation rev 15):** done as CHEF-C-114 (`src/chat/reply-length.ts`, marked kinds `mlx` and `mlx-vlm` in `engines/catalog.ts`).
 
 ## MGCH-R20-IMPL-RP-5 (media-generation/chat): the forced send's output is decided twice, and the command is parsed in two places
 
@@ -3206,6 +3208,7 @@ Status of RTMD-IMPL-CX-RP-1 after the integration: the Code (`readCodeBody`), ex
 - **Proposal:** move `messageText` unchanged into `context-limit.ts` and add `estimateRequestTokens(messages, tools)`; `litertLmToolsFor` calls it.
 - **Safety net:** the LiteRT-LM tool-fit tests (`litert-lm-request.test.ts`, `chat-routes.litert-lm-tools.test.ts`, `generation.litert-lm-tools.test.ts`) before and after the move.
 - **Size and risk:** two files, small. **Blocks this feature?** No; the revision 15 plan does it as the first step of CHEF-C-114.
+- **Status (implementation rev 15):** done: `estimateRequestTokens` and `estimateToolTokens` in `ext/context-limit.ts`; `litertLmToolsFor` calls them. `estimateTokens` itself still assumes string content (CHEF-R15-SB-7).
 
 ## CHEF-R15-RP-3: The reply stats are computed inline at the end of `runGenerationCore`
 
@@ -3215,6 +3218,7 @@ Status of RTMD-IMPL-CX-RP-1 after the integration: the Code (`readCodeBody`), ex
 - **Proposal:** `reply-stats.ts` with a pure `replyStats(kept, turn)`; the loop gathers the kept round's figures and the turn's times and calls it.
 - **Safety net:** `chat-routes.generation.test.ts`, `db.message-stats.test.ts`, the stats tests of the turn and the interrupted-turn suites, run before and after the move.
 - **Size and risk:** one new file, one function shortened; small. **Blocks this feature?** No; the revision 15 plan does it before CHEF-C-116.
+- **Status (implementation rev 15):** done: `src/chat/reply-stats.ts` `replyStats`. The kept-round figures are still turn-wide `let`s inside `runGenerationCore` (CHEF-R15-RP-1, RP-27).
 
 ## CHEF-R15-RP-4: A chat's sampling is spread over the engine request with no allow-list
 
@@ -3254,3 +3258,35 @@ Status of RTMD-IMPL-CX-RP-1 after the integration: the Code (`readCodeBody`), ex
 - **Proposal:** add `chat.message.copy` and `chat.message.speak` to the components and to `validation/test-ids.json` of the owning feature.
 - **Safety net:** the MessageBubble action tests.
 - **Size and risk:** two attributes; small. **Blocks this feature?** No.
+
+# Raised by chat-engine-fixes implementer (web-typescript, revision 15)
+
+## CHEF-R15-IMPL-RP-1: Every feature's English strings are wired into the media string hook
+
+- **Where:** `turbollm/web/src/media/mgen-strings.ts` (`useMgenText`: `catalogue[key] ?? MGEN_STRINGS[key] ?? MGWF_STRINGS[key] ?? CHEF_STRINGS[key]`), importing `media/workflows/mgwf-strings.ts` and, since this revision, `screens/chat/chef-strings.ts`.
+- **Problem:** the media module is the owner of a fallback chain that each new feature extends by editing it, so a chat string makes the media module import from the chat screen (dependencies point the wrong way; one reason to change per module). The provider and hook keep their `mgen` names while serving every feature.
+- **Evidence:** CHEF-C-098.10 needs `chef.reply.empty` replaceable through the one provided catalogue; the only way without a second provider was a fourth table in the media hook.
+- **Proposal:** a neutral `lib/strings.ts` holding the provider, `fillTemplate` and a hook over a catalogue composed once at the app root from every feature's English table; `useMgenText` becomes an alias until callers move. Related: MGGL-R26-RP-1 (missing-key detection).
+- **Safety net:** `mgen-strings.test.tsx`, `mgen-strings.vectors.test.ts`, `WorkflowsSection.strings.test.tsx`, `gallery-strings.test.tsx`, `chef-reply-notice.test.tsx` (CHEF-C-098.10).
+- **Size and risk:** one new module, every `useMgenText` caller over time; small per step.
+- **Blocks this feature?** No.
+
+## CHEF-R15-IMPL-RP-2: The "visible text" of a reply is written three times
+
+- **Where:** `turbollm/src/chat/think-utils.ts` (`stripThinkingBlocks`, `needsExtraPass`), `turbollm/web/src/screens/chat/visible-reply-text.ts` (added here for CHEF-C-098), `turbollm/web/src/lib/voice/speakable.ts:15` (its own `<think>` regex, which also drops an unclosed block).
+- **Problem:** the daemon decides that a reply has no answer and the page decides what text a reply shows with separate copies of the same rule (one source of truth). The page's reply view also applies it only on the plain text path: the inline generate-call segments (`replySegments`) and the research annotations (`AnnotatedReply`, whose verdict offsets are into the stored content) still render the stored content as it is.
+- **Evidence:** vectors rn-002 and rn-010 had to be satisfied on both sides; the copies already differ on an unclosed `<think>`.
+- **Proposal:** one `visibleReplyText` in the shared contract folder (`@contract`, as `folder-files` is) used by the daemon's extra-pass trigger, the page's reply view and the speech text; the segment and annotation paths take visible offsets.
+- **Safety net:** `think-utils` tests, `chef-reply-notice.test.ts`, `chef-reply-notice.test.tsx`, the speakable tests, the research annotation tests.
+- **Size and risk:** three files and the segment helper; small to medium (annotation offsets).
+- **Blocks this feature?** No.
+
+## CHEF-R15-IMPL-RP-3: The LiteRT-LM prefill rule lives in the engine process module
+
+- **Where:** `turbollm/src/engines/litert-lm.ts:433` (`litertLmPrefillStats`), imported by the pure `turbollm/src/chat/reply-stats.ts`.
+- **Problem:** a pure stats rule sits in the module that starts the engine and writes its config files, so the reply stats module loads process and file-system code to use one arithmetic function (domain code imports no platform code).
+- **Evidence:** `reply-stats.ts` is otherwise free of I/O and was written to be tested against `chef_turn_figures` without a stream.
+- **Proposal:** move `litertLmPrefillStats` into `reply-stats.ts` (or a small `engines/litert-lm-stats.ts`) and re-export it from `litert-lm.ts` for its other callers.
+- **Safety net:** the LiteRT-LM prefill tests and `chef-turn-figures.test.ts`.
+- **Size and risk:** two files, small. **Blocks this feature?** No.
+

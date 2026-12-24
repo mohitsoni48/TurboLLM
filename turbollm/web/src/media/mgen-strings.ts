@@ -3,6 +3,7 @@
 // keys only; a shown percent is the whole number rounded down, formatted for the locale. A catalogue for another
 // language is given through MgenStringsProvider; `useMgenText` fills a key's placeholders.
 import { createContext, createElement, type ReactNode, useCallback, useContext } from 'react'
+import { CHEF_STRINGS } from '../screens/chat/chef-strings'
 import { MGWF_STRINGS } from './workflows/mgwf-strings'
 
 export const MGEN_STRINGS: Record<string, string> = {
@@ -117,9 +118,9 @@ export function fillTemplate(template: string, values: Record<string, string | n
   return template.replace(/\{([a-z_]+)\}/g, (whole, name: string) => (values[name] === undefined ? whole : String(values[name])))
 }
 
-/** The text of a key in the catalogue in force, its placeholders filled; the English text (of `mgen.` or of
- *  media-generation/workflows' `mgwf.` keys) when the catalogue lacks the key. */
+/** The text of a key in the catalogue in force, its placeholders filled; the English text (of `mgen.`, of
+ *  media-generation/workflows' `mgwf.` or of chat-engine-fixes' `chef.` keys) when the catalogue lacks the key. */
 export function useMgenText(): MgenText {
   const catalogue = useContext(MgenCatalogueContext)
-  return useCallback((key, values) => fillTemplate(catalogue[key] ?? MGEN_STRINGS[key] ?? MGWF_STRINGS[key] ?? key, values), [catalogue])
+  return useCallback((key, values) => fillTemplate(catalogue[key] ?? MGEN_STRINGS[key] ?? MGWF_STRINGS[key] ?? CHEF_STRINGS[key] ?? key, values), [catalogue])
 }

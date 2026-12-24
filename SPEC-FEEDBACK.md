@@ -2859,3 +2859,37 @@ Raised while planning CHEF-C-096 to CHEF-C-099 and CHEF-C-114 to CHEF-C-116 (`do
 - **Question:** the explicit max tokens is "the chat's own sampling setting for max tokens". A chat's sampling may also hold `max_completion_tokens`, which today reaches the engine untouched beside the clamped `max_tokens`, and which mlx-lm and vLLM read first (CHEF-R15-SB-6). If it is not explicit, CHEF-C-114 adds a context `max_tokens` that mlx-lm then ignores.
 - **Options:** (a) treat it as the chat's max tokens for the clamp and for CHEF-C-114; (b) refuse the key in the conversation body; (c) leave it as an engine passthrough.
 - **Recommendation:** (a) or (b), with CHEF-R15-SB-6 decided at the same time.
+
+## chat-engine-fixes · web-typescript · revision 15 implementation (contract 16)
+
+Raised while implementing plan section 0 on `fix/chef-web-typescript` (from f3b1734e). Three tests fail for a reason in the test, not the code, and one approved string shows its spec annotation to users. Tests and specs are read-only for the implementer; each needs the test author's or the owner's change.
+
+### CHEF-R15-IMPL-SF-1: CHEF-C-097.3's ordering assertion contradicts CHEF-C-114 for the extra pass (test defect)
+
+- **Test:** `turbollm/src/chat/test/chef-reply-length.test.ts:60`, assertion at `:73`: "the extra pass asks for less than the second, by its prompt".
+- **Why it is wrong:** CHEF-C-114 asks for the window minus the estimate of "that request's messages and tool definitions". The second request carries the turn's tool definitions (`tools`, web_search among them); the extra pass is built with `tool_choice: "none"` and no `tools` (unchanged by this feature: "the extra pass's prompt and when it runs, which are unchanged"). Its estimate is therefore smaller than the second request's and its length larger. In the run, `assertContextRule` passed for all three bodies (each asks for the window minus its own estimate, the test's own `contextLengthFor`), and only this ordering line failed.
+- **Fix proposed:** drop the ordering line for the extra pass, or compare it against an estimate without tools (rl-013 is already covered by the per-body rule). The second-versus-first ordering (`:72`) holds and stays.
+
+### CHEF-R15-IMPL-SF-2: CHEF-C-098.3 expects `""` where today's history folds the reasoning in (test defect)
+
+- **Test:** `turbollm/src/chat/test/chef-reply-notice.test.ts:88`, assertion at `:100`: the empty reply is sent as an assistant message with content `""`.
+- **Why it is wrong:** a new chat has `preserveThinking` on by default (`db.ts` `createConversation`, `$pt` defaults to 1), and on an engine without a reasoning field (`mlx`) the history builder sends a past reply as `<think>\n{reasoning}\n</think>\n\n{content}` (`chat-compaction.ts` `effectiveTailText`). The stored content is `""` and the notice is in no part of the request, which is what CHEF-C-098.3 and CHEF-C-115 ask ("the history sent to the model is unchanged"); changing the history builder would break that.
+- **Fix proposed:** assert the content's visible text (think blocks removed) is `""`, or create the chat with `preserveThinking: false`. The notice-absence check at `:102` passes as written.
+
+### CHEF-R15-IMPL-SF-3: A characterisation test of the extra pass's figures is changed by CHEF-C-116 and not listed (test to update)
+
+- **Test:** `turbollm/src/chat/chat-routes.persist.test.ts:458`, "a final-answer pass stopped mid-reply reports its own streamed prompt and cache, not the first round's (e2e F-D)": expects `promptTokens` 150 and `cachedTokens` 120 from the stopped extra pass's `prompt_progress`.
+- **Why:** CHEF-C-116 says the loop keeps "the usage, timings and prompt-progress figures of the last round before the extra pass; the extra pass's usage and timings are read but never replace them", so the stored figures are now the round's (100 and 0). It passes on f3b1734e and fails after the change, as intended by the criterion.
+- **Fix proposed:** the test author alters it to the kept round's figures and lists it under CHEF-C-001.2 with CHEF-C-116 (CHEF-C-002.1 otherwise flags the change).
+
+### CHEF-R15-IMPL-SF-4: `string:chef.reply.empty` carries its "(Assumption: wording)" note into the page
+
+- **Where:** `specs/chat-engine-fixes/common.md:46`: the English cell ends with "(Assumption: wording)". `chef-reply-scene.ts` `chefString`, `chef-vectors` and vector `chef_reply_notice` (rn-001, rn-002, rn-009 `shown_text`) take the whole cell, so the tests require the page to show the note.
+- **Built:** the page shows the cell as approved (`web/src/screens/chat/chef-strings.ts`), note included, so the checks pass. A user reads "… raise Max response tokens in Settings. (Assumption: wording)".
+- **Options:** (a) move the note out of the cell (into the Note column or the requirement) and regenerate the vector; the code change is the one string. (b) Keep it until the wording is confirmed.
+- **Recommendation:** (a).
+
+### CHEF-R15-IMPL-SF-5: Still open from the plan: CHEF-R15-SF-4 and CHEF-R15-SF-7
+
+- **CHEF-R15-SF-4** (a marked reply with no reasoning, tool call or text): no decision was given, so no code was written for it. Such a reply still meets today's `isEmptyFinish` and shows today's "This message is empty." card in `chat.reply.error`; the notice shows only where that card does not (every case the checks cover). Option (a) of SF-4 is a one-condition change in `MessageBubble.tsx`.
+- **CHEF-R15-SF-7** (a chat's `max_completion_tokens`): not decided; the request keeps today's handling of that key, and the context length is added under `max_tokens` beside it.

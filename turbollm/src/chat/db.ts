@@ -417,6 +417,9 @@ export interface MessageStats {
   /** A reply to a hands-free cascade turn (ADR-501, ADR-502), for latency analysis. Generated as a typed reply is,
    *  so its ctxUsed measures the chat like any reply's. */
   voice?: boolean
+  /** The turn ended on its own with no visible text and no generation part (CHEF-C-115): the page shows
+   *  string:chef.reply.empty in place of the reply's text. The content itself stays as stored. */
+  noAnswer?: boolean
 }
 
 /** A file a run_python call handed back (GitHub #52): declared in the contract the web app reads too. */

@@ -20,7 +20,9 @@ import { READ_FOLDER_FILE, friendlyName } from '../../lib/tool-explain'
 import { AttachmentAudio, isAudioAttachment } from './AttachmentAudio'
 import { AttachmentImage, isDownloadAttachment, isImageAttachment } from './AttachmentImage'
 import { AttachmentDownload } from './AttachmentDownload'
+import { NoAnswerNotice } from './NoAnswerNotice'
 import { SpeakButton } from './SpeakButton'
+import { visibleReplyText } from './visible-reply-text'
 import { isLoadableImageSource } from './markdown-image-source'
 import { ApiError, track } from '../../lib/api'
 import { toast } from '../../components/ui/sonner'
@@ -1114,15 +1116,19 @@ export function MessageBubble({
   // "This message is empty." above real, populated content would be self-contradictory.
   // A reply spoken by the model: its clip is shown under its words, and is the whole message when it has none.
   const spokenClips = message.attachments?.filter(isAudioAttachment) ?? []
-  const hasWords = !!message.content?.trim()
+  const replyText = visibleReplyText(message.content ?? '')
+  const hasWords = !!replyText.trim()
   // A reply holding generated media (or the cards that make it) has something to show without words.
   const hasGenerations = !!message.generationParts?.length
+  // The daemon marked it as ending with no answer (CHEF-C-098): the notice stands where its text would be.
+  const showsNoAnswer = !!message.stats.noAnswer && !hasWords && !hasGenerations
   const isEmptyFinish = !hasWords && !message.reasoning?.trim() && completedToolCalls.length === 0 && !message.researchMeta && spokenClips.length === 0 && !hasGenerations
   // GitHub #177: "empty" and "failed" are not the same thing. An empty row whose generation the
   // DAEMON says is still running is simply not finished yet — show the generating affordance, not
   // a red error card. See isAwaitingGeneration for why all three of its conditions are needed.
   const stillGenerating = isEmptyFinish && isAwaitingGeneration(message, isLast, daemonGenerating)
   const hasError = isEmptyFinish && !stillGenerating
+  const actsOnContent = !hasError && !stillGenerating && !showsNoAnswer && (hasWords || spokenClips.length === 0)
   // A reply the user interrupted before hearing any of it keeps its thinking and tool steps (only its text is cut): it
   // still says none of it was heard (QA E-33), where a fully empty one says so in the card above.
   const interruptedUnheard = !!message.stats.interrupted && !hasWords && !hasError && !stillGenerating
@@ -1182,12 +1188,15 @@ export function MessageBubble({
               ? <div key={`text-${segment.at}`} data-testid="chat.reply.text" className="prose-tllm text-[15px] leading-[1.7] text-ink"><ReplyMarkdown>{segment.text}</ReplyMarkdown></div>
               : <GenerateCallRow key={segment.call.id} tool={segment.call.name} prompt={promptOf(segment.call.args ?? {})} reason={segment.call.notRun} />,
           )}
+          {showsNoAnswer && <NoAnswerNotice />}
         </div>
+      ) : showsNoAnswer ? (
+        <NoAnswerNotice />
       ) : (hasWords || spokenClips.length === 0) && (
         <div ref={displayRef} data-testid={hasWords ? 'chat.reply.text' : undefined} className="prose-tllm text-[15px] leading-[1.7] text-ink">
           {verdicts.length > 0
             ? <AnnotatedReply content={message.content} verdicts={verdicts} />
-            : <ReplyMarkdown>{message.content}</ReplyMarkdown>
+            : <ReplyMarkdown>{replyText}</ReplyMarkdown>
           }
         </div>
       )}
@@ -1222,9 +1231,10 @@ export function MessageBubble({
                 useful on a failed/empty message. */}
             {/* `stillGenerating` (GitHub #177) joins hasError here for the same reason: there is
                 no text to copy or edit yet, and the row is about to be rewritten by the daemon. */}
-            {!hasError && !stillGenerating && (hasWords || spokenClips.length === 0) && <CopyButton text={message.content} className="rounded p-1 hover:bg-panel-2" screen="chat" />}
-            {!hasError && !stillGenerating && (hasWords || spokenClips.length === 0) && <SpeakButton id={message.id} text={message.content} />}
-            {!hasError && !stillGenerating && (hasWords || spokenClips.length === 0) && onEdit && <ActionBtn testId="chat.message.edit" icon={<Pencil size={12} />} label="Edit" onClick={() => { track('chat', 'open_edit_message'); beginEdit() }} />}
+            {/* A reply showing the no-answer notice has no content of its own to act on either (CHEF-R15-SB-4). */}
+            {actsOnContent && <CopyButton text={message.content} className="rounded p-1 hover:bg-panel-2" screen="chat" />}
+            {actsOnContent && <SpeakButton id={message.id} text={message.content} />}
+            {actsOnContent && onEdit && <ActionBtn testId="chat.message.edit" icon={<Pencil size={12} />} label="Edit" onClick={() => { track('chat', 'open_edit_message'); beginEdit() }} />}
             {isLast && onRegenerate && <ActionBtn testId="chat.message.regenerate" icon={<RefreshCw size={12} />} label="Regenerate" onClick={() => { track('chat', 'regenerate_message'); onRegenerate() }} />}
             {!stillGenerating && onFork && <ActionBtn testId="chat.message.fork" icon={<GitBranch size={12} />} label="Fork from here" onClick={() => { track('chat', 'fork_message'); onFork(message) }} />}
             {onDelete && <ActionBtn icon={<Trash2 size={12} />} label="Delete" onClick={() => { track('chat', 'delete_message'); onDelete(message) }} destructive />}

@@ -446,10 +446,10 @@ Evidence: the web reload notice and backend rows suites, and the row layout end-
 
 ### Reply length on short-default engines from the engine table and the existing estimate (CHEF-C-114)
 
-How (planned): a `shortDefaultReplyLength` flag on the catalog entries of the engine kinds whose servers stop at a fixed default length, and the daemon's existing rough estimate (`ext/context-limit.ts`, 3.5 characters a token) of each request's messages and tools. No tokenizer or library is added.
-Evidence: the installed mlx-lm 0.31.3 (`--max-tokens` default 512) and mlx-vlm 0.7.2 (`DEFAULT_MAX_TOKENS` 2048) sources; the kinds and their evidence are listed in the plan's section 0.7 for the owner to confirm.
+How: a `shortDefaultReplyLength` flag on the catalog entries of the engine kinds whose servers stop at a fixed default length (`engines/catalog.ts`, read by `isShortDefaultEngineKind`; set on `mlx` and `mlx-vlm` only, the owner's decision), and the daemon's existing rough estimate (`ext/context-limit.ts` `estimateRequestTokens`, 3.5 characters a token) of each request's messages and tools, applied by `chat/reply-length.ts` just before each request of a chat conversation turn is sent. No tokenizer or library is added.
+Evidence: the installed mlx-lm 0.31.3 (`--max-tokens` default 512) and mlx-vlm 0.7.2 (`DEFAULT_MAX_TOKENS` 2048) sources; the kinds and their evidence are listed in the plan's section 0.7; `chef-reply-length*.test.ts` against the engine-kind stub.
 
 ### The empty-reply notice through the existing string provider (CHEF-C-115)
 
-How (planned): one `chef.reply.empty` entry in a feature string table read through the parent's `MgenStringsProvider` fallback, as the `mgwf.*` strings are; no i18n library is added.
-Evidence: `web/src/media/workflows/mgwf-strings.ts` and `web/src/media/mgen-strings.ts`.
+How: the daemon stores `stats.noAnswer` (JSON stats, no migration) and the page shows one `chef.reply.empty` entry of `web/src/screens/chat/chef-strings.ts`, read through the parent's `MgenStringsProvider` fallback as the `mgwf.*` strings are (`NoAnswerNotice.tsx`); no i18n library is added. The fallback chain's growth is CHEF-R15-IMPL-RP-1.
+Evidence: `web/src/media/workflows/mgwf-strings.ts` and `web/src/media/mgen-strings.ts`; `chef-reply-notice.test.tsx` CHEF-C-098.10 replaces the entry through the provider.
