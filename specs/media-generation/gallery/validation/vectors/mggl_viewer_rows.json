@@ -1,0 +1,315 @@
+{
+  "function": "mggl_viewer_rows",
+  "description": "Each viewer detail is a row of a mggl.viewer. label and its value; rows with no value are left out; an item with no chat shows its origin on the Source row instead of a Chat row. Proves MGGL-C-066.1 to MGGL-C-066.4, MGGL-C-066.6 and MGGL-C-006.1 (MGGL-C-109).",
+  "cases": [
+    {
+      "id": "vr-001",
+      "note": "MGGL-C-066.1 text to image from a chat: ten labelled rows",
+      "input": {
+        "type": "image",
+        "mode": "text_to_image",
+        "prompt": "a red fox in snow",
+        "negative_prompt": null,
+        "width": 1024,
+        "height": 1024,
+        "duration_s": null,
+        "seed": 42,
+        "steps": 20,
+        "workflow": {
+          "name": "SD 1.5 text to image",
+          "version": "1.0.0"
+        },
+        "chat_title": "Trip ideas",
+        "origin": "chat",
+        "device": null,
+        "created": "2026-12-01T10:00:00Z",
+        "bytes": 1234567
+      },
+      "expect": {
+        "rows": {
+          "mggl.viewer.type": "mggl.type.image",
+          "mggl.viewer.mode": "mggl.mode.text_to_image",
+          "mggl.viewer.prompt": "a red fox in snow",
+          "mggl.viewer.size": {
+            "width": 1024,
+            "height": 1024
+          },
+          "mggl.viewer.seed": 42,
+          "mggl.viewer.steps": 20,
+          "mggl.viewer.workflow": {
+            "name": "SD 1.5 text to image",
+            "version": "1.0.0"
+          },
+          "mggl.viewer.chat": "Trip ideas",
+          "mggl.viewer.created": "2026-12-01T10:00:00Z",
+          "mggl.viewer.file_size": 1234567
+        }
+      }
+    },
+    {
+      "id": "vr-002",
+      "note": "MGGL-C-066.2 the size row is labelled Size and holds width by height",
+      "input": {
+        "type": "image",
+        "mode": "text_to_image",
+        "prompt": "a red fox in snow",
+        "negative_prompt": null,
+        "width": 2048,
+        "height": 1024,
+        "duration_s": null,
+        "seed": 42,
+        "steps": 20,
+        "workflow": {
+          "name": "SD 1.5 text to image",
+          "version": "1.0.0"
+        },
+        "chat_title": "Trip ideas",
+        "origin": "chat",
+        "device": null,
+        "created": "2026-12-01T10:00:00Z",
+        "bytes": 1234567
+      },
+      "expect": {
+        "rows": {
+          "mggl.viewer.type": "mggl.type.image",
+          "mggl.viewer.mode": "mggl.mode.text_to_image",
+          "mggl.viewer.prompt": "a red fox in snow",
+          "mggl.viewer.size": {
+            "width": 2048,
+            "height": 1024
+          },
+          "mggl.viewer.seed": 42,
+          "mggl.viewer.steps": 20,
+          "mggl.viewer.workflow": {
+            "name": "SD 1.5 text to image",
+            "version": "1.0.0"
+          },
+          "mggl.viewer.chat": "Trip ideas",
+          "mggl.viewer.created": "2026-12-01T10:00:00Z",
+          "mggl.viewer.file_size": 1234567
+        }
+      }
+    },
+    {
+      "id": "vr-003",
+      "note": "MGGL-C-066.3 a video with a negative prompt adds Length and Negative prompt",
+      "input": {
+        "type": "video",
+        "mode": "text_to_video",
+        "prompt": "waves at dusk",
+        "negative_prompt": "blurry",
+        "width": 1280,
+        "height": 720,
+        "duration_s": 4,
+        "seed": 42,
+        "steps": 20,
+        "workflow": {
+          "name": "Wan text to video",
+          "version": "2.1.0"
+        },
+        "chat_title": "Trip ideas",
+        "origin": "chat",
+        "device": null,
+        "created": "2026-12-01T10:00:00Z",
+        "bytes": 1234567
+      },
+      "expect": {
+        "rows": {
+          "mggl.viewer.type": "mggl.type.video",
+          "mggl.viewer.mode": "mggl.mode.text_to_video",
+          "mggl.viewer.prompt": "waves at dusk",
+          "mggl.viewer.negative_prompt": "blurry",
+          "mggl.viewer.size": {
+            "width": 1280,
+            "height": 720
+          },
+          "mggl.viewer.length": 4,
+          "mggl.viewer.seed": 42,
+          "mggl.viewer.steps": 20,
+          "mggl.viewer.workflow": {
+            "name": "Wan text to video",
+            "version": "2.1.0"
+          },
+          "mggl.viewer.chat": "Trip ideas",
+          "mggl.viewer.created": "2026-12-01T10:00:00Z",
+          "mggl.viewer.file_size": 1234567
+        }
+      }
+    },
+    {
+      "id": "vr-004",
+      "note": "MGGL-C-066.4 made through the API: Source row, no Chat row",
+      "input": {
+        "type": "image",
+        "mode": "text_to_image",
+        "prompt": "api lighthouse",
+        "negative_prompt": null,
+        "width": 1024,
+        "height": 1024,
+        "duration_s": null,
+        "seed": 42,
+        "steps": 20,
+        "workflow": {
+          "name": "SD 1.5 text to image",
+          "version": "1.0.0"
+        },
+        "chat_title": null,
+        "origin": "api",
+        "device": null,
+        "created": "2026-12-01T10:00:00Z",
+        "bytes": 1234567
+      },
+      "expect": {
+        "rows": {
+          "mggl.viewer.type": "mggl.type.image",
+          "mggl.viewer.mode": "mggl.mode.text_to_image",
+          "mggl.viewer.prompt": "api lighthouse",
+          "mggl.viewer.size": {
+            "width": 1024,
+            "height": 1024
+          },
+          "mggl.viewer.seed": 42,
+          "mggl.viewer.steps": 20,
+          "mggl.viewer.workflow": {
+            "name": "SD 1.5 text to image",
+            "version": "1.0.0"
+          },
+          "mggl.viewer.origin": {
+            "key": "mggl.origin.api"
+          },
+          "mggl.viewer.created": "2026-12-01T10:00:00Z",
+          "mggl.viewer.file_size": 1234567
+        }
+      }
+    },
+    {
+      "id": "vr-005",
+      "note": "forwarded, as seen on the media host: Source row naming the device",
+      "input": {
+        "type": "image",
+        "mode": "text_to_image",
+        "prompt": "a red fox in snow",
+        "negative_prompt": null,
+        "width": 1024,
+        "height": 1024,
+        "duration_s": null,
+        "seed": 42,
+        "steps": 20,
+        "workflow": {
+          "name": "SD 1.5 text to image",
+          "version": "1.0.0"
+        },
+        "chat_title": null,
+        "origin": "forwarded",
+        "device": "Pixel 8",
+        "created": "2026-12-01T10:00:00Z",
+        "bytes": 1234567
+      },
+      "expect": {
+        "rows": {
+          "mggl.viewer.type": "mggl.type.image",
+          "mggl.viewer.mode": "mggl.mode.text_to_image",
+          "mggl.viewer.prompt": "a red fox in snow",
+          "mggl.viewer.size": {
+            "width": 1024,
+            "height": 1024
+          },
+          "mggl.viewer.seed": 42,
+          "mggl.viewer.steps": 20,
+          "mggl.viewer.workflow": {
+            "name": "SD 1.5 text to image",
+            "version": "1.0.0"
+          },
+          "mggl.viewer.origin": {
+            "key": "mggl.origin.forwarded",
+            "device": "Pixel 8"
+          },
+          "mggl.viewer.created": "2026-12-01T10:00:00Z",
+          "mggl.viewer.file_size": 1234567
+        }
+      }
+    },
+    {
+      "id": "vr-006",
+      "note": "MGGL-C-066.6 recorded without seed or steps: neither row",
+      "input": {
+        "type": "image",
+        "mode": "text_to_image",
+        "prompt": "a red fox in snow",
+        "negative_prompt": null,
+        "width": 1024,
+        "height": 1024,
+        "duration_s": null,
+        "seed": null,
+        "steps": null,
+        "workflow": {
+          "name": "SD 1.5 text to image",
+          "version": "1.0.0"
+        },
+        "chat_title": "Trip ideas",
+        "origin": "chat",
+        "device": null,
+        "created": "2026-12-01T10:00:00Z",
+        "bytes": 1234567
+      },
+      "expect": {
+        "rows": {
+          "mggl.viewer.type": "mggl.type.image",
+          "mggl.viewer.mode": "mggl.mode.text_to_image",
+          "mggl.viewer.prompt": "a red fox in snow",
+          "mggl.viewer.size": {
+            "width": 1024,
+            "height": 1024
+          },
+          "mggl.viewer.workflow": {
+            "name": "SD 1.5 text to image",
+            "version": "1.0.0"
+          },
+          "mggl.viewer.chat": "Trip ideas",
+          "mggl.viewer.created": "2026-12-01T10:00:00Z",
+          "mggl.viewer.file_size": 1234567
+        }
+      }
+    },
+    {
+      "id": "vr-007",
+      "note": "boundary: a record with no width and height has no Size row",
+      "input": {
+        "type": "image",
+        "mode": "text_to_image",
+        "prompt": "a red fox in snow",
+        "negative_prompt": null,
+        "width": null,
+        "height": null,
+        "duration_s": null,
+        "seed": 42,
+        "steps": 20,
+        "workflow": {
+          "name": "SD 1.5 text to image",
+          "version": "1.0.0"
+        },
+        "chat_title": "Trip ideas",
+        "origin": "chat",
+        "device": null,
+        "created": "2026-12-01T10:00:00Z",
+        "bytes": 1234567
+      },
+      "expect": {
+        "rows": {
+          "mggl.viewer.type": "mggl.type.image",
+          "mggl.viewer.mode": "mggl.mode.text_to_image",
+          "mggl.viewer.prompt": "a red fox in snow",
+          "mggl.viewer.seed": 42,
+          "mggl.viewer.steps": 20,
+          "mggl.viewer.workflow": {
+            "name": "SD 1.5 text to image",
+            "version": "1.0.0"
+          },
+          "mggl.viewer.chat": "Trip ideas",
+          "mggl.viewer.created": "2026-12-01T10:00:00Z",
+          "mggl.viewer.file_size": 1234567
+        }
+      }
+    }
+  ]
+}

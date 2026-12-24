@@ -1,0 +1,21 @@
+{
+  "band_colours": {
+    "bottom": "#2850dc",
+    "left": "#ebbe1e",
+    "right": "#28aa46",
+    "top": "#dc2828"
+  },
+  "band_share_of_shorter_side": 0.08,
+  "centre_colour": "#00bec8",
+  "centre_share_of_shorter_side": 0.25,
+  "edge_mask_px": 2,
+  "field_colour": "#808080",
+  "item": {
+    "height": 1024,
+    "width": 2048
+  },
+  "reference": {
+    "height": 64,
+    "width": 128
+  }
+}

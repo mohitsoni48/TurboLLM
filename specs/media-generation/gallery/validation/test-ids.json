@@ -1,5 +1,5 @@
 {
-  "description": "Test IDs the media-generation/gallery flows select by. Owned by this feature's validation; the web UI (desktop, remote and the Android app view) and, for mggl.android.*, the Android app's own save notice expose each as a stable test hook. mggl.tile and chat.message match every tile or message; a flow picks one with nth: or within:. The workspace.mode.* IDs name the existing workspace mode control and its rows (MGGL-W-001), and textclass.screen the existing text classification screen. The chat.* IDs name existing chat surfaces this feature extends (the message, its media, the branch switcher, the Export chat and Import actions); media-generation/chat's validation may declare the same IDs, and both must mean the same element. mgen.settings.section is the parent's.",
+  "description": "Test IDs the media-generation/gallery flows select by. Owned by this feature's validation; the web UI (desktop, remote and the Android app view) and, for mggl.android.*, the Android app's own save notice expose each as a stable test hook. mggl.tile and chat.message match every tile or message; a flow picks one with nth: or within:. The workspace.mode.* IDs name the existing workspace mode control and its rows (MGGL-W-001), and textclass.screen the existing text classification screen. The chat.* IDs name existing chat surfaces this feature extends (the message, its media, the branch switcher, the Export chat and Import actions); media-generation/chat's validation may declare the same IDs, and both must mean the same element. mgen.settings.section is the parent's. Revision 24: mggl.tile.picture is a tile's picture area and mggl.tile.caption the strip below it; mggl.viewer.row matches every labelled details row inside mggl.viewer.details, with mggl.viewer.label its label; the chat.sidebar.* IDs name the existing list toolbar controls beside the chat list (shared by Chat and Media), the resize handle and the button that opens the drawer, and workspace.mode.code the existing Code segment.",
   "ids": [
     "mggl.nav.entry",
     "mggl.screen",
@@ -97,6 +97,24 @@
     "workspace.mode.row",
     "workspace.mode.chat",
     "workspace.mode.text_classification",
-    "textclass.screen"
+    "textclass.screen",
+    "mggl.tile.picture",
+    "mggl.tile.caption",
+    "mggl.tile.menu.list",
+    "mggl.filter.chat.list",
+    "mggl.viewer.details",
+    "mggl.viewer.row",
+    "mggl.viewer.label",
+    "mggl.viewer.chat",
+    "mggl.sidebar.more",
+    "mggl.sidebar.more.menu",
+    "workspace.mode.code",
+    "chat.sidebar.toolbar",
+    "chat.sidebar.collapse",
+    "chat.sidebar.search",
+    "chat.sidebar.new",
+    "chat.sidebar.new_folder",
+    "chat.sidebar.resize",
+    "chat.sidebar.drawer.open"
   ]
 }
