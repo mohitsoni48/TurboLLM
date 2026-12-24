@@ -4,12 +4,13 @@
 // serving its node definition listing, a stopped ComfyUI address, or the harness's test-backend. An app update is a
 // reboot on the same data folder with another `fixtures/manifest-*.json`. The "shipped manifest run" of checks.md leaves
 // the seam unset (`manifest: SHIPPED`), so the daemon reads the manifest bundled into the build.
-import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { type Config, ConfigStore } from '../../../../config/config'
 import { freePort } from '../../../../test-support/stand-in-engine'
 import { tmpDir } from '../../../../test-support/tmp'
+import { writeFileAtomicSync } from '../../../../util/atomic-write'
 import { ComfyStub } from '../../../test/test-support/comfy-stub'
 import type { ContractClient } from '../../../test/test-support/contract-client'
 import type { EventLog } from '../../../test/test-support/event-log'
@@ -54,7 +55,7 @@ export class ComfyInstall {
   placeStandIn(model: Pick<ManifestModel, 'name' | 'folder_kind'>, bytes = 1024): string {
     const path = this.pathOf(model)
     mkdirSync(dirname(path), { recursive: true })
-    writeFileSync(path, Buffer.alloc(bytes))
+    writeFileAtomicSync(path, Buffer.alloc(bytes))
     return path
   }
 
