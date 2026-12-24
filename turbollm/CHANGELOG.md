@@ -33,7 +33,8 @@ _Nothing yet._
 - When an engine install fails, the banner now offers **Retry** where the install can be repeated, and **Open Engines**
   where it can't. After a failed first-run setup, Retry starts again with the engine recommended for your hardware.
 - If usage stats are on: a message now counts once however you send it (Enter, the button or voice), a model load you
-  stop no longer counts as a failed load, and quitting waits up to 1.5 seconds to send what is still queued.
+  stop no longer counts as a failed load, and quitting waits up to 1.5 seconds to send what is still queued (except
+  with `turbollm --stop` on Windows).
 
 ### Fixed
 - In the setup wizard, leaving the auto-tune step with Back or Skip, or with Continue while auto-tune is still running,
