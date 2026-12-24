@@ -3127,6 +3127,7 @@ Status of RTMD-IMPL-CX-RP-1 after the integration: the Code (`readCodeBody`), ex
 - **Safety net:** a generation-core test with a scripted empty first round asserting the stored stats name both requests.
 - **Size and risk:** one function; the stats shape is read by the chat footer and the bench ledger (`bench_result{source:'chat'}`).
 - **Blocks this feature?** No.
+- **Status (chat-engine-fixes implementation rev 15):** done as CHEF-C-116 by the first option: the round's figures are kept and the extra pass's are not stored.
 
 ## MGCH-R20-TA-RP-4 (media-generation/chat): a chat request to mlx-lm with no max_tokens is cut at mlx-lm's 512-token default
 
@@ -3137,6 +3138,7 @@ Status of RTMD-IMPL-CX-RP-1 after the integration: the Code (`readCodeBody`), ex
 - **Safety net:** a generation-core test asserting the request body for engine kind `mlx` carries a `max_tokens` when Settings has none.
 - **Size and risk:** request shaping for every MLX turn; routines and the gateway share `buildEngineRequest`.
 - **Blocks this feature?** No, but it makes MGCH-C-001 look broken on MLX models.
+- **Status (chat-engine-fixes implementation rev 15):** done as CHEF-C-114 (`src/chat/reply-length.ts`, marked kinds `mlx` and `mlx-vlm` in `engines/catalog.ts`).
 
 ## MGCH-R20-IMPL-RP-5 (media-generation/chat): the forced send's output is decided twice, and the command is parsed in two places
 
@@ -3268,3 +3270,104 @@ Status of RTMD-IMPL-CX-RP-1 after the integration: the Code (`readCodeBody`), ex
 - **Safety net:** the file's own 13 tests, run ten times in a row.
 - **Size and risk:** one test file and possibly `forward-delete` queue code. Low.
 - **Blocks this feature?** No, but QA runs of this file can be red for timing alone.
+
+## CHEF-R15-RP-1: The extra pass is a second copy of the round's stream reader
+
+- **Where:** `turbollm/src/chat/generation-core.ts:1055-1166` (the BUG-001 extra pass) against the round's reader at `651-816`.
+- **Problem:** about 90 lines of SSE splitting, error-chunk handling, usage and timings capture, reasoning and parser events, abort hooks and the end-of-stream flush are written twice (one thing per function; no copy-paste). The copies have already drifted: the extra pass ignores HTTP errors (CHEF-R15-SB-1), never times its reasoning (CHEF-R15-SB-3) and emits no progress.
+- **Evidence:** CHEF-C-116 has to change usage handling in the extra-pass copy only; every earlier reader fix (GitHub #177's `.catch()` on cancel, the stop-as-abort check) had to be made in both.
+- **Proposal:** one `readRoundStream(res, sinks)` returning the round's text, reasoning, tool calls, usage, timings and prompt-progress figures; the round loop and the extra pass both call it and decide what to keep.
+- **Safety net:** `generation-core*.test.ts`, `chat-routes.generation.test.ts`, `chat-routes.engine-error.test.ts`, `chat-routes.stop.test.ts`, the CHEF parser and interrupted-tail tests.
+- **Size and risk:** one file, every streamed turn; medium to high. Part of RP-27.
+- **Blocks this feature?** No.
+
+## CHEF-R15-RP-2: The request token estimate is private to the LiteRT-LM module
+
+- **Where:** `turbollm/src/engines/litert-lm-request.ts:262-274` (`messageText`), `turbollm/src/ext/context-limit.ts:18-22` (`estimateTokens`).
+- **Problem:** the only adapter that makes `estimateTokens` safe on the loop's messages (null content, array parts, tool calls, past reasoning) is a private function of an engine module, so a second caller would copy it (no copy-paste; dependencies point inward).
+- **Evidence:** CHEF-C-114 needs the same estimate for every request on a short-default engine; calling `estimateTokens` on the loop's messages directly throws on an assistant tool-call message (CHEF-R15-SB-7).
+- **Proposal:** move `messageText` unchanged into `context-limit.ts` and add `estimateRequestTokens(messages, tools)`; `litertLmToolsFor` calls it.
+- **Safety net:** the LiteRT-LM tool-fit tests (`litert-lm-request.test.ts`, `chat-routes.litert-lm-tools.test.ts`, `generation.litert-lm-tools.test.ts`) before and after the move.
+- **Size and risk:** two files, small. **Blocks this feature?** No; the revision 15 plan does it as the first step of CHEF-C-114.
+- **Status (implementation rev 15):** done: `estimateRequestTokens` and `estimateToolTokens` in `ext/context-limit.ts`; `litertLmToolsFor` calls them. `estimateTokens` itself still assumes string content (CHEF-R15-SB-7).
+
+## CHEF-R15-RP-3: The reply stats are computed inline at the end of `runGenerationCore`
+
+- **Where:** `turbollm/src/chat/generation-core.ts:1220-1291`.
+- **Problem:** the stats rule (usage over timings, prompt-progress and delta-count fallbacks, LiteRT-LM prefill) reads a dozen turn-wide mutable variables inside the 770-line function, so it can only be tested by streaming a turn (one level of abstraction per function; pure where possible).
+- **Evidence:** CHEF-C-116's rule is fixed by `chef_turn_figures` vectors that cannot be fed to it without a stream stub.
+- **Proposal:** `reply-stats.ts` with a pure `replyStats(kept, turn)`; the loop gathers the kept round's figures and the turn's times and calls it.
+- **Safety net:** `chat-routes.generation.test.ts`, `db.message-stats.test.ts`, the stats tests of the turn and the interrupted-turn suites, run before and after the move.
+- **Size and risk:** one new file, one function shortened; small. **Blocks this feature?** No; the revision 15 plan does it before CHEF-C-116.
+- **Status (implementation rev 15):** done: `src/chat/reply-stats.ts` `replyStats`. The kept-round figures are still turn-wide `let`s inside `runGenerationCore` (CHEF-R15-RP-1, RP-27).
+
+## CHEF-R15-RP-4: A chat's sampling is spread over the engine request with no allow-list
+
+- **Where:** `turbollm/src/chat/generation-core.ts:302-307` and `1380-1382`; `turbollm/src/chat/conversation-body.ts:14-18`.
+- **Problem:** any key of a chat's stored sampling becomes a request field and overrides the request's own `model`, `messages`, `stream` and token-limit keys (fail fast at the boundary; one source of truth). The public API path already guards against this (`engineSampling` goes under the request fields).
+- **Evidence:** CHEF-R15-SB-6: `{stream: false}` breaks the turn; `max_completion_tokens` bypasses the Settings cap on mlx-lm and vLLM.
+- **Proposal:** validate sampling keys at the conversation body against the sampler names the engines take, and put the chat's sampling under the request's own fields as `engineSampling` is.
+- **Safety net:** `conversation-body` tests, `chat-routes.conversation-body.test.ts`, the sampling tests per engine (`chat-routes.litert-lm-sampling.test.ts` and the BUG-006 mapping tests).
+- **Size and risk:** two files; existing chats holding odd keys would be refused on their next edit. Medium.
+- **Blocks this feature?** No.
+
+# Raised by chat-engine-fixes test author (web-typescript, revision 15)
+
+## CHEF-R15-TA-RP-1: Chat route tests rebuild the route dependencies by hand in each harness
+
+- **Where:** `turbollm/src/chat/test/test-support/engine-kind-daemon.ts` (`deps`), `turbollm/src/chat/test/chat-routes.litert-lm-sampling.test.ts`, and the other route-level chat harnesses that build a `Deps` double field by field.
+- **Problem:** `registerChatRoutes` takes a wide dependency object (registry, manager, model router, remote catalogue, tools, settings, store, approvals) with no test-support builder, so every route-level test writes its own partial double, casts it, and drifts from the real wiring (one source of truth; small seams). A field a new route reads fails at run time in some harnesses only.
+- **Evidence:** writing the revision 15 harness needed a hand-made engine manager, model router and tool registry double; the linked-host path needed `modelRouter.resolveRemoteTarget` and `remoteCatalog.modelOn` found by reading the routes.
+- **Proposal:** one `chatRouteDeps(overrides)` builder in `src/chat/test/test-support/` that returns a typed, complete double with real defaults (in-memory store, no tools, one local engine), used by the route harnesses.
+- **Safety net:** the chat route suites that use their own doubles, run before and after each harness moves to the builder.
+- **Size and risk:** test support only; small per harness. **Blocks this feature?** No.
+
+## CHEF-R15-TA-RP-2: The test scratch root is named by `Date.now()`, so a test that mocks the clock loses its directory
+
+- **Where:** `turbollm/src/test-support/scratch-roots.ts:17-20` (`createScratchRoot`) and `:46-51` (`isAbandoned`).
+- **Problem:** the root's creation time is read from `Date.now()`; a test that mocks `Date` before its first `tmpDir` names the root by the mocked time, and every other test process then sweeps it as abandoned mid-run (ENOENT on the next `mkdtemp`). The failure appears only when several test files run together (no hidden coupling to global state).
+- **Evidence:** the revision 15 reply-length tests failed with `ENOENT ... mkdtemp` in a combined run and passed alone, until `EngineKindDaemon.boot` took its directory before mocking the clock.
+- **Proposal:** read the creation time from `performance.timeOrigin + performance.now()` (not mocked by `t.mock.timers` `Date`), or judge abandonment by the owner process only.
+- **Safety net:** `src/test-support/tmp.test.ts` and `scratch-roots` tests.
+- **Size and risk:** one file, small. **Blocks this feature?** No (worked around in the harness).
+
+## CHEF-R15-TA-RP-3: The reply's Copy and Read aloud actions have no test IDs
+
+- **Where:** `turbollm/web/src/screens/chat/MessageBubble.tsx:1225-1226` (`CopyButton`, `SpeakButton`).
+- **Problem:** Edit has `chat.message.edit`, but Copy and Read aloud can only be found by their English accessible names, so a test of which actions a reply offers depends on wording (stable selectors).
+- **Evidence:** the CHEF-C-098 SB-4 test finds them by role and name `Copy` and `Read aloud`.
+- **Proposal:** add `chat.message.copy` and `chat.message.speak` to the components and to `validation/test-ids.json` of the owning feature.
+- **Safety net:** the MessageBubble action tests.
+- **Size and risk:** two attributes; small. **Blocks this feature?** No.
+
+# Raised by chat-engine-fixes implementer (web-typescript, revision 15)
+
+## CHEF-R15-IMPL-RP-1: Every feature's English strings are wired into the media string hook
+
+- **Where:** `turbollm/web/src/media/mgen-strings.ts` (`useMgenText`: `catalogue[key] ?? MGEN_STRINGS[key] ?? MGWF_STRINGS[key] ?? CHEF_STRINGS[key]`), importing `media/workflows/mgwf-strings.ts` and, since this revision, `screens/chat/chef-strings.ts`.
+- **Problem:** the media module is the owner of a fallback chain that each new feature extends by editing it, so a chat string makes the media module import from the chat screen (dependencies point the wrong way; one reason to change per module). The provider and hook keep their `mgen` names while serving every feature.
+- **Evidence:** CHEF-C-098.10 needs `chef.reply.empty` replaceable through the one provided catalogue; the only way without a second provider was a fourth table in the media hook.
+- **Proposal:** a neutral `lib/strings.ts` holding the provider, `fillTemplate` and a hook over a catalogue composed once at the app root from every feature's English table; `useMgenText` becomes an alias until callers move. Related: MGGL-R26-RP-1 (missing-key detection).
+- **Safety net:** `mgen-strings.test.tsx`, `mgen-strings.vectors.test.ts`, `WorkflowsSection.strings.test.tsx`, `gallery-strings.test.tsx`, `chef-reply-notice.test.tsx` (CHEF-C-098.10).
+- **Size and risk:** one new module, every `useMgenText` caller over time; small per step.
+- **Blocks this feature?** No.
+
+## CHEF-R15-IMPL-RP-2: The "visible text" of a reply is written three times
+
+- **Where:** `turbollm/src/chat/think-utils.ts` (`stripThinkingBlocks`, `needsExtraPass`), `turbollm/web/src/screens/chat/visible-reply-text.ts` (added here for CHEF-C-098), `turbollm/web/src/lib/voice/speakable.ts:15` (its own `<think>` regex, which also drops an unclosed block).
+- **Problem:** the daemon decides that a reply has no answer and the page decides what text a reply shows with separate copies of the same rule (one source of truth). The page's reply view also applies it only on the plain text path: the inline generate-call segments (`replySegments`) and the research annotations (`AnnotatedReply`, whose verdict offsets are into the stored content) still render the stored content as it is.
+- **Evidence:** vectors rn-002 and rn-010 had to be satisfied on both sides; the copies already differ on an unclosed `<think>`.
+- **Proposal:** one `visibleReplyText` in the shared contract folder (`@contract`, as `folder-files` is) used by the daemon's extra-pass trigger, the page's reply view and the speech text; the segment and annotation paths take visible offsets.
+- **Safety net:** `think-utils` tests, `chef-reply-notice.test.ts`, `chef-reply-notice.test.tsx`, the speakable tests, the research annotation tests.
+- **Size and risk:** three files and the segment helper; small to medium (annotation offsets).
+- **Blocks this feature?** No.
+
+## CHEF-R15-IMPL-RP-3: The LiteRT-LM prefill rule lives in the engine process module
+
+- **Where:** `turbollm/src/engines/litert-lm.ts:433` (`litertLmPrefillStats`), imported by the pure `turbollm/src/chat/reply-stats.ts`.
+- **Problem:** a pure stats rule sits in the module that starts the engine and writes its config files, so the reply stats module loads process and file-system code to use one arithmetic function (domain code imports no platform code).
+- **Evidence:** `reply-stats.ts` is otherwise free of I/O and was written to be tested against `chef_turn_figures` without a stream.
+- **Proposal:** move `litertLmPrefillStats` into `reply-stats.ts` (or a small `engines/litert-lm-stats.ts`) and re-export it from `litert-lm.ts` for its other callers.
+- **Safety net:** the LiteRT-LM prefill tests and `chef-turn-figures.test.ts`.
+- **Size and risk:** two files, small. **Blocks this feature?** No.
+

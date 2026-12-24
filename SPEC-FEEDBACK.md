@@ -2950,3 +2950,82 @@ entries below explain why the product was not bent to them.
 
 - **Found:** in a full run of `playwright.mggl.config.ts` on a loaded machine, `mggl-viewer.e2e.ts:28` failed at "1440-light band-1280x720 drawn whole" (`bandsOnEdges` false). Run alone straight after, all three viewer tests passed. The change under test (sidebar toolbar wiring) does not touch the viewer.
 - **Asked:** the test author to check whether `drawnPicture` samples before the picture has finished decoding, and wait for it if so.
+
+## chat-engine-fixes · web-typescript · revision 15 plan (contract 16)
+
+Raised while planning CHEF-C-096 to CHEF-C-099 and CHEF-C-114 to CHEF-C-116 (`docs/dexter/chat-engine-fixes-web-typescript-plan.md`, section 0). No production code exists for any of these; each needs the owner's answer before the code that depends on it is written.
+
+### CHEF-R15-SF-1: The kept round's generation speed when it has no timings (CHEF-C-099.2, CHEF-C-116, vector tf-004)
+
+- **Question:** tf-004 expects `generation_tps: null` for a kept round with usage and no timings, but CHEF-C-116 says the stats are built "by today's rules and fallbacks", and today's fallback (`generation-core.ts:1268-1275`) derives a speed as completion tokens over `totalMs - ttftMs`. That span is the whole turn after the first answer token, so with an extra pass it includes the extra pass, and `ttftMs` itself comes from the extra pass when the round gave no text. mlx-lm, the engine of the revision 13 run, never sends `timings`, so on mlx every kept round takes this branch.
+- **Options:** (a) as tf-004: no speed for a kept round without timings when an extra pass ran; the figures row omits `tok/s`. (b) A speed over the kept round's own duration (its first to last streamed token): a new rule, needs a vector. (c) Today's derivation: contradicts tf-004 and shows a speed mixed from two requests.
+- **Recommendation:** (a) for this criterion; CHEF-R15-SB-2 (wrong speed on every reasoning reply without timings) is a separate fix-now-or-later decision.
+
+### CHEF-R15-SF-2: Which output the generated-token fallback counts (CHEF-C-116)
+
+- **Question:** CHEF-C-116 says "a fallback counting only that round's output". Today the fallback for a missing `completion_tokens` is `liveOut` (`generation-core.ts:1232`), the count of content deltas over the whole turn, every round included. CHEF-C-099.6 pins today's figures for a turn with no extra pass, field for field.
+- **Options:** (a) count only the kept round's deltas when an extra pass ran, keep today's turn-wide count otherwise; (b) count only the last round's deltas in every turn, which changes interrupted multi-round turns and conflicts with CHEF-C-099.6 for those; (c) keep the turn-wide count always.
+- **Recommendation:** (a).
+
+### CHEF-R15-SF-3: A chat max tokens of 0 (CHEF-C-096, vector rl-006)
+
+- **Question:** rl-006 and `chef_reply_length.user_reply_length` treat a chat value of 0 (or below) as no chat value. Today `clampMaxTokens(0, 0)` returns 0, so the request carries `max_tokens: 0` (CHEF-R15-SB-5). CHEF-C-096 is described as "as today" and its check compares bodies field for field with the base, which holds for the checked steps (1000, 2048, 800, none) but not for 0.
+- **Options:** (a) treat 0 and negatives as none on every engine (changes today's request for that input, fixes the bug); (b) treat them as none only inside the CHEF-C-114 rule on marked engines and keep today's `max_tokens: 0` elsewhere (rl-006 then holds only on marked engines); (c) keep today's behaviour and amend rl-006.
+- **Recommendation:** (a), recorded as a named change rather than a characterisation.
+
+### CHEF-R15-SF-4: The notice against today's "This message is empty." card (CHEF-C-098, CHEF-C-115)
+
+- **Question:** a turn that ends on its own with no reasoning, no tool call and no text (an engine that answers an empty stream) is marked by CHEF-C-115. Today MessageBubble shows such a reply as `isEmptyFinish`, an error card in `chat.reply.error` reading "This message is empty." (`MessageBubble.tsx:1120`, `1163-1167`). CHEF-C-098 says the notice shows "where its text would be".
+- **Options:** (a) the marker wins: the notice in `chat.reply.text`, no error card; (b) the error card stays for replies with no reasoning, the notice only for replies with reasoning or tool calls.
+- **Recommendation:** (a): the turn did end on its own, and an error card for it is the confusion CHEF-C-098 removes.
+
+### CHEF-R15-SF-5: The no-answer marker in the API (CHEF-C-115)
+
+- **Question:** CHEF-C-115 asks for a stored marker and a turn stream end that "says the same", but names neither. Both are visible to API clients.
+- **Proposal:** `stats.noAnswer: true` on the stored assistant message (stats are JSON; no migration), and the `done` frame's existing `message` carries it. No new frame field.
+- **Recommendation:** confirm the name and place.
+
+### CHEF-R15-SF-6: Where CHEF-C-114 to CHEF-C-116 sit in CHEF-C-100's order
+
+- **Question:** CHEF-C-100 lists the order of every change and places the CHEF-C-112 and CHEF-C-113 fixes, but not CHEF-C-114 to CHEF-C-116. The history inspection of CHEF-C-001.1 checks that order.
+- **Recommendation:** after workflows RP-46 and the two fixes: CHEF-C-114, then CHEF-C-116, then CHEF-C-115, each after its own test-only commit, and the history inspection told of them.
+
+### CHEF-R15-SF-7: A chat's `max_completion_tokens` as an explicit max tokens (CHEF-C-096, CHEF-C-114)
+
+- **Question:** the explicit max tokens is "the chat's own sampling setting for max tokens". A chat's sampling may also hold `max_completion_tokens`, which today reaches the engine untouched beside the clamped `max_tokens`, and which mlx-lm and vLLM read first (CHEF-R15-SB-6). If it is not explicit, CHEF-C-114 adds a context `max_tokens` that mlx-lm then ignores.
+- **Options:** (a) treat it as the chat's max tokens for the clamp and for CHEF-C-114; (b) refuse the key in the conversation body; (c) leave it as an engine passthrough.
+- **Recommendation:** (a) or (b), with CHEF-R15-SB-6 decided at the same time.
+
+## chat-engine-fixes · web-typescript · revision 15 implementation (contract 16)
+
+Raised while implementing plan section 0 on `fix/chef-web-typescript` (from f3b1734e). Three tests fail for a reason in the test, not the code, and one approved string shows its spec annotation to users. Tests and specs are read-only for the implementer; each needs the test author's or the owner's change.
+
+### CHEF-R15-IMPL-SF-1: CHEF-C-097.3's ordering assertion contradicts CHEF-C-114 for the extra pass (test defect)
+
+- **Test:** `turbollm/src/chat/test/chef-reply-length.test.ts:60`, assertion at `:73`: "the extra pass asks for less than the second, by its prompt".
+- **Why it is wrong:** CHEF-C-114 asks for the window minus the estimate of "that request's messages and tool definitions". The second request carries the turn's tool definitions (`tools`, web_search among them); the extra pass is built with `tool_choice: "none"` and no `tools` (unchanged by this feature: "the extra pass's prompt and when it runs, which are unchanged"). Its estimate is therefore smaller than the second request's and its length larger. In the run, `assertContextRule` passed for all three bodies (each asks for the window minus its own estimate, the test's own `contextLengthFor`), and only this ordering line failed.
+- **Fix proposed:** drop the ordering line for the extra pass, or compare it against an estimate without tools (rl-013 is already covered by the per-body rule). The second-versus-first ordering (`:72`) holds and stays.
+
+### CHEF-R15-IMPL-SF-2: CHEF-C-098.3 expects `""` where today's history folds the reasoning in (test defect)
+
+- **Test:** `turbollm/src/chat/test/chef-reply-notice.test.ts:88`, assertion at `:100`: the empty reply is sent as an assistant message with content `""`.
+- **Why it is wrong:** a new chat has `preserveThinking` on by default (`db.ts` `createConversation`, `$pt` defaults to 1), and on an engine without a reasoning field (`mlx`) the history builder sends a past reply as `<think>\n{reasoning}\n</think>\n\n{content}` (`chat-compaction.ts` `effectiveTailText`). The stored content is `""` and the notice is in no part of the request, which is what CHEF-C-098.3 and CHEF-C-115 ask ("the history sent to the model is unchanged"); changing the history builder would break that.
+- **Fix proposed:** assert the content's visible text (think blocks removed) is `""`, or create the chat with `preserveThinking: false`. The notice-absence check at `:102` passes as written.
+
+### CHEF-R15-IMPL-SF-3: A characterisation test of the extra pass's figures is changed by CHEF-C-116 and not listed (test to update)
+
+- **Test:** `turbollm/src/chat/chat-routes.persist.test.ts:458`, "a final-answer pass stopped mid-reply reports its own streamed prompt and cache, not the first round's (e2e F-D)": expects `promptTokens` 150 and `cachedTokens` 120 from the stopped extra pass's `prompt_progress`.
+- **Why:** CHEF-C-116 says the loop keeps "the usage, timings and prompt-progress figures of the last round before the extra pass; the extra pass's usage and timings are read but never replace them", so the stored figures are now the round's (100 and 0). It passes on f3b1734e and fails after the change, as intended by the criterion.
+- **Fix proposed:** the test author alters it to the kept round's figures and lists it under CHEF-C-001.2 with CHEF-C-116 (CHEF-C-002.1 otherwise flags the change).
+
+### CHEF-R15-IMPL-SF-4: `string:chef.reply.empty` carries its "(Assumption: wording)" note into the page
+
+- **Where:** `specs/chat-engine-fixes/common.md:46`: the English cell ends with "(Assumption: wording)". `chef-reply-scene.ts` `chefString`, `chef-vectors` and vector `chef_reply_notice` (rn-001, rn-002, rn-009 `shown_text`) take the whole cell, so the tests require the page to show the note.
+- **Built:** the page shows the cell as approved (`web/src/screens/chat/chef-strings.ts`), note included, so the checks pass. A user reads "… raise Max response tokens in Settings. (Assumption: wording)".
+- **Options:** (a) move the note out of the cell (into the Note column or the requirement) and regenerate the vector; the code change is the one string. (b) Keep it until the wording is confirmed.
+- **Recommendation:** (a).
+
+### CHEF-R15-IMPL-SF-5: Still open from the plan: CHEF-R15-SF-4 and CHEF-R15-SF-7
+
+- **CHEF-R15-SF-4** (a marked reply with no reasoning, tool call or text): no decision was given, so no code was written for it. Such a reply still meets today's `isEmptyFinish` and shows today's "This message is empty." card in `chat.reply.error`; the notice shows only where that card does not (every case the checks cover). Option (a) of SF-4 is a one-condition change in `MessageBubble.tsx`.
+- **CHEF-R15-SF-7** (a chat's `max_completion_tokens`): not decided; the request keeps today's handling of that key, and the context length is added under `max_tokens` beside it.

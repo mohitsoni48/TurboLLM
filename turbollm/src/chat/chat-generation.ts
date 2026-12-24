@@ -59,7 +59,8 @@ export interface GenerationCtx {
 export async function runGeneration(d: Deps, emit: EmitSink, ctx: GenerationCtx): Promise<void> {
   const { convId, conv, assistantMsg, upstream, ac } = ctx
   const media = chatMediaTurn(d, { convId, replyId: assistantMsg.id, credential: ctx.mediaCredential, emit, requestedModel: ctx.requestedModel, signal: ac.signal })
-  const outcome = await runGenerationCore(d, ctx, {
+  // A chat conversation turn: on an engine with a short default reply length it asks for one that fills the context.
+  const outcome = await runGenerationCore(d, { ...ctx, replyLength: 'fillContext' }, {
     sink: emit,
     onGenerationPark: (parked) => d.chatTurns.setGenerationPark(ac, parked, !upstream.remote),
     resumeAfterParking: media.resume,
@@ -96,18 +97,27 @@ function replyPersistence(d: Deps, ctx: GenerationCtx): GenerationPersistence {
       return () => d.chatTurns.removeReplySave(save)
     },
     restoreUnproduced: () => restoreSetAside(db, ctx),
-    finalize: (saved) => {
+    finalize: ({ endedWithoutText, ...saved }) => {
       // A heard note lands before this line (cut here) or after it, onto the saved row (POST …/heard cuts it).
       // Nothing awaits between the two, so none is lost (ADR-486 PG-4).
       const { chars: heardChars } = d.chatTurns.finishReply(assistantMsg.id)
       let reply = heardChars !== undefined ? cutReplyToHeard(saved, heardChars) : saved
       // Marked for latency analysis (ADR-501 d5).
       if (ctx.voiceTurn) reply = { ...reply, stats: { ...reply.stats, voice: true } }
+      // CHEF-C-115: no visible text and no generation part (whose media are the answer, MGCH-C-008) is no answer.
+      if (endedWithoutText && !holdsGenerationPart(db, assistantMsg.id)) {
+        reply = { ...reply, stats: { ...reply.stats, noAnswer: true } }
+        console.log(`[chat] turn ended with no answer conv=${convId} message=${assistantMsg.id}`)
+      }
       db.updateMessage(assistantMsg.id, withFiles(reply))
       db.touchConversation(convId)
       return db.getMessage(assistantMsg.id)!
     },
   }
+}
+
+function holdsGenerationPart(db: Deps['db'], replyId: string): boolean {
+  return (db.getMessage(replyId)?.generationParts?.length ?? 0) > 0
 }
 
 /** Live foreground chat gets the real approval gate: an 'ask'-policy tool prompts the user and waits for POST

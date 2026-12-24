@@ -110,6 +110,9 @@ export interface CatalogEngine {
   /** Offers "Install prebuilt" from the `repo`'s GitHub releases (ADR-453). Set only on entries whose
    *  release assets were verified runnable (ADR-239). */
   releaseInstall?: boolean
+  /** The engine's server ends a chat reply at a short fixed length of its own when the request names none (mlx-lm's
+   *  512 tokens, mlx-vlm's 2048), so a chat turn asks it for a length that fills the context (CHEF-C-114). */
+  shortDefaultReplyLength?: true
 }
 
 // Maps each llama.cpp BackendId to the hardware it needs + how fast it is.
@@ -337,6 +340,7 @@ const ALL: CatalogEngine[] = [
     id: 'mlx',
     name: 'MLX',
     kind: 'mlx',
+    shortDefaultReplyLength: true,
     description: "Apple's framework for fast inference on Apple Silicon, with an OpenAI-compatible server.",
     provision: 'pip',
     homepage: 'https://github.com/ml-explore/mlx-lm',
@@ -390,6 +394,7 @@ const ALL: CatalogEngine[] = [
     id: 'mlx-vlm',
     name: 'MLX-VLM',
     kind: 'mlx-vlm',
+    shortDefaultReplyLength: true,
     description:
       'Vision-language models (Qwen-VL, Gemma vision, LLaVA, SmolVLM, and others) on Apple Silicon via MLX, with an OpenAI-compatible server.',
     provision: 'pip',
@@ -840,6 +845,11 @@ const ALL: CatalogEngine[] = [
 export function catalogForPlatform(platform: NodeJS.Platform = process.platform): Array<CatalogEngine & { supportedHere: boolean }> {
   const withSupport = ALL.map((e) => ({ ...e, supportedHere: e.platforms.includes(platform) && (e.id !== '1cat-vllm' || process.arch === 'x64') }))
   return platform === 'android' ? withSupport.filter((e) => e.supportedHere) : withSupport
+}
+
+/** Whether an engine of `kind` ends a chat reply at a short default length of its own (CatalogEngine.shortDefaultReplyLength). */
+export function isShortDefaultEngineKind(kind: string): boolean {
+  return ALL.some((e) => e.kind === kind && e.shortDefaultReplyLength === true)
 }
 
 /** Look up a single catalog entry by id. */

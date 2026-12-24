@@ -1,10 +1,137 @@
 # chat-engine-fixes · web-typescript · seam plan
 
-Planning mode. Feature `chat-engine-fixes`, shared revision 8 (spec approval 8cdfcbe6, checks approval 75581360). Target `web-typescript`, phase implementation, 90 bound criteria `CHEF-C-*`. Branch `dexter/chat-engine-fixes-web-typescript`, made from `dexter/refactor-base` (be04395b). That base holds every media-generation part. This plan covers the daemon (`turbollm/src`) and the web page (`turbollm/web/src`). It adds no screen, control or string. Every test drives an entry point that exists today, except the new credential read `GET /api/v1/auth/whoami`, which CHEF-C-090 owns.
+Current: implementation revision 15 against contract revision 16, branch `fix/chef-web-typescript` (b4b68209). Section 0 is the plan for what revision 15 adds, including the one string it adds (`string:chef.reply.empty`); the paragraphs below and sections 1 to 9 are the revision 8 plan, kept as the record of the earlier changes.
+
+Revision 8 plan. Feature `chat-engine-fixes`, shared revision 8 (spec approval 8cdfcbe6, checks approval 75581360). Target `web-typescript`, phase implementation, 90 bound criteria `CHEF-C-*`. Branch `dexter/chat-engine-fixes-web-typescript`, made from `dexter/refactor-base` (be04395b). That base holds every media-generation part. This plan covers the daemon (`turbollm/src`) and the web page (`turbollm/web/src`). It adds no screen, control or string. Every test drives an entry point that exists today, except the new credential read `GET /api/v1/auth/whoami`, which CHEF-C-090 owns.
 
 Wave 2 builds this feature beside `route-modules` (RTMD) and `error-surfacing` (ERRS). Section 9 lists every overlapping file and recommends a build order.
 
 Numbering: suspected bugs are `CHEF-PLAN-SB-n`, spec feedback is `CHEF-PLAN-SF-n` (full text in `SPEC-FEEDBACK.md`), and refactor proposals are `CHEF-PLAN-RP-n` (full text in `REFACTOR-PROPOSALS.md`). The validation pass already added CHEF-RP-1 to CHEF-RP-4.
+
+## 0. Revision 15 (contract 16): reply length, empty replies, extra pass figures
+
+Planning mode, owner's revise at revision 13, bound as implementation revision 15 against contract revision 16 (spec approval 499a9663e588, checks approval cf9dd7c3680c). Branch `fix/chef-web-typescript`, at b4b68209 (= media-generation, which already holds every earlier CHEF change, CHEF-C-107 included). Sections 1 to 9 below are the revision 8 plan and stay as the record of those changes. This section covers what revision 15 adds: CHEF-C-070.4 and CHEF-C-070.5 (replacing the retired CHEF-C-070.2 and CHEF-C-070.3), the adjusted CHEF-C-107, CHEF-C-096 to CHEF-C-099 and the engineering criteria CHEF-C-114 to CHEF-C-116. No production code is written in this step.
+
+New numbering for this revision: suspected bugs `CHEF-R15-SB-n` (in `## Suspected bugs` below), spec feedback `CHEF-R15-SF-n` (`SPEC-FEEDBACK.md`), refactor proposals `CHEF-R15-RP-n` (`REFACTOR-PROPOSALS.md`). Two earlier test-author proposals are the origin of this work and are closed by it: MGCH-R20-TA-RP-3 (the extra pass replaces the usage, now CHEF-C-116) and MGCH-R20-TA-RP-4 (mlx-lm's 512-token default, now CHEF-C-114).
+
+### 0.1 Assessment of the area
+
+| Area | Files | Assessment |
+|---|---|---|
+| Request shaping | `src/chat/generation-core.ts` `buildEngineRequest` (1369-1418), `RequestShaping` (1347-1363) | Healthy as a function: pure, small, one call per request. It spreads the chat's sampling over the request's own fields (CHEF-R15-SB-6) and passes a chat value of 0 through the clamp (CHEF-R15-SB-5). |
+| Tool loop and extra pass | `src/chat/generation-core.ts` `runGenerationCore` (round loop 554-1055, extra pass 1055-1166, stats 1220-1291) | Weak (RP-27, the 770-line function). The extra pass is a second copy of the round's stream reader (CHEF-R15-RP-1); usage, timings and the prompt-progress fallbacks are turn-wide `let`s that every pass overwrites, which is the CHEF-C-099 defect. New logic goes into new small modules; the loop only calls them. |
+| Token estimate | `src/ext/context-limit.ts` `estimateTokens` (string content only); `src/engines/litert-lm-request.ts` `messageText` (private, 262-274: text parts, tool calls, past reasoning) | Healthy but split: the only estimate that handles tool calls, array content and null content is private to the LiteRT-LM module (CHEF-R15-RP-2). |
+| Engine table and field mapping | `src/engines/catalog.ts` (`CatalogEngine`, one entry per catalog card, `kind` per entry); `src/engines/compat.ts` `shapeForEngine` (378-385), `applyEngineTokenLimit` (387-400) | Healthy. `shapeForEngine` stays unchanged (inspect:chef-short-default-kinds). |
+| Chat persistence | `src/chat/chat-generation.ts` `runGeneration`, `replyPersistence.finalize` (99-111) | Healthy. The one place that knows the reply row, so the one place that can see its generation parts. |
+| Reply view | `web/src/screens/chat/MessageBubble.tsx` (1 311 lines; the assistant branch 1107-1240) | Weak (RP-26, RP-47, RP-52): one file for every message kind, hard-coded English. The notice goes into a new small component with its own string table; MessageBubble gains one condition. |
+| Stats type | `src/chat/db.ts` `MessageStats` (397-420), stored as JSON in `messages.stats`; `web/src/lib/chat-types.ts` `MessageStats` | Healthy. A new optional field needs no migration. |
+
+### 0.2 Change order and commits
+
+CHEF-C-100's list does not place CHEF-C-114 to CHEF-C-116 (CHEF-R15-SF-6). Proposal, each a test-only commit of characterisation tests followed by its change commit, after workflows RP-46 and after the CHEF-C-112 and CHEF-C-113 fixes:
+
+| # | Change | Criteria | Characterisation first |
+|---|---|---|---|
+| 12 | Reply length on short-default engines | CHEF-C-096, CHEF-C-097, CHEF-C-114 | all of CHEF-C-096 (explicit lengths, and no length on `llama-server`), CHEF-C-097.6 (title, compaction, routine, extension and linked-host requests recorded on the base) |
+| 13 | The extra pass keeps the round's figures | CHEF-C-099, CHEF-C-116 | CHEF-C-099.6 (no extra pass: the last round's figures) |
+| 14 | A reply with no answer says so | CHEF-C-098, CHEF-C-115 | CHEF-C-098.5 to CHEF-C-098.9 hold on the base and stay; only CHEF-C-098.1 to .4 and .10 are new outcomes |
+| - | CHEF-C-070.4, CHEF-C-070.5, adjusted CHEF-C-107 | test-only | see 0.6 |
+
+13 goes before 14 because 14's checks read the figures row of an empty reply. Both go after 12 because CHEF-C-097.5's stub turn must reach "Hello" before an empty reply can be told from a cut one.
+
+### 0.3 CHEF-C-114: reply length (CHEF-C-096, CHEF-C-097)
+
+**Files and classes that change**
+
+- `src/engines/catalog.ts`: `CatalogEngine` gains `shortDefaultReplyLength?: true`, set on the `mlx` and `mlx-vlm` entries (0.7 lists the proposed kinds with evidence), and an exported `isShortDefaultEngineKind(kind: string): boolean` that reads the table. This is "the daemon's engine table" of CHEF-C-114: one flag on the existing data, no new table. Alternative if the owner prefers it beside the field mapping: a `SHORT_DEFAULT_REPLY_KINDS` set in `compat.ts`. Either way `shapeForEngine` and `applyEngineTokenLimit` stay byte-equal.
+- New `src/chat/reply-length.ts` (pure, imports no `Deps`): `contextReplyLength(contextWindow, promptEstimate)` = `max(contextWindow - promptEstimate, MIN_CONTEXT_REPLY_TOKENS)` with `MIN_CONTEXT_REPLY_TOKENS = 2048` (`value:chef.reply.min_tokens`), and `askForContextReplyLength(body, shaping, tools)` that sets `body.max_tokens` only when the body names no `max_tokens` after today's clamp, the turn opted in, the upstream is not remote and the engine kind is marked. It mirrors `tools/reference/chef_reply_length.py`, so the `chef_reply_length` vectors drive it directly.
+- `src/ext/context-limit.ts`: gains `estimateRequestTokens(messages, tools)`, built from `messageText` moved here unchanged from `litert-lm-request.ts` (CHEF-R15-RP-2), so "the daemon's existing rough token estimate of that request's messages and tool definitions" is one function. `litertLmToolsFor` then calls the moved function and its numbers stay identical.
+- `src/chat/generation-core.ts`:
+  - `GenerationTurn` gains `replyLength?: 'fillContext'` (opt-in). Unset keeps today's request, so the routine runner (`src/routines/chat-runner.ts:235`), the extension path (`src/ext/generation.ts:314`) and any future caller need no change and hold no reply-length code (inspect:chef-short-default-kinds' negative control). Proposal: an opt-in on the turn, not a `LoopOptions` field, because `LoopOptions` documents "every field unset is the live chat's behaviour" and an opt-out there would have to be added at the routine and extension call sites.
+  - `RequestShaping` gains `fillContext: boolean` (`turn.replyLength === 'fillContext' && !upstream.remote && isShortDefaultEngineKind(engineKind)`), computed once per turn next to `maxLimit` (313).
+  - The round loop calls `askForContextReplyLength` after `reqBody.tools` and `tool_choice` are set (599-613) and before `callChatUpstream` (616), so the estimate covers the tools actually sent this round (LiteRT-LM may drop them; unmarked anyway). The extra pass calls it after `buildEngineRequest(..., 'none')` (1064), whose body has no tools and holds the added final-answer prompt. Each request gets its own estimate (CHEF-C-097.3, CHEF-C-097.4). `buildEngineRequest` is unchanged, so the explicit path (CHEF-C-096) is today's code.
+  - The context window is `upstream.ctxMax` (`chat-upstream.ts:131`, `ms.model.ctx ?? DEFAULT_CTX`), the value stored as `stats.ctxMax` and shown by the context meter and the figures tooltip. On mlx this is the load profile's context, which mlx-lm does not enforce (`mlx.ts`: "mlx-lm grows the KV cache dynamically").
+- `src/chat/chat-generation.ts` `runGeneration` (59-77): passes `replyLength: 'fillContext'` to `runGenerationCore`. Every chat conversation turn reaches the loop through it: send, continue, regenerate and edit (`send-turn/run-turn.ts:78, 94`), Research rounds and the confidence loop (the same loop under `force_web_search`), and voice turns. Title (`auto-title.ts:51`, `max_tokens: 32`), compaction (`chat-compaction.ts:547`, 1024), memory (`memory.ts:95`, 200), distiller (800), reviewer (600), the gateway's two protocols and Code sessions build their own bodies and are untouched.
+
+**Real entry points the tests drive**
+
+- Send (`POST /api/v1/conversations/:id/messages`), continue, regenerate and edit-and-resend over HTTP, and a Research chat (`toolPolicy: force_web_search`), reading the engine stub's recorded request bodies.
+- `PATCH /api/v1/conversations/:id` with `sampling: { max_tokens }` for the chat value; Settings `modelDefaults.maxTokens` through the config write.
+- For CHEF-C-097.6: a title (a chat still called "New chat"), `POST …/compact`, a routine run, the extension generation route and a linked-host chat.
+- Unit level: `contextReplyLength` and the rule against `chef_reply_length` rl-001 to rl-019; `isShortDefaultEngineKind` against the table.
+
+**Engine stub needed (test author)**
+
+An engine-kind stub the daemon reports as kind `mlx` (`manager.currentOpts().engine.kind`, read by `servingEngineKind`), loaded with a settable context window (`status().model.ctx`; 40960 and 4096 in the checks), that:
+
+- ends every reply at `default_cap` (512) completion tokens with `finish_reason: "length"` when the body names no `max_tokens`, and otherwise at the `max_tokens` it names; it reads only `max_tokens` (contract:chef-reply-length-field), so a length sent under any other key lets the cap end the reply;
+- scripts per request `{reasoning: N}` streamed as N `delta.reasoning` chunks (mlx-lm's field), `{text}`, `{call, args}`, `hold`, `engine_error`, and per request usage `{prompt_tokens, completion_tokens, prompt_tokens_details: {cached_tokens}}` (the daemon reads cached tokens from `prompt_tokens_details`, not from a top-level `cached_tokens` as the vector input names it), optional llama.cpp `timings` (`prompt_n`, `predicted_n`, `predicted_per_second`, `prompt_per_second`, `prompt_ms`, `predicted_ms`) and a duration;
+- records every request body in order, with `tool_choice`, so the extra pass (`tool_choice: "none"`) is told apart.
+
+The model-script server of the media rig (`src/chat/media/test/test-support/model-script.ts`) is the natural base: it has `text`, `call`, `hold` and `usage: 'counted'` today, but no reasoning, cap, timings or duration. The rig registers its stand-in as kind `llama-server` (`chat-media-rig.ts:404`). As kind `mlx` the Manager launches `<binPath> -m mlx_lm server --model … --host … --port …` (`mlx.ts:153-165`), so the stand-in must accept that argument list; or the test uses a `Deps` double whose `currentOpts()` names kind `mlx`, as `chat-routes.litert-lm-sampling.test.ts` does for `litert-lm`. Real mlx-lm sends usage only and never `timings`; the figure checks script timings, which exercises the llama.cpp branch of the stats.
+
+### 0.4 CHEF-C-116: the extra pass keeps the round's figures (CHEF-C-099)
+
+**Files and classes that change**
+
+- `src/chat/generation-core.ts`: the extra pass (1055-1166) reads its stream into locals of its own (`passUsage`, `passTimings`, `passPromptTotal`, `passPromptCached`) instead of the turn's `finalUsage`, `finalTimings`, `lastPromptTotal` and `lastPromptCached` (today's overwrites at 1107, 1109 and 1116-1117). It still calls `ports.onUsage`, `d.manager.setLiveGen` and counts in flight exactly as today, so the machine-wide ledgers record it (CHEF-C-116). Its own figures are read and dropped, per the Assumption that its tokens are not added.
+- `totalMs` stays `Date.now() - requestStart`, so CHEF-C-099.5 holds by today's code.
+- New `src/chat/reply-stats.ts` (pure): `replyStats(kept, turn)` built from the stats block at 1220-1291 moved unchanged. It takes the kept round's usage, timings, prompt-progress fallbacks and output count, plus the turn's `totalMs`, `ttftMs`, `thinkMs`, `ctxMax`, model and the aborted and failed flags. The rule is then testable against `chef_turn_figures` tf-001 to tf-005 without a stream, and the new branch stays out of the 770-line function (CHEF-R15-RP-3, a proposal this plan depends on).
+- Two points the stats rule cannot settle alone: tf-004 expects no generation speed for a kept round with no timings, while today's fallback derives one from the whole turn's time (CHEF-R15-SF-1; on mlx, which never sends timings, see CHEF-R15-SB-2); and "a fallback counting only that round's output" against today's turn-wide `liveOut` (CHEF-R15-SF-2). No code for either is written until the owner answers.
+
+**Entry points**: a send on the `mlx` stub scripted round `{reasoning: 512}` with usage 900/800/512 and timings, extra pass `{reasoning: 40}` with 950/900/40; the stored reply through `GET /api/v1/conversations/:id`; the figures row (`StatsRow`, `MessageBubble.tsx:103-133`) and its tooltip (`Context: … / …`) before and after a reload.
+
+### 0.5 CHEF-C-115: a reply with no answer says so (CHEF-C-098)
+
+**Files and classes that change**
+
+- `src/chat/generation-core.ts`: at the turn's end, `endedWithoutText = !aborted && !engineFailed && !stop && !restored && needsExtraPass(fullContent)`, computed after the extra pass with today's visible-text judge (`think-utils.ts` `needsExtraPass`, unchanged), and passed to `persistence.finalize` with the saved reply. A turn waiting for an approval has not ended and never reaches this point (CHEF-C-098.9).
+- `GenerationPersistence.finalize`'s input gains `endedWithoutText?: true`. Only the chat's `replyPersistence.finalize` (`chat-generation.ts:99-111`) reads it: when the row holds no generation part (`db.getMessage(id).generationParts`), it stores `stats.noAnswer: true` with the content left as it is, and logs `[chat] turn ended with no answer conv=<id> message=<id>`. The routine and extension persistences ignore the field. The `done` frame already carries the finalised message, so "the turn stream's end says the same" is `done.data.message.stats.noAnswer` (CHEF-R15-SF-5 asks the owner to confirm this name and place, which API clients see).
+- `src/chat/db.ts` `MessageStats` and `web/src/lib/chat-types.ts` `MessageStats`: `noAnswer?: boolean`. Stats are JSON in `messages.stats`; no migration. The restart reconcile (`abortUnfinishedReplies`, `{"aborted":true}`) never sets it, so a stopped reply stays unmarked (CHEF-C-098.6).
+- The history sent to the model is built from `content`, which stays `""` (CHEF-C-098.3); nothing in the request builder reads `stats`.
+- Web: new `web/src/screens/chat/chef-strings.ts` (`CHEF_STRINGS` holding `chef.reply.empty`, read through the parent's `MgenStringsProvider` fallback as `mgwf-strings.ts` is, so a test build can replace the entry, CHEF-C-098.10) and new `web/src/screens/chat/NoAnswerNotice.tsx`, rendering `<div data-testid="chat.reply.text" className="prose-tllm text-[15px] leading-[1.7] text-ink">` with the keyed text as plain text: the same element and classes as a normal reply's text. `MessageBubble.tsx` shows it when `message.stats.noAnswer && !hasWords && !hasGenerations`: in the last branch (1186) in place of today's empty prose div, and after the segments in the inline-calls branch (1176-1184). It therefore always sits after the reasoning disclosure and tool calls and before the figures row. Precedence over the "This message is empty." error card, for a marked reply with no reasoning either, is CHEF-R15-SF-4.
+- The streaming bubble is untouched: the marker exists only once the turn is finalised, so no tab shows the notice while a reply streams, waits in its extra pass or waits for an approval.
+
+**Entry points**: the composer (`chat.composer.input`, `chat.composer.send`), the turn stream's `done` frame, `GET /api/v1/conversations/:id`, a page reload and a second tab, the next send's engine request body, a `web_search` turn (`chat.tool_call`), Stop, an engine error (`chat.reply.error`), a generate turn with a part (`mgch.card`), an approval wait (`chat.tool_approval.bar`) and the browser's accessibility tree.
+
+### 0.6 CHEF-C-070.4, CHEF-C-070.5 and the adjusted CHEF-C-107
+
+No production change. CHEF-C-107's code is in (58a5f3c1). The Details route already answers MGCH-C-038.3's `{job, media}` (`src/chat/media/chat-media-routes.ts:35-56`), and the panel shows the ignored field and `name version` from the job record (`web/src/media/chat/ResultDetails.tsx:34-48`). The work is the test author's: the CHEF-C-070.2 characterisation (`src/chat/test/chef-workflow-details.characterisation.test.ts`) still reads a flat `workflow` and `ignored_fields` and so cannot pass against MGCH-C-038.3 (MGCH-R20-IMPL-1); its CHEF-C-070.4 replacement reads `details.body.job` and checks the panel through `mgch.result.details` and `mgch.result.details_panel`. The CHEF-C-070.3 block of `src/chat/test/chef-history.test.ts` (130-150) becomes CHEF-C-070.5, exempting the Details assertion lines MGCH-C-038.3 changed. If either new check fails on b4b68209 for a reason in production code, that is a new finding for `SPEC-FEEDBACK.md` before any change.
+
+### 0.7 Short-default engine kinds: proposal for the owner to confirm (CHEF-C-114 Assumption)
+
+What each local engine kind's server does with a chat request that names no reply length, and how TurboLLM launches it. "Read here" means the source was read in this pass from the copy installed at `~/.turbollm/engines/rapid-mlx/venv/lib/python3.12/site-packages/` (mlx-lm 0.31.3, mlx-vlm 0.7.2 and rapid-mlx 1.2.3 are all installed in that environment). "Upstream" means the project's known behaviour, not checked in this pass.
+
+| Kind | With no `max_tokens` | Evidence | TurboLLM launch | Proposal |
+|---|---|---|---|---|
+| `mlx` | Ends at the server's `--max-tokens`, default **512**. Reads `max_completion_tokens`, then `max_tokens`, then the default. | Read here: `mlx_lm/server.py:1169-1172` and `:1841-1846` (`default=512`, "Default maximum number of tokens to generate"). The real-app runs ended every reply at 512 ("947+512 tokens", "885+512 tokens"). | `-m mlx_lm server --model --host --port` plus sampling flags (`src/engines/mlx.ts:153-165`); no `--max-tokens`. | **Mark.** |
+| `mlx-vlm` | Ends at `MLX_VLM_MAX_TOKENS` or `DEFAULT_MAX_TOKENS`, **2048** in 0.7.2. | Read here: `mlx_vlm/server/schemas.py:20-21` (`get_server_max_tokens`) and `:687-690` (`max_tokens` field with that `default_factory`), `mlx_vlm/generate/common.py:22` (`DEFAULT_MAX_TOKENS = 2048`), `server/request_normalization.py:145-149`. Earlier releases had a smaller default (upstream, not checked). | `-m mlx_vlm.server --model --host --port` (`src/engines/mlx-vlm.ts:137-141`), no flag and no environment variable; installs unpinned `mlx-vlm` (`:86`). A reasoning model can spend 2048 tokens on reasoning: the same failure as mlx at 512. | **Mark.** |
+| `rapid-mlx` | `rapid-mlx serve` with no `--max-tokens` uses **32768**; a request naming none gets that, with no thinking budget added because the base is not under 4096. | Read here: `rapid_mlx/cli.py:7735-7737` (`effective_max_tokens = … else 32768`), `rapid_mlx/service/helpers.py:1680-1710` (`_resolve_max_tokens`). The bare `python -m rapid_mlx.server` entry defaults to 4096 (`server.py:5220-5222`), which TurboLLM does not use. | `serve <model> --host --port` (`src/engines/rapid-mlx.ts:102-106`); installs unpinned `rapid-mlx`. | **Do not mark.** 32768 is fixed and is shorter than a context window above 32768, so it meets the definition's letter there, but no reply has been seen cut by it. Owner decides; marking it is low risk. |
+| `koboldcpp` | Upstream: the OpenAI adapter takes `max_tokens` (or `max_completion_tokens`), else its `--defaultgenamt` launch default, a few hundred tokens. Exact value not verified (not installed here). | Upstream only. | No `--defaultgenamt` (`src/engines/koboldcpp.ts:166`, `:186-206`). | **Candidate.** Mark after a verification run on the release TurboLLM installs; not marked until then. |
+| `litert-lm` | Runs to the context limit. | `src/engines/compat.ts:337-338` (a plain `max_tokens` is ignored "so a capped request would run to the context limit"); `src/engines/litert-lm.ts:421` sets `max_num_tokens` to the profile's context. | | Do not mark. |
+| `llama-server`, `llamafile` | `n_predict` defaults to -1: until end of sequence or a full context. | Upstream llama.cpp server; the check names `llama-server` as the unmarked control. | | Do not mark. |
+| `vllm`, `sglang` | vLLM fills the context left after the prompt; SGLang bounds an unset length by the context. | Upstream only. | | Do not mark. |
+| `strata`, `turbollm-sdk` | Not known. | No evidence found in the repository or locally. | | Do not mark until evidence exists. |
+| `laya`, `moshi-cpp` | Not chat completion engines (decision models; speech). | `catalog.ts:427-448`, `:623-632`. | | Not applicable. |
+
+Proposed list: **`mlx` and `mlx-vlm`**, with `koboldcpp` added once verified. The list is a table flag, so a later change is one line.
+
+### 0.8 Test IDs
+
+All exist on the base and are listed in `specs/chat-engine-fixes/validation/test-ids.json`: `chat.composer.input`, `chat.composer.send`, `chat.message.assistant`, `chat.reply.text`, `chat.reply.error`, `chat.tool_call`, `chat.tool_approval.bar`, `mgch.card`, `mgch.result.details`, `mgch.result.details_panel`. The notice reuses `chat.reply.text`; no test ID is added.
+
+### 0.9 Refactors this revision depends on (proposals)
+
+- CHEF-R15-RP-2: move `messageText` from `litert-lm-request.ts` to `context-limit.ts` as `estimateRequestTokens` (small pure move; the LiteRT-LM tool-fit tests are the net).
+- CHEF-R15-RP-3: extract the reply stats block into `reply-stats.ts` (pure move under the existing stats tests, then the kept-round change).
+- Recorded only, not done here: CHEF-R15-RP-1 (one stream reader for the rounds and the extra pass) and CHEF-R15-RP-4 (an allow-list for chat sampling keys).
+
+### 0.10 Run record (this step)
+
+- `git merge --ff-only fix/chef-web-typescript` failed: the worktree started on origin/main with no commits of its own and a clean tree, so `git reset --keep fix/chef-web-typescript` was run; HEAD is b4b68209.
+- `python3 -B run_dexter.py chat-engine-fixes --target web-typescript --full`: phase implementation, revision 15, contract revision 16.
+- Read: the spec, checks, vectors and reference tools named in the brief; the daemon and web code listed above; the installed mlx-lm, mlx-vlm and rapid-mlx server sources.
+- No test suite, type check, lint or other program was run. No criterion is claimed to pass.
 
 ## 1. Assessment
 
@@ -374,6 +501,68 @@ The route-modules plan was not yet committed on `dexter/route-modules-web-typesc
 
 ## Suspected bugs
 
+### Revision 15 sweep (CHEF-R15-SB-1 to CHEF-R15-SB-7)
+
+The revision 15 sweep covered: `buildEngineRequest` and `clampMaxTokens`; the round loop's stream reading, usage and timings; the extra pass; the stats block; `needsExtraPass`; `chat-generation.ts`'s persistence; `estimateTokens` and LiteRT-LM's `messageText`; `shapeForEngine`; the mlx, mlx-vlm, rapid-mlx and koboldcpp launch commands; the conversation body's sampling check; and MessageBubble's assistant branch and figures row. None of these is fixed by the revision 15 criteria; each needs the owner's decision (fix now as a new criterion with a failing test first, fix later, or intended). Nothing was run to reproduce them in this pass: each "Reproduce" is the proposed check.
+
+#### CHEF-R15-SB-1: A refused extra pass is dropped silently, and the turn ends as if the model had finished
+
+- **Where:** `turbollm/src/chat/generation-core.ts:1071` (`if (res.ok && res.body) { … }` with no `else`).
+- **Today:** when the extra pass's request is answered with an HTTP error (a 503 while a model loads, a 400 for a prompt past the context, a linked host that unloaded the model), the answer is discarded unread. No `error` frame is sent and nothing is logged beyond the "making extra pass" line; the turn finalises as a normal end with its empty content.
+- **Why it looks wrong:** every other engine refusal in the loop becomes an `engine_error` with the engine's reason (595-629). Here the user sees an empty reply, and after CHEF-C-115 they would see "The model ended without an answer…", which blames the reply length for what was an engine failure.
+- **Reproduce:** stub scripted round `{reasoning: 100}` only, then a 503 with a reason body for the request with `tool_choice: "none"`. Observe: no `error` frame, no `chat.reply.error`, `stats.aborted` false; after CHEF-C-115, the empty-reply notice.
+- **Severity:** medium. It hides the cause of a failed turn and, with the notice, gives the user the wrong advice.
+
+#### CHEF-R15-SB-2: Generation speed is wrong on every reasoning reply from an engine that sends no timings (mlx, mlx-vlm, LiteRT-LM)
+
+- **Where:** `turbollm/src/chat/generation-core.ts:1268-1275` (the no-timings branch: `stats.genMs = totalMs - ttftMs`, `stats.tps = genTokens / genMs`), with `ttftMs` set only on the first content delta (791, 1141) and never on reasoning.
+- **Today:** with no `timings` (mlx-lm sends usage only), the speed is all completion tokens, reasoning included, divided by the time after the first answer token. For a reply that reasons for 10 s and then answers "Hello", `genMs` is a fraction of a second and the speed reads thousands of tok/s. For a reply with no answer text before the extra pass, `ttftMs` comes from the extra pass, so the round's speed is computed over the wrong span.
+- **Why it looks wrong:** the figures row shows a speed that no engine produced. CHEF-C-099.2 asks for "the round's" speed, which this fallback cannot give on mlx, the engine the revision 13 run used.
+- **Reproduce:** `mlx` stub without timings, round `{reasoning: 600}` over 10 s then `{text: "Hello"}`, usage 300/601. Read `stats.tps` and the figures row.
+- **Severity:** low to medium. Wrong figures on every reasoning reply on Apple engines; also feeds `d.manager.recordCompletion` (session averages). Linked with CHEF-R15-SF-1.
+
+#### CHEF-R15-SB-3: Reasoning streamed by the extra pass is left out of "Thought for N s"
+
+- **Where:** `turbollm/src/chat/generation-core.ts:1122-1127` and `1134-1137` (the extra pass appends reasoning but never sets `thinkStart` or `thinkEnd`, as the round does at 766-767 and 785-786).
+- **Today:** `thinkMs` covers only the rounds' reasoning; the extra pass's reasoning is shown in the same disclosure but not timed.
+- **Why it looks wrong:** the disclosure's "Thought for N s" understates the reasoning it holds; with a round that streamed no reasoning (only content later stripped), the label reads "Thinking" with no time.
+- **Reproduce:** round `{reasoning: 100}` over 5 s, extra pass `{reasoning: 200}` over 5 s then `{text: "x"}`. The disclosure reads about 5 s, not about 10 s.
+- **Severity:** low (a figure, not data).
+
+#### CHEF-R15-SB-4: A finished reply with reasoning and no text offers Copy, Speak and Edit on empty content
+
+- **Where:** `turbollm/web/src/screens/chat/MessageBubble.tsx:1225-1227` (`(hasWords || spokenClips.length === 0)` gates Copy, Speak and Edit).
+- **Today:** a reply with reasoning and no text is not `hasError`, so the action row offers Copy (copies ""), Speak (speaks nothing) and Edit (an empty draft). The comment at 1216-1222 says these make no sense on a message with no content.
+- **Why it looks wrong:** the actions do nothing useful, and after CHEF-C-098 the reply shows notice text that Copy would not copy (the stored content is "").
+- **Reproduce:** a turn whose round and extra pass give only reasoning; hover the reply; press Copy and read the clipboard.
+- **Severity:** low.
+
+#### CHEF-R15-SB-5: A chat max tokens of 0 is sent to the engine as `max_tokens: 0`
+
+- **Where:** `turbollm/src/config/config.ts:2327-2331` (`clampMaxTokens`: with Settings 0 it returns the chat value as it is), used by `generation-core.ts:1384-1386`.
+- **Today:** a chat whose sampling holds `max_tokens: 0` (or a negative number; the conversation body accepts any finite number for unknown keys) with Settings Max response tokens 0 sends `max_tokens: 0` or the negative value. mlx-lm accepts 0 (`_validate("max_tokens", int, min_val=0)`) and generates nothing; other engines refuse or treat it as unlimited.
+- **Why it looks wrong:** Settings documents 0 as unlimited, and the reference `chef_reply_length` (rl-006) treats a chat value of 0 as no value. Today's request contradicts both.
+- **Reproduce:** `PATCH /api/v1/conversations/:id` with `sampling: {max_tokens: 0}`, Settings 0, send on any engine; read the request body. On mlx the reply is empty.
+- **Severity:** low (API only; the chat settings dialog offers no max tokens). Linked with CHEF-R15-SF-3.
+
+#### CHEF-R15-SB-6: A chat's sampling can replace the request's own fields and slip past the Settings cap
+
+- **Where:** `turbollm/src/chat/generation-core.ts:1380-1382` (`{ ...requestFields, ...samplingOverride }`), `302-307` (every unknown sampling key passed through), `turbollm/src/chat/conversation-body.ts:14-18` (any key allowed with a number, boolean, string or string list).
+- **Today:** a chat's `sampling` is spread over `model`, `messages`, `stream` and `stream_options`, so `{stream: false}` breaks the streamed read and `{model: "x"}` sends another model name. `max_completion_tokens` in a chat's sampling is passed through untouched next to the clamped `max_tokens`; mlx-lm and vLLM read `max_completion_tokens` first, so a non-zero Settings cap is bypassed.
+- **Why it looks wrong:** the public API's path deliberately puts its sampling under the request's fields "so no key of it can replace the model, the messages or the stream fields" (`GenerationTurn.engineSampling`), and `applyEngineTokenLimit` exists so a client cannot bypass the cap with `max_completion_tokens`; the chat path has neither guard. Under CHEF-C-114 the same chat would also get a context length in `max_tokens` while mlx-lm uses its `max_completion_tokens`.
+- **Reproduce:** `PATCH` a chat's sampling to `{max_completion_tokens: 100000}` with Settings 800 on mlx and send: the body holds both keys and the stub, reading `max_completion_tokens` first, runs past 800. Or `{stream: false}` and send: the turn ends with no text.
+- **Severity:** low to medium (needs an API write to the chat; any credential that may edit chats can do it). Design side: CHEF-R15-RP-4.
+
+#### CHEF-R15-SB-7: The token estimate fails on the loop's own messages if called on them directly
+
+- **Where:** `turbollm/src/ext/context-limit.ts:18-22` (`m.content.length`).
+- **Today:** `estimateTokens` assumes string content. The tool loop's messages hold `content: null` for an assistant tool-call message (`generation-core.ts:827`) and arrays for image parts; `null.length` throws and an array counts its part count, not its text. Only LiteRT-LM's `messageText` adapter (`litert-lm-request.ts:262-274`) makes the call safe today.
+- **Why it looks wrong:** a latent crash for any new caller, CHEF-C-114 included, that passes the loop's messages directly; the plan avoids it by moving the adapter (CHEF-R15-RP-2).
+- **Reproduce:** call `estimateTokens` on `[{role: 'assistant', content: null}]`: a `TypeError`.
+- **Severity:** low (no current caller hits it).
+
+### Revision 8 sweep (CHEF-PLAN-SB-1 to CHEF-PLAN-SB-10)
+
 The sweep covered every path the changes touch: the chat routes' send, continue, compact and legacy regenerate; the forced routes and Retry; the tool loop's call handling; the reply parser; the telemetry modules; skill writing, the distiller and learn-folder; the ComfyUI client, backend and job runner; the workflow resolver; availability in `MediaJobs`, `ForwardedJobs`, the status board and the backend starter; `lanAuth`'s capability check; and the web config-access hooks.
 
 The behaviours these criteria already fix are not repeated here:
@@ -491,3 +680,15 @@ The behaviours these criteria already fix are not repeated here:
 | CHEF-PLAN-SF-11 | The web fake daemons must answer whoami. Is that a permitted test-support change under CHEF-C-002.1? | Yes. |
 | CHEF-PLAN-SF-12 | inspect:chef-no-builtin-graph's checkpoint search must exclude the shipped manifest JSON. | Amend the method. |
 | CHEF-PLAN-SF-13 | The default status of a category missing from the chat maps (503 against the parent's 400). | Keep 503 on chat routes. |
+
+### Revision 15 (full text in `SPEC-FEEDBACK.md`)
+
+| ID | Question | Recommendation |
+|---|---|---|
+| CHEF-R15-SF-1 | tf-004 expects no generation speed for a kept round without timings; today's fallback derives one from the whole turn (and mlx never sends timings). | Show no speed for a kept round without timings when an extra pass ran, as tf-004 says; leave the no-extra-pass fallback as today. |
+| CHEF-R15-SF-2 | "A fallback counting only that round's output" against today's turn-wide `liveOut`, which CHEF-C-099.6 pins for turns without an extra pass. | Apply the per-round count only when an extra pass ran. |
+| CHEF-R15-SF-3 | rl-006 treats a chat max tokens of 0 as none; today's clamp sends `max_tokens: 0`, and CHEF-C-096 is called a characterisation. | Treat 0 and negatives as none on every engine (fixes CHEF-R15-SB-5), and drop "characterisation" for that boundary. |
+| CHEF-R15-SF-4 | A marked reply with no reasoning and no tool call shows today's "This message is empty." error card; which wins? | The notice, in `chat.reply.text`, since the turn ended on its own. |
+| CHEF-R15-SF-5 | Where "the turn stream's end says no answer" lives in the API. | `stats.noAnswer: true` on the stored message, carried by the `done` frame's message. |
+| CHEF-R15-SF-6 | CHEF-C-100's order does not place CHEF-C-114 to CHEF-C-116. | 114, then 116, then 115, after workflows RP-46 and the CHEF-C-112 and CHEF-C-113 fixes. |
+| CHEF-R15-SF-7 | Is a chat's `max_completion_tokens` sampling key an explicit max tokens? | Yes, for both the clamp and CHEF-C-114 (with CHEF-R15-SB-6 fixed), or refuse the key in the conversation body. |
