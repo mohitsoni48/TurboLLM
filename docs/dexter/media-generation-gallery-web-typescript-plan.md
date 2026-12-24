@@ -1,438 +1,242 @@
-# Seam plan · media-generation/gallery · web-typescript
+# Seam plan · media-generation/gallery · web-typescript · contract revision 26
 
-Bound to approved shared contract revision 21 of media-generation/gallery (`specs/media-generation/gallery/common.md`, `web.md`, `validation/`), target revision 2, phase implementation. 141 bound criteria: every `MGGL-C-*` sub-criterion (C-001 to C-061, including the forwarding-device criteria C-050 to C-053) plus `MGGL-W-001.1` to `MGGL-W-004.2`. Android (`android.md`, `MGGL-A-*`) is another target.
+Bound to the approved shared contract revision 26 of media-generation/gallery (`specs/media-generation/gallery/common.md`, `web.md`, `validation/`), target phase implementation. Branch `fix/media-gallery-web-typescript` at `a94cbec1` (the spec revision commit). Android (`android.md`, `MGGL-A-*`, including the new MGGL-A-008) is another target.
 
-Branch `dexter/media-generation-gallery-web-typescript` at `8a59ee6a`. It holds the verified parent (`1db21b18`), chat (`f7c9c271`) and workflows (`035f24f1`) builds. The gallery uses the parent only through its contract surface (`specs/media-generation/common.md`, Contract surface for consumers). Where the gallery needs more than that surface gives, section 7 lists the extension as a proposal.
+This plan covers only what revision 26 added or changed:
 
-The link-pair flows run the forwarding device F as the TypeScript daemon booted with `media.platform: 'android'` (parent checks, Harness), as in the parent plan. So C-050 to C-053 are daemon and web code in this target. The Android shell is not: `MGGL-A-*`, the DaemonWebView download listener and the save probe belong to the Android target.
+- MGGL-C-062.1 to .6 (plural count forms), MGGL-C-063.1 to .4 (count shown once, selection count), MGGL-C-064.1 to .5 (styled chat filter), MGGL-C-065.1 to .5 (tile picture area and caption strip), MGGL-C-066.1 to .6 (labelled viewer rows), MGGL-C-067.1 to .3 (viewer media area fit);
+- engineering MGGL-C-109 (its new plural, viewer-row and labelled-control sentences) and MGGL-C-111;
+- MGGL-W-001.6 to .9 (one row of equal segments; W-001.4 is retired) and MGGL-W-005.1 to .5 (list toolbar);
+- the inspection inspect:mggl-plural-lookup and the golden golden:mggl-contained-picture.
+
+Every other criterion keeps the structure the revision 21 plan described and the code now has. That plan is in git history: `git show fc000b03:docs/dexter/media-generation-gallery-web-typescript-plan.md`.
 
 This is a plan only. No production code or tests were written. What I ran:
 
-- `git merge --ff-only dexter/media-generation-gallery-web-typescript` (to `8a59ee6a`)
-- `python3 -B run_dexter.py media-generation/gallery --target web-typescript --full`
-- read-only `grep`, `sed` and `cat` over the code and specs
+- `git merge --ff-only fix/media-gallery-web-typescript` (refused: the worktree started on upstream `origin/main`), then `git reset --keep fix/media-gallery-web-typescript`, HEAD `a94cbec1`, as the brief allows for a worktree with no commits of its own;
+- `python3 -B /Users/manish/Documents/dexter/run_dexter.py media-generation/gallery --target web-typescript --full`;
+- read-only `git show`, `grep`, `sed` and `cat` over the specs, the reference tools and the code.
 
-No test, lint or type check was run.
+No test, lint, type check or browser run was done. `node_modules` is not installed in this worktree.
 
 ## 1. Assessment of the area
 
-The host code is weak, the parent's media code is healthy, and the gallery code is greenfield. New code goes into new modules. The weak files get wiring only, or a small in-scope extraction under tests first (section 7).
+Revision 26 is web-only. No daemon file changes: no count text, viewer label or layout is built in `turbollm/src/media/gallery/`. The fields the viewer rows need (`width`, `height`, `resolved.seed`, `resolved.steps`, `chat`, `origin_label`) are already in the gallery item answer (`src/contract/media-gallery.ts`).
 
-- Weak:
-  - `turbollm/src/chat/chat-routes.ts` (1 894 lines):
-    - The import route (`:1330-1400`) and its helper `importOpenAiMessages` (`:1450-1478`) hold the file's three remaining lint-suppression comments (`no-explicit-any`).
-    - The import reads an unbounded body (SB-13) and is not one unit (SB-14).
-    - The export route (`:1284-1306`) builds the file name inline from a UTC date (SB-21).
-  - `turbollm/web/src/screens/ChatScreen.tsx` (2 203 lines): the export menu item `:1738`, the import handler `:703-735` and the hidden input `:1793-1799`. The import handler reads the whole file into page memory and parses it in the screen. Existing RP-45/RP-51 cover the file's suppressions and empty catches.
-  - `turbollm/web/src/lib/api.ts` `downloadWithAuth` `:1245-1263`: every download becomes a Blob in page memory.
-  - `turbollm/web/src/screens/chat/ConversationSidebar.tsx` (1 090 lines) works out the workspace mode from the path on its own (`:394-396`), a second copy of `WorkspaceModeTabs.workspaceModeOf`.
-- Healthy:
-  - parent and chat media code: `src/media/store/*`, `src/media/http/*`, `src/media/backend/forwarding/*`, `web/src/media/*`, `web/src/media/chat/*`
-  - workflows UI helpers: `web/src/media/workflows/ModalShell.tsx`, `use-announcer.ts`
+- **Gallery web code (`turbollm/web/src/media/gallery/`): healthy.** Small components and pure text helpers (`gallery-text.ts`), one string hook (`mggl-strings.ts`). Weak spots this revision touches:
+  - count strings are filled with a pre-formatted number (`gallery-text.ts:39, 71, 82, 100`, `GalleryHeader.tsx:39, 44`, `MediaGalleryScreen.tsx:35, 43`, `transfer/ExportDialog.tsx:25, 97`, `transfer/useChatImport.ts:72, 97`), so no lookup can know the number's plural category;
+  - the string lookup finds a missing key by comparing the answer with the key, through three chained hooks (`mggl-strings.ts:76-85`, `chat/mgch-strings.ts`, `mgen-strings.ts:115-118`); new entry MGGL-R26-RP-1;
+  - suspected bugs SB-1 to SB-5 below.
+- **Workspace sidebar code: weak.**
+  - `screens/chat/ConversationSidebar.tsx` (1 089 lines, existing RP-26) holds the toolbar inline at `:582-621`, with English literals and mode branches.
+  - `components/WorkspaceTwoColumnShell.tsx` copies ChatScreen's sidebar column (existing RP-25, "Each Workspace mode screen builds its own two-column shell").
+  - `screens/chat/SidebarResizeHandle.tsx` swallows storage errors and cannot be used by keyboard (new entry MGGL-R26-RP-2).
+  - `components/WorkspaceModeTabs.tsx` is small and readable. Its role problem is existing RP-28.
+  - New code goes into new files: the toolbar component, the layout functions and the fit hooks. The weak files get wiring and test IDs only.
 
-  Exceptions:
-  - The registration choice between the local store and forwarding sits inside the HTTP route (`media-routes.ts:87-101`, RP-4).
-  - `ForwardedMedia` stamps created time with the device's own clock (SB-16) and drops the caller's request key (SB-15).
-  - `MediaRelay.pump` swallows write failures (RP-7).
-- Greenfield: `turbollm/src/media/gallery/` and `turbollm/web/src/media/gallery/`.
+## 2. Files that change
 
-## 2. Shape of the new code
+### New modules (web, pure unless noted)
 
-### Daemon: `turbollm/src/media/gallery/` (new)
-
-| Module | Layer | Owns | Requirements (vectors) |
-|---|---|---|---|
-| `domain/gallery-values.ts` | pure | The Values table: page size 60, thumbnail side 512, import and export caps, memory cap, entry cap. | all |
-| `domain/item-chat.ts` | pure | The item's chat: the origin message's chat while it exists, else the referencing chat with the latest `updated_at`. Also the referencing-chat count for the delete body, and the branch path (the variant activations that show the message). | C-006.4, C-007, C-008.1/.8/.9, C-101, C-107 (`mggl_item_chat`, `mggl_delete_confirm`) |
-| `domain/origin-label.ts` | pure | The origin label: `api`, `forwarded` with the device name, or none for a chat item. The device name is the link token's current name by `origin.link`, without the `link:` prefix, falling back to the stored `link_name` (SF-12). | C-001.4 (`mggl_tile_label/tl-003/-004`) |
-| `domain/download-name.ts` | pure | `turbollm-{mode}-{yyyyMMdd-HHmmss}-{id8}.{ext}` from the record only, in the page's time zone (SF-5). The extension comes from the sniffed content type (SF-10). | C-020.3, C-104 (`mggl_download_name`) |
-| `domain/thumb-size.ts` | pure | The target size: longest side at most 512, aspect kept, with the rounding the vectors fix. | C-004.1/.2 (`mggl_thumb_size`) |
-| `domain/export-plan.ts` | pure | The items the shown branch references, done and not deleted; files, bytes and entries; the exact archive size; the decision (`allowed`, `no_media`, `too_large`, `host_unreachable`, `permission_denied`). | C-030, C-034.1, C-036 (`mggl_export_plan`) |
-| `domain/export-descriptions.ts` | pure | The per-message `media` descriptions (type, mode, prompt, created time, `deleted`). The with-media form adds `entry`, `bytes` and `sha256`. | C-031.2, C-032.5/.6, C-105 (`mggl_export_descriptions`) |
-| `domain/import-check.ts` | pure | Archive-level decisions: too large, too many entries, unpacked total, no chat file. Entry-level decisions: outside name, not media, over 2 GiB, missing, hash mismatch, unreferenced. | C-042, C-106 (`mggl_import_check`) |
-| `domain/import-refusal.ts` | pure | The forwarding refusal category mapped to the dialog string, its parameters, the settings link and the three choices; the registered IDs to delete on the host. | C-053, C-110 (`mggl_import_refusal`) |
-| `zip/zip-writer.ts` | adapter | Writes stored (uncompressed) entries as a stream: local header, data with CRC-32 computed as it passes, data descriptor, central directory. It adds Zip64 records once offsets pass `0xFFFFFFFF`; the allowed boundary archive of exactly 4 GiB (`ep-005`) needs them. It also computes the exact archive size from names and sizes before any byte is sent. | C-032, C-033, C-036, C-105 |
-| `zip/zip-file-reader.ts` | adapter | A central-directory reader over a file descriptor, never a whole-file buffer, with Zip64 support. It reads one entry as a stream, stored or inflated with `zlib.createInflateRaw`, and holds the actual unpacked byte count to the caps (lying-bomb case). Entry names are data; they are never joined onto a path. | C-042, C-106 |
-| `thumbnails/thumbnail-cache.ts` | service | Thumbnails at `<data>/gallery/thumbnails/<mediaId>.<ext>`, made on first request from the stored file. The file is opened read-only, decoded under a pixel limit, and the thumbnail is written with no metadata. A decode failure leaves a `<mediaId>.failed` marker, so a file is decoded only once. Only live items are served. A sweep step removes thumbnails of items whose file is gone. | C-004, C-102, inspect:mggl-thumbnail-cache |
-| `thumbnails/thumbnail-maker.ts` | port + adapter | `makeThumbnail(file, kind) → { bytes, type } \| unavailable`, run in a worker pool. **Blocked on SF-1**: the daemon has no image or video decoder today. | C-004.1/.2/.4/.5, C-003.4 |
-| `gallery-listing.ts` | service | Media list (`MediaStore.list`) under the caller's credential. Each record is enriched with the item's chat (title, chat ID, referencing message, branch path), the referencing-chat count and the origin label. On a forwarding device it reads only the device's own records, never the host. | C-001, C-002, C-003, C-006.4, C-050.1/.3, C-101, C-108 |
-| `transfer-addresses.ts` | service | Short-lived addresses, tied to the credential that asked, timed by an injected clock (SF-4): a single-use download address (60 s), and a reusable, item-bound view address for the viewer's `<video>` and `<img>`. | C-006.2, C-020, W-002 |
-| `media-transfer-routes.ts` | HTTP | `GET /api/v1/media-transfer/:token`: streams an item with byte ranges (206) and an attachment name, or streams a chat export. | C-020, C-033, C-104, W-002 |
-| `chat-export.ts` (gallery side) | service | Builds the export plan from the shown-branch snapshot, then writes the text-only JSON (with descriptions) or the archive: chat file first, then each media file one at a time. Media come from `MediaStore.readPinned`, or from the host file through the link on F. The item files are pinned against the orphan sweep for the export's life (SF-2). Writes the export log line. | C-030-C-036, C-105 |
-| `chat-import.ts` (gallery side) | service | Streams the upload to `<data>/gallery/imports/<uuid>.part`, capped at 4 GiB as it streams, and tells the archive from JSON by its signature. Checks the central directory before creating anything. Creates the chat through the extracted importer (R1). Registers each matching entry through `MediaRegistrar` (R2) with request key `import:<importId>:<entry>`, created time and details from the description, and the hash checked as the entry streams. On a forwarding device it checks availability first and uploads entries from the temp file's byte ranges (C-110). It is one unit: on any refusal or interruption the chat goes and registered items are deleted. While it runs, an `unfinished` row in `gallery_imports` holds the registered IDs for boot cleanup. Writes the import log line. | C-040-C-043, C-052, C-053, C-106, C-110 |
-| `gallery-routes.ts` | HTTP | Gallery reads plus the export and import routes (section 5), mounted next to the parent's routes. No route goes into `chat-routes.ts`. | C-001-C-053 |
-| `gallery-log.ts` | service | One log line per export (chat ID, form, count, bytes, outcome), per import (new chat ID, count, skipped, bytes, outcome, refusal category) and per delete (media ID, origin kind, result). Never prompt text. | C-105-C-107, C-110, inspect:mggl-log-lines |
-| `gallery-boot.ts` | wiring | Builds the module and adds the janitor's thumbnail step. Runs the boot cleanup of unfinished imports and import temporaries after the media references observer is attached, so the chat delete reaches the media store. | C-043.2, C-102 |
-
-Dependencies point inward:
-
-- `domain/` imports nothing from Node, Hono, SQLite or `src/media/` internals.
-- Only `gallery-listing.ts`, `chat-export.ts` and `chat-import.ts` touch the parent.
-- They reach it only through `MediaStore` (list, get, summary, delete, and the two reads proposed in section 7), `MediaRegistrar` and `Forwarding.media`.
-
-### Web: `turbollm/web/src/media/gallery/` (new)
-
-| Module | Owns | Requirements (vectors) |
+| Module | Owns | Criteria (vectors) |
 |---|---|---|
-| `mggl-strings.ts` | The `mggl.*` catalogue, through the parent's `MgenStringsProvider`, so one pseudo-locale catalogue covers `mgen.`, `mgch.` and `mggl.`. `{type}` comes from `mggl.type.*`; sizes go through the parent's locale size formatter. | C-061 (`mggl_type_word`) |
-| `gallery-list.ts` | Pure: merges pages and notices. Inserts by (created time, ID) only when the item matches the filters, drops on deleted, ignores unknown or repeated notices, keeps every ID once. | C-003.2, C-005 (`mggl_paging`, `mggl_live_update`, `mggl_filter`) |
-| `thumbnail-window.ts` | Pure: the tiles within one screen height of the visible area. | C-003.1 (`mggl_thumbnail_window`) |
-| `tile-label.ts`, `delete-confirm.ts`, `storage-figure.ts`, `selection.ts` | Pure: the tile's accessible name; the dialog title and body (`one`, `count`, `no_chat`, `many`); the storage figure (`mggl.storage`, `mggl.storage_remote`, `host_unreachable`); selection (Ctrl or Cmd toggles, Shift range, Space in select mode). | C-008, C-009, C-050.6/.7, C-060.1, W-004 (`mggl_tile_label`, `mggl_delete_confirm`, `mggl_storage_figure`) |
-| `useGalleryItems.ts` | `useInfiniteQuery` over the gallery list, 60 per page, fetching the next page as the end nears. Invalidated when the stream reopens (live-events already does this) and on every `mgen.snapshot` after the first (SB-19). | C-003, C-005.6 |
-| `useGalleryNotices.ts` | On `media.added`: reads the item through the gallery item route and inserts it if it matches. On `media.deleted`: drops the tile, marks an open viewer deleted, and sets the chat's `['mgch-media', id]` record to deleted so open chats show the marker. Re-reads the summary once per burst. On `conversations` invalidations, re-resolves item chats with one batch read. | C-005, C-006.4, C-008.3, C-009.2 |
-| `useThumbnail.ts` | Loads the thumbnail as a blob URL, since an `<img>` cannot send the auth header. Requests it only inside the window and lets it go outside. Shows unavailable or `host_unreachable`, and refetches when the link comes back. | C-003, C-004.4, C-050.2/.5 |
-| `MediaGalleryScreen.tsx` | `mggl.screen`, in the workspace two-column shell like `RoutinesPanel` (sidebar content: SF-6). The header holds `mggl.storage`, `mggl.result_count`, the filters, `mggl.select`, `mggl.selection_count` and `mggl.delete`; below it the grid, with the viewer as an overlay. Mounted for both `/workspace/media` and `/workspace/media/:mediaId`, so the grid and its scroll stay under the viewer and Back returns to the same tile. Filters live here and reset when the route is left. | C-001, C-002, C-009, W-001 |
-| `GalleryGrid.tsx`, `GalleryTile.tsx`, `TileMenu.tsx` | `mggl.grid` and `mggl.tile` (`data-media-id`; roving tabindex, arrows, Enter, Space, Delete). `mggl.tile.thumb`, `.type_mark`, `.duration`, `.origin`, `.chat`, `.unavailable`, `.selected`, `.menu`, `.menu.download`. No `<video>` in the grid. | C-001, C-003.3, C-020, C-060.1/.2, W-004 |
-| `GalleryFilters.tsx` | `mggl.filter.type` (`.all`, `.images`, `.videos`), `mggl.filter.chat` (`.all`, `.option`), `mggl.no_match`, `mggl.clear_filters`, `mggl.empty`. Which chats are offered: SF-15. | C-002 |
-| `GalleryViewer.tsx` | `mggl.viewer` and every `mggl.viewer.*` ID. Shows details, and the video paused until played, with native controls bound to the play, pause, seek and volume IDs. The media is served by the view address, so range requests reach the daemon. Previous and next follow the filtered order, loading the next page when needed. Has deleted and unreachable states and `mggl.viewer.error`. | C-005.5, C-006, C-007, C-020.4, C-021.1, C-050.3/.4 |
-| `GalleryDeleteDialog.tsx` | `mggl.delete.dialog`, `.title`, `.body`, `.confirm` (disabled after the first press), `.cancel`, on the workflows `ModalShell` (focus trap, Escape, focus return). Sends one parent Media delete per item; a "deleted" answer counts as success. Announces through `use-announcer`. | C-008, C-060.3/.4 |
-| `transfer/ExportDialog.tsx`, `useChatExport.ts` | `mggl.export.dialog`, `.include_media` (off on every open), `.include_media_detail`, `.no_media`, `.metadata_notice`, `.start`, `.message`, `.without_media`, `.error`. The export address goes to the browser's download manager through a temporary `<a href download>`, with no Blob. | C-021.2, C-030, C-035, C-036.2-.4, C-060.5, W-002.4 |
-| `transfer/useChatImport.ts`, `ImportProgress.tsx`, `ImportRefusalDialog.tsx`, `ImportResult.tsx` | The picker accepts `.turbollm-chat.json`, `.json` and `.turbollm-chat.zip`. The file is uploaded with `XMLHttpRequest.send(file)`, so it is never read into the page; `mggl.import.progress` shows the upload as a whole percent that never decreases. On F a refusal opens `mggl.import.dialog` (`.message`, `.without_media`, `.retry`, `.cancel`, `.open_link_settings`), which is announced. `mggl.import.result` shows too large, invalid or the skipped count. | C-041-C-043, C-053, C-060.6, W-003 |
-| `lib/mggl-api.ts` | Every network call of the gallery UI (the project rule keeps network code in `lib/`). | all |
-| `lib/mggl-stream.ts` | Routes the `media.added` and `media.deleted` events of the one event stream to the cache handlers of `useGalleryNotices`. | C-005 |
+| `media/gallery/count-text.ts` | `pluralCategory(count, locale)` via `Intl.PluralRules(locale).select`. `pluralForm(template, category)` picks one form from a catalogue value written as the spec writes it: `one: … / other: …`, any of `zero`, `one`, `two`, `few`, `many`, `other`, separated by ` / `. A missing category falls back to `other`. A value with no category prefix serves every category, which keeps the string-key marker catalogue working. `countText(t, key, count, values, locale)`: looks the key up raw, picks the form, then fills `{count}` (or `{seconds}`) with the locale-formatted number and the other values. One function serves visible text and the live region. Never `count === 1`, never a suffix. | C-062, C-109, inspect:mggl-plural-lookup (`mggl_count_text`) |
+| `media/gallery/header-counts.ts` | `headerCounts({ total, filters, matching, selected })` gives the storage figure always, `result_count` only while the type is not `all` or a chat is set, and `selected_count` while anything is selected. It mirrors `tools/reference/mggl_header_counts.py`. | C-063, C-111 (`mggl_header_counts`) |
+| `media/gallery/viewer-rows.ts` | `viewerRows(item)` gives `{ field, labelKey, value }[]` in the spec's order: type, mode, prompt, negative prompt, size, length (video), seed, steps, workflow, then chat **or** origin, then created and file size. A row without a value is left out. Size is `{ width, height }` or no row. It mirrors `mggl_viewer_rows.py`. `ViewerDetails` formats each value for the locale. | C-066, C-109 (`mggl_viewer_rows`) |
+| `media/gallery/viewer-frame.ts` | `viewerFrame(size, maxHeightPx)` gives the media area's width cap (`width × min(1, maxHeight / height)`) and its `aspect-ratio`. The size is the record's `width`/`height`, or the decoded size (`naturalWidth`/`videoWidth`) while the record has none. The column bound stays in CSS (`min(100%, …)`). | C-067, C-111 (judged by `mggl_fit_judge`) |
+| `components/mode-row-layout.ts` | `modeRowLayout({ innerWidth, segments, textClassification, labelNeeds })`: equal shares for the work modes plus Media; `labelShown` false for every segment once any label does not fit; text classification is a full-width row below, or alone during a takeover. It mirrors `mggl_mode_row.py`. | W-001.5-.9, C-111 (`mggl_mode_row`) |
+| `screens/chat/list-toolbar-layout.ts` | `listToolbarLayout({ innerWidth, gap, buttonWidth, searchMinWidth, buttons })`: the buttons that fit beside a field of the minimum width, and the rest, last first, behind More (the More button takes a slot). It mirrors `mggl_list_toolbar.py`. Code and Routines pass `[collapse, new]`, which never overflows at 200 px, so their toolbar looks as it does today. | W-005.1-.4, C-111 (`mggl_list_toolbar`) |
+| `screens/chat/SidebarListToolbar.tsx` (component) | The toolbar taken out of `ConversationSidebar` (R26-R1): collapse, search, new chat, new folder and import, or the `mggl.sidebar.more` menu. Its own `ResizeObserver` measures the toolbar's inner width and the field's minimum width (the placeholder's drawn width plus the field's padding and border, measured once from a hidden copy of the field), then lays out by `listToolbarLayout`. | W-005 |
+| `media/gallery/ChatFilterSelect.tsx` (component) | The styled chat filter (section 2.3). | C-064 |
 
-## 3. Existing files that change
+### Existing files
 
-| File | Change | Why |
+| File | Change | Criteria |
 |---|---|---|
-| `src/media/http/register-media.ts` | Also calls `registerGalleryMediaRoutes(app, module, mount)` on both mounts (thumbnail and address routes on `/api/v1` and on the façade), and `registerGalleryRoutes` and `registerMediaTransferRoutes` on the API only. | C-004, C-020, C-050 |
-| `src/media/http/media-routes.ts` | The `register` helper moves to `MediaRegistrar` (R2) and the route calls it. `DELETE /media/:id` calls an injected `onDeleted(item, result)`, which writes the gallery's delete log line (SF-9). | C-107, R2 |
-| `src/media/store/media-files.ts` | `stage()` also returns the SHA-256 of what it wrote, computed as the bytes pass, with no extra read. `read(id, range?)` serves a byte range. | C-032.2, C-042.9, C-104 |
-| `src/media/store/media-store.ts`, `media-repository.ts`, `media-schema.ts` | Schema step 3 adds `media_items.sha256 TEXT` (SF-2). `RegisterInput` gains `createdAt` (SF-3). New `referencesOf(ids) → { mediaId, messageId, convId, isActive, branchOf, variantGroup }[]`, from `media_refs JOIN messages` (the join the chat filter already runs). New `pin(ids)` / `unpin(token)`, with `sweepOrphans` skipping pinned IDs, and `readPinned(id)`, which reads a pinned item's file whether deleted or not. | C-005.8, C-006.4, C-007, C-008.8, C-032, C-034.2, C-040.3, C-101, C-105 |
-| `src/media/http/registration-body.ts`, `media-views.ts` | Accept `details.created_at` (SF-3); add `sha256` to the record view. | C-040.3, C-105 |
-| `src/media/backend/forwarding/forwarded-media.ts`, `link-media-client.ts` | `register` passes the caller's request key on to the host: SB-15 if the owner decides, and C-052.4 / C-110 need it either way. The device record keeps the host's `created_at` (SB-16 / SF-3). New `registerFromFile(path, offset, length, details)` uploads a byte range of the import temp, so the device holds one copy (C-110). New `thumbnail(id)`, and `mediaFile(id, range)`, proxy the host. | C-050, C-052, C-110 |
-| `src/media/backend/forwarding/forwarded-media.ts` `read` | No change unless the owner decides SB-18. | — |
-| `src/auth.ts` | `/api/v1/media-transfer/` is exempt from the key check, with the token as the credential, like `/healthz` in the `exempt` input of `bypassesAuth`. This change needs a security review. Nothing else changes: the gallery's reads are under `/api/v1/media-generation/` and `/api/v1/media/`, which already map to `media:generate`. | W-002, C-006.2 |
-| `src/chat/chat-export.ts` | `buildSnapshot(..., describeMedia?)` adds `media` to a message entry when the describer returns any. `files_included` becomes `false \| 'generated_media'`. A chat without media gives byte-identical output apart from the export time (C-031.3). | C-031, C-105 |
-| `src/chat/chat-routes.ts` | The export route passes the describer (one argument). The import route and `importOpenAiMessages` move out to `chat/chat-import.ts` and `chat/chat-import-routes.ts` (R1), and the three suppression comments go with the move. | C-031, C-041, R1 |
-| `src/chat/media/domain/generation-part.ts`, `reply-parts.ts`, `copy-parts.ts` | Additive part `origin: 'imported'` (owning, `jobId: null`, `lastState: 'done'`, `mediaItems`, `requested: { mode, prompt }`), and `notIncluded: { type, mode, prompt, createdAt }` (SF-8). Fork turns it into a reference, as it does today. | C-040, C-041, C-042, C-053.5 |
-| `src/chat/attachment-janitor.ts` | Adds the thumbnail cache's sweep step beside `media.sweepOrphans`. | C-102 |
-| `src/boot.ts`, `src/server.ts`, `src/deps.ts` | Build the gallery module after the media module, run the boot cleanup before listen, and register the routes. Test seam: `BootOptions.media.gallery?: { clock?, thumbnailMaker? }`. | wiring |
-| `web/src/App.tsx` | Routes `/workspace/media` and `/workspace/media/:mediaId` under `WorkspaceModeGate`, with a lazy `MediaGalleryScreen`. | W-001.1/.2 |
-| `web/src/lib/jev-mode.ts` | `WORK_PATHS` gains `/workspace/media`, so a Jev takeover redirects it as it does Chat. | W-001.5 |
-| `web/src/components/WorkspaceModeTabs.tsx` | Rows: Chat/Code/Routines, then a full-width Media row (`mggl.nav.entry`), then text classification. During a takeover, only the text classification row. A rail icon for Media. Test IDs `workspace.mode.control`, `workspace.mode.row`, `workspace.mode.chat`, `workspace.mode.text_classification`. The mode comes from the shared `workspaceModeOf` (R3). | W-001.1/.4/.5 |
-| `web/src/screens/chat/ConversationSidebar.tsx` | Mode from `workspaceModeOf` (R3); the Import tooltip names `.turbollm-chat.zip`; `chat.import.action` on the Import buttons. | W-003, R3 |
-| `web/src/screens/ChatScreen.tsx` | Wiring only:<br>- Export chat opens `ExportDialog` (`chat.export.action`).<br>- The hidden input becomes `chat.import.input` with the new accept list and hands the File to `useChatImport` (R4 removes the inline parse).<br>- `chat.screen` on the root.<br>- Each row of the message list is wrapped in `chat.message` (`data-message-id`).<br>- `?message=<id>&media=<id>` scrolls that message into view and marks the item. | C-007, C-030, W-003 |
-| `web/src/screens/chat/MessageBubble.tsx` | `chat.branch.switcher` on the root of `VariantSwitcher`. | C-007.3 |
-| `web/src/media/chat/GenerationResult.tsx`, `MessageGenerations.tsx` | Wrapper elements `chat.message.media` (with `data-media-id`), `.marked` and `.deleted` around the existing `mgch.result.*` elements (SF-7). The not-included placeholder (`chat.message.media.not_included`, text `mggl.import.not_included`) for `notIncluded` parts. | C-007.1, C-008.3, C-041.1, C-042 |
-| `web/src/lib/live-events.ts` | `applyMessage` hands `media.*` events to `lib/mggl-stream.ts`. Today they fall into `applyInvalidation` and are dropped. | C-005 |
-| `web/src/lib/api.ts` | `downloadChatExport` is replaced by the address flow (RP-3 covers the other `downloadWithAuth` callers). | W-002.4 |
+| `media/gallery/mggl-strings.ts` | Every count key takes the spec's `one: … / other: …` text: `result_count`, `storage`, `storage_remote`, `tile.duration`, `delete.body_count`, `delete.title_many`, `selected_count` (new), `deleted_announce`, `export.include_media_detail`, `export.too_large`, `import.skipped`, `import.too_large`. New keys: `mggl.viewer.type`, `.mode`, `.prompt`, `.negative_prompt`, `.size`, `.length`, `.seed`, `.steps`, `.workflow`, `.chat`, `.origin`, `.created`, `.file_size`, and `mggl.sidebar.more`. Adds `useMgglCountText()`, which returns `countText` bound to the catalogue in force and `browserLocale()`. | C-061.1, C-062, C-066, W-005 |
+| `media/gallery/gallery-text.ts` | `durationText`, `deleteConfirm`, `oneItemBody` and `storageFigure` take numbers and go through `countText`. | C-062.1, .5, .6 |
+| `media/gallery/GalleryHeader.tsx` | Renders what `headerCounts` returns. `mggl.result_count` is not in the DOM while unfiltered. `mggl.selection_count` reads `mggl.selected_count`. The type control and the chat filter sit in one non-wrapping pair (`min-w-0`) so they stay on one line at 390 px (C-064.2); the result count follows them on the filter row. | C-063, C-064.2 |
+| `media/gallery/GalleryFilters.tsx` | The native `<select>` is replaced by `ChatFilterSelect`. The fieldset and the new trigger share one class constant for height, border, radius, background and text colour (C-111 "sharing the type control's … tokens"), with `appearance-none` set on both. | C-064 |
+| `media/gallery/MediaGalleryScreen.tsx` | Announcer texts go through `countText`. The live-region fix for SB-1 lives in `use-gallery-announcer.ts` only if the owner decides to fix it now. | C-062.2, C-063.3 |
+| `media/gallery/GalleryTile.tsx` | The tile becomes a picture area (`mggl.tile.picture`, one fixed aspect ratio, see MGGL-R26-SF-4, `bg-panel`) holding `BlurredMedia` and an `<img object-contain h-full w-full>`, plus a caption strip below it (`mggl.tile.caption`, `bg-panel`, `text-muted`) holding the type mark, duration, origin or chat, and the menu button. The gradient overlay at `:100` and `object-cover` at `:85` go. The tile's height no longer depends on the thumbnail, so boxes do not move while thumbnails decode. | C-065.1-.4 |
+| `media/gallery/TileMenu.tsx` | The trigger loses `tabIndex={-1}` and `aria-hidden`. It follows the grid's roving tab stop (`tabIndex = isTabStop ? 0 : -1`, so the grid still has one stop per tile), carries an accessible name (string: MGGL-R26-SF-2) and sits in the caption with `text-muted` on `bg-panel`. `mggl.tile.menu.list` goes on `DropdownMenuContent`. The two items without test IDs get `mggl.tile.menu.open_in_chat` and `mggl.tile.menu.delete` (helpers only; not in test-ids.json). Escape returning focus to the trigger is Radix behaviour. | C-065.3-.5 |
+| `media/gallery/ViewerDetails.tsx` | A `<dl data-testid="mggl.viewer.details">` with one `<div data-testid="mggl.viewer.row">` per row, also carrying the field's own ID (`mggl.viewer.type`, `.chat`, `.origin`, …). Inside it, `<dt data-testid="mggl.viewer.label">` holds the label and `<dd>` the value, both visible. The chat title moves from the `origin` row to `mggl.viewer.chat`, and `mggl.viewer.origin` keeps only the API or forwarded label. `mgch.panel.*` labels are no longer used. | C-066.1-.6 |
+| `media/gallery/ViewerMedia.tsx` | `mggl.viewer.media` moves from the `<img>`/`<video>` to a frame element styled by `viewerFrame`: `width: min(100%, <cap>px)`, `aspect-ratio: w / h`, centred, no `bg-black`, no `w-full`. The media fills the frame. The video's custom controls stay below the frame, outside the media area. The existing test reads the video inside `mggl.viewer.media` (`gallery-viewer.test.tsx:84-86`), so a wrapper keeps it passing. | C-067 |
+| `media/gallery/transfer/ExportDialog.tsx`, `transfer/useChatImport.ts` | `include_media_detail`, `too_large` and `skipped` go through `countText`. | C-062.3, .4 |
+| `components/WorkspaceModeTabs.tsx` | `useModeRows` puts Media into the work row: `[chat, code?, routines?, media]`, then text classification as its own row; a takeover leaves the text classification row alone, as today. Segments become `flex-1 basis-0 min-w-0` with tighter padding (`px-0.5`, `gap-1`): at the 200 px sidebar each segment is about 58 px (validation's noted risk), and the icon (13 px), the gap and "Media" at 12 px need about 54 px. A `ResizeObserver` on the row measures each label's needed width once and applies `modeRowLayout`. When a label would not fit (Routines on at the narrowest width), every segment shows its icon only, with the label as `aria-label` and `title`. Test IDs (section 4). The collapsed rail is unchanged. | W-001.6-.9 |
+| `screens/chat/ConversationSidebar.tsx` | Renders `SidebarListToolbar` in place of the inline toolbar (`:582-621`), passing mode, callbacks and `onImport`. No other change. | W-005 |
+| `components/WorkspaceTwoColumnShell.tsx` | Passes `onImport` to the sidebar, so Media's toolbar has the same controls as Chat's (today it has no Import: the shell never passes `onImport`, and `ConversationSidebar.tsx:615` hides the button without it). Hosts the hidden import input and `useChatImport` with `ChatImportFeedback`. **Blocked on MGGL-R26-SF-1** (what Media does after the pick). `chat.sidebar.drawer.open` on the open-drawer button (`:56`). | W-005.3, .4 |
+| `screens/chat/SidebarResizeHandle.tsx` | `data-testid="chat.sidebar.resize"` only. | W-001.6, W-005 (layout matrix) |
+| `screens/ChatScreen.tsx` | `data-testid="chat.sidebar.drawer.open"` on the "Open conversations" button (`:1577-1585`), and the shared import input component (R26-R2). Nothing else. | layout matrix, W-005.4 |
+| `components/ui/dropdown-menu.tsx` | Adds the `DropdownMenuRadioGroup` and `DropdownMenuRadioItem` exports (Radix primitives with the same item styling). Additive. | C-064.3 |
 
-## 4. Persisted formats
+### 2.3 The chat filter
 
-- `media_items.sha256 TEXT`: the parent's media schema step 3. It is filled while staging for new items and backfilled for older ones (SF-2).
-- `gallery_imports (id TEXT PRIMARY KEY, conv_id TEXT, registered TEXT /* JSON media IDs */, started_at INTEGER)` in the chat DB, under its own `gallery_schema` version table, like `media_schema`. A row exists only while an import runs.
-- `messages.generation_parts`: additive `origin: 'imported'` and `notIncluded` (SF-8); no migration.
-- Files:
-  - `<data>/gallery/thumbnails/<mediaId>.<ext>` and `<mediaId>.failed`
-  - `<data>/gallery/imports/<uuid>.part`
+The app's own styled selects are built on the Radix dropdown menu (`components/ReasoningEffortSelect.tsx`, `components/ModelLoadMenu.tsx`). The check compares the open list with the tile menu's list (`DropdownMenuContent`), so using the same primitive makes C-064.3 hold by construction.
 
-  Both sit outside `<data>/media/`, so neither the parent's storage probe nor its unnamed-file sweep sees them (compare workflows SF-40).
-- Export formats:
-  - text-only `.turbollm-chat.json`, with an additive `media` list
-  - with-media `.turbollm-chat.zip`: stored entries, `chat.turbollm-chat.json` first, then `media/<n>.<ext>`
+- **Trigger** (`mggl.filter.chat`): a `<button>` with the shared filter-control classes and `appearance-none`. It holds the value text (`truncate`, so a long title ends in an ellipsis, C-064.5) and a chevron. It is named by `aria-labelledby` pointing at a visually hidden "Chat" label (`mggl.filter.chat`) and the value span, so it is announced as "Chat, <value>" (C-064.4).
+- **List** (`mggl.filter.chat.list`): `DropdownMenuContent` with a `DropdownMenuRadioGroup`. Items are `mggl.filter.chat.all` and `mggl.filter.chat.option`, with whole titles (`whitespace-normal break-words`, width capped). The chosen item has `aria-checked="true"` and a check mark.
+- **Keyboard**: Radix opens the list on Enter, Space or ArrowDown, moves with the arrows, chooses with Enter, closes with Escape and returns focus to the trigger.
+- **Pointer**: the existing `pickChat` helper (`gallery-filters.test.tsx:33-46`) already supports a menu in a portal.
 
-## 5. Entry points the tests drive
+### 2.4 Toolbar layout numbers
 
-All on the real daemon and the real web UI: `bootTestDaemon` with the parent's media boot options, and the link-pair for F. No screen or class exists only for tests. The route names are this plan's proposal; the test author binds to them.
+The vector's example (button 28, gap 8, minimum field 68) keeps New chat beside the field at 200 px (inner 176, `lt-001`). Today's field is `pl-7` with the default right padding and border. "Search…" at 12 px is about 42 px wide, so its minimum is about 84 px. That would move New chat into More too (`lt-007`), which W-005.4 still allows, since it only asks that New folder and Import are in the menu. To keep New chat beside the field, the field's left padding tightens to `pl-6` and the right padding to `pr-1.5`, or the gap to 6 px. This is a visual choice inside the check's tolerance, not a spec question. The field's measured minimum is what the flow compares with the vector, so either choice passes if it is measured honestly.
 
-### HTTP
+## 3. Entry points the tests drive
 
-| Contract call (checks.md) | Route |
-|---|---|
-| `media_list` | parent `GET /api/v1/media?type=&chat=&cursor=&limit=` (unchanged) |
-| gallery listing (what the grid reads) | **new** `GET /api/v1/media-generation/gallery/items?type=&chat=&cursor=&limit=60` → `{ items: [record + sha256, chat: { id, title, message_id, branch_path[] } \| null, referencing_chats: { count, title? }, origin_label], next_cursor }` |
-| one gallery item (notices, viewer deep link) | **new** `GET /api/v1/media-generation/gallery/items/:id`: the local record or the deleted marker; on F, never a round trip to the host |
-| item chats re-resolved | **new** `POST /api/v1/media-generation/gallery/chats { ids }` |
-| chat filter options | **new** `GET /api/v1/media-generation/gallery/chat-options` (SF-15) |
-| `thumbnail` | **new** `GET /api/v1/media/:id/thumbnail` and `/api/link/v1/media/:id/thumbnail` → the image; `404` when unavailable or deleted; `503 host_unreachable` on F |
-| `media_read` | parent `GET /api/v1/media/:id` and `/file` |
-| `download` | **new** `POST /api/v1/media/:id/address { purpose: 'download' \| 'view', tz }` → `{ url, expires_at }`, or a refusal (`deleted` with `mgen.media.deleted`, `host_unreachable`, `permission_denied`). The page then hands `GET /api/v1/media-transfer/:token` to the browser (Range, 206, `Content-Disposition` from `download-name.ts`). |
-| `media_delete` | parent `DELETE /api/v1/media/:id`, which gains the log line |
-| `storage_summary` | parent `GET /api/v1/media/summary` |
-| `export` (plan) | **new** `GET /api/v1/conversations/:id/export-plan` → `{ files, bytes, entries, archive_bytes, decision, machine? }` |
-| `export` | **new** `POST /api/v1/conversations/:id/export-address { include_media, tz }` → `{ url }` or a refusal, then `GET /api/v1/media-transfer/:token`. The existing `GET /api/v1/conversations/:id/export?format=export` stays and gains the descriptions (C-031). |
-| `import` | existing `POST /api/v1/conversations/import`. The body is JSON (as today) or the archive bytes (`application/zip` or `application/octet-stream`), told apart by signature; `?media=skip` gives "Import without media". Answers: `201 { id, skipped }`; `413 too_large { max_bytes, max_entries }`; `400 invalid`; `409 forward_unreachable \| forward_not_configured \| forward_forbidden { machine? }`. |
-| `counts` | existing conversation list + parent media list |
-| `fork`, `delete_chat`, `delete_message`, `send_message` | existing chat routes |
-| open in chat branch switch | existing `POST /api/v1/conversations/:id/messages/:msgId/activate`, called once per entry of `branch_path` |
-| event channel | `GET /api/v1/events`: `media.added`, `media.deleted`, `mgen.snapshot`, `mgen.availability` (link state on F), `invalidate conversations` |
+All tests run on real screens: the real `App` (Vitest, over the existing gallery daemon in `web/src/test/mggl-app.tsx`), or the real web UI in a real browser against a real daemon. No screen or component exists only for tests.
 
-### Boot and harness seams
-
-- Gallery seeder: the parent's Media register and comfy-stub jobs; no new seam. Bulk seeding uses `POST /api/v1/media` with `created_at` (SF-3), or the injected media clock.
-- `BootOptions.media.gallery.clock` sets the address lifetimes.
-- `BootOptions.media.gallery.thumbnailMaker` stays the real maker in flows; a fake is used only in unit tests.
-- The parent's `graceMs` on the janitor (inspect:mggl-thumbnail-cache).
-- The link-pair proxy for C-050 to C-053.
-
-### Web test IDs (`specs/media-generation/gallery/validation/test-ids.json`), by criterion group
-
-| Group | Test IDs | Element |
+| Check | Criteria | Seam |
 |---|---|---|
-| Mode control, addresses (W-001) | `workspace.mode.control`, `workspace.mode.row`, `workspace.mode.chat`, `workspace.mode.text_classification`, `mggl.nav.entry`, `textclass.screen`, `mggl.screen` | `WorkspaceModeTabs` (existing, IDs added), `JevPlaygroundScreen` root (existing, ID added), `MediaGalleryScreen` |
-| Listing, marks, origins (C-001) | `mggl.grid`, `mggl.tile`, `mggl.tile.thumb`, `.type_mark`, `.duration`, `.origin`, `.chat`, `mggl.empty` | `GalleryGrid`, `GalleryTile` |
-| Filters (C-002) | `mggl.filter.type`, `.type.all`, `.type.images`, `.type.videos`, `mggl.filter.chat`, `.chat.all`, `.chat.option`, `mggl.result_count`, `mggl.no_match`, `mggl.clear_filters` | `GalleryFilters`, header |
-| Paging, thumbnails (C-003, C-004) | `mggl.tile.thumb`, `mggl.tile.unavailable` | `GalleryTile` |
-| Live updates (C-005) | `mggl.tile`, `mggl.storage`, `mggl.result_count`, `mggl.viewer.deleted` | grid, header, viewer |
-| Viewer (C-006, C-007, C-021.1, C-050.3) | `mggl.viewer`, `.media`, `.play`, `.pause`, `.seek`, `.volume`, `.type`, `.mode`, `.prompt`, `.negative_prompt`, `.size`, `.length`, `.seed`, `.steps`, `.workflow`, `.origin`, `.created`, `.file_size`, `.download`, `.open_in_chat`, `.delete`, `.metadata_notice`, `.deleted`, `.unreachable`, `.previous`, `.next`, `.close`, `.error`; on the chat side `chat.screen`, `chat.message`, `chat.message.media`, `chat.message.media.marked`, `chat.branch.switcher` | `GalleryViewer`; `ChatScreen`, `GenerationResult`, `VariantSwitcher` |
-| Delete (C-008, W-004) | `mggl.select`, `mggl.selection_count`, `mggl.delete`, `mggl.tile.selected`, `mggl.delete.dialog`, `.title`, `.body`, `.confirm`, `.cancel`; on the chat side `chat.message.media.deleted` | header, `GalleryDeleteDialog`, `GenerationResult` |
-| Storage figure (C-009, C-050.6/.7) | `mggl.storage` | header |
-| Permission (C-010) | `mggl.screen` showing the `mgen.error.permission_denied` text, `mggl.export.message` | screen, `ExportDialog` |
-| Download (C-020, W-002) | `mggl.viewer.download`, `mggl.tile.menu`, `mggl.tile.menu.download`, `mggl.viewer.error` | viewer, `TileMenu` |
-| Export (C-021.2, C-030-C-036, W-002.4) | `chat.export.action`, `mggl.export.dialog`, `.include_media`, `.include_media_detail`, `.no_media`, `.metadata_notice`, `.start`, `.message`, `.without_media`, `.error` | the existing `ChatScreen` menu item, `ExportDialog` |
-| Import (C-040-C-043, W-003) | `chat.import.action`, `chat.import.input`, `mggl.import.progress`, `mggl.import.result`, `chat.message.media.not_included` | the existing `ConversationSidebar` buttons and `ChatScreen` input, `ImportProgress`, `ImportResult`, `GenerationResult` |
-| Forwarding device (C-050-C-053) | `mggl.tile.unavailable`, `mggl.viewer.unreachable`, `mggl.import.dialog`, `.message`, `.without_media`, `.retry`, `.cancel`, `.open_link_settings`, `mgen.settings.section` | tile, viewer, `ImportRefusalDialog`, the parent's `MediaGenerationSection` |
-| A11y and strings (C-060, C-061) | all of the above, plus the live region of `use-announcer` | — |
+| vector tests (Vitest) | C-062, C-063, C-066, W-001.6-.9, W-005.1-.4 | `count-text.ts` against `mggl_count_text` (the English catalogue, `en-US`); `header-counts.ts` against `mggl_header_counts`; `viewer-rows.ts` against `mggl_viewer_rows`; `mode-row-layout.ts` against `mggl_mode_row`; `list-toolbar-layout.ts` against `mggl_list_toolbar`. |
+| flow:mggl-count-forms | C-062.1-.6 | Vitest, `openGalleryApp('/workspace/media')`: the storage figure, a filter's result count and the live region (`role="status"` in `MediaGalleryScreen`), the tile duration and label, the Export dialog from the chat screen (`chat.export.action` → `mggl.export.include_media_detail`), the import (`chat.import.input` with `import-text-entry.turbollm-chat.zip` → `mggl.import.result`), and the forwarding scene of `gallery-forwarding.test.tsx` for `storage_remote`. |
+| inspect:mggl-plural-lookup | C-109 | Vitest: `MgenStringsProvider` with a probe catalogue whose count values are `one: [key:one {count}] / few: … / many: … / other: …`, and `navigator.language` stubbed to `pl-PL`; 1, 2, 5 and 22 items. A source scan finds every `mggl.` count key and asserts that each goes through `countText`. |
+| flow:mggl-header-count-once | C-063.1-.4 | Vitest real app: `mggl.screen` text, `mggl.result_count` absent or present, `mggl.filter.type.*`, `mggl.select`, `mggl.tile` clicks, `mggl.selection_count`, the live region. The 390-dark control cell runs in the browser stack. |
+| a11y:mggl-chat-filter-keyboard | C-064.4 | Vitest with `userEvent.keyboard`, and a Playwright run for the accessible-name snapshot and an axe scan (`axe-core` is a dev dependency). |
+| flow:mggl-chat-filter-look, flow:mggl-tile-shape, flow:mggl-tile-menu-contrast, flow:mggl-viewer-fit, golden:mggl-contained-picture | C-064.1-.3, .5; C-065.1-.4; C-067 | **Real browser** (jsdom lays nothing out): a new Playwright stack under `web/e2e/mggl/`, built like `web/e2e/msti/test/`. A daemon entry runs `bootMediaDaemon` with the gallery module and the real thumbnail maker. The gallery seeder registers the band items through Media register and makes chats through the conversation routes. Vite is proxied to it. The layout matrix (1440×900, 820×1180, 390×844; light and dark through the app's own theme setting, `PATCH /api/v1/settings { theme }`; reduced motion; device scale 1) runs as Playwright projects. `getComputedStyle`, `boundingBox` and element screenshots provide `readStyle`, `readLayout` and `capture`. `mggl_contain_fit`, `mggl_fit_judge` and `mggl_contrast` are test-side judges, not production code. |
+| a11y:mggl-tile-menu | C-065.5 | Vitest real app: Tab from the focused `mggl.tile` to `mggl.tile.menu`, Enter, `mggl.tile.menu.list`, Escape, focus back; Download through the existing saved-link capture (`GalleryApp.savedLinks`). |
+| flow:mggl-viewer-labelled-rows, a11y:mggl-viewer-rows | C-066.1-.6 | Vitest real app at `/workspace/media/<id>`: `mggl.viewer.details`, `mggl.viewer.row`, `mggl.viewer.label`; the accessibility tree from `dt`/`dd` roles (`term`, `definition`). The "label drawn" observation (non-zero box) and the axe scan run in the browser stack. |
+| flow:mggl-web-mode-row | W-001.6-.9 | Browser stack, layouts (a) to (e): `chat.sidebar.resize` dragged to its stops, `chat.sidebar.drawer.open` at 390; `workspace.mode.control`, `.row`, `.chat`, `.code`, `mggl.nav.entry`, `workspace.mode.text_classification`. State (2) needs a text classification model in the library: the daemon entry adds a library entry the way `workspace-media-mode.test.tsx` `LIBRARY_LAYA` does, through the models scan seam of the test daemon. |
+| flow:mggl-web-mode-control | W-001.5 (unchanged criterion, new observation of rows) | Existing Vitest test `workspace-media-mode.test.tsx:128`, plus `workspace.mode.row` reading. |
+| flow:mggl-web-list-toolbar, a11y:mggl-sidebar-more | W-005.1-.5 | Browser stack: `chat.sidebar.toolbar`, `.search` (placeholder fit: `scrollWidth` of a measuring copy against the field's content box), `.collapse`, `.new`, `.new_folder`, `chat.import.action`, `mggl.sidebar.more`, `mggl.sidebar.more.menu`; Playwright `filechooser` event for the picker. Radix menu content keeps Tab inside the menu and returns focus on Escape. |
 
-The `mggl.android.*` IDs belong to the Android target.
+## 4. Test IDs
 
-## 6. Method-to-entry-point mapping
+New in revision 26 (`validation/test-ids.json`):
 
-| Method | Criteria | Entry points driven | Layer under test |
-|---|---|---|---|
-| flow:mggl-list-order-and-origins, flow:mggl-tile-marks | C-001.1-.4 | `/workspace/media`, gallery listing, seeder, link-pair | `gallery-listing.ts`, `origin-label.ts`, `GalleryTile` |
-| flow:mggl-filters, flow:mggl-shared-filter | C-002.1-.5 | filter IDs, gallery listing `type` and `chat` | the parent's list filters, `GalleryFilters`, `gallery-list.ts` |
-| flow:mggl-paging-prefetch, -scroll-stable, -grid-no-full-files, measure:mggl-first-tiles | C-003.1-.4 | grid scroll, net-capture, held list answers | `useGalleryItems`, `thumbnail-window.ts`, `useThumbnail`, the parent's cursor paging, thumbnail maker (**SF-1**) |
-| inspect:mggl-thumbnail-image, flow:mggl-thumbnail-video-frame, flow:mggl-thumbnail-unavailable, inspect:mggl-thumbnail-cache | C-004.1-.5, C-102 | thumbnail route, storage probe, janitor | `thumbnail-cache.ts`, `thumbnail-maker.ts` (**SF-1**) |
-| flow:mggl-live-updates, -live-shared-references, -viewer-deleted-elsewhere, -reconnect-catch-up, -import-live-other-browser | C-005.1-.8 | event channel, chat deletes, submit, import | `useGalleryNotices`, `gallery-list.ts`, `lib/mggl-stream.ts`, the parent's reference rule |
-| flow:mggl-viewer-details, -viewer-video-controls, -viewer-next-in-filter, -shared-item-chat | C-006.1-.4, C-007.4 | viewer IDs, view address with Range, chat delete | `GalleryViewer`, `item-chat.ts`, `transfer-addresses.ts` (**SF-4**) |
-| flow:mggl-open-in-chat | C-007.1-.3 | open in chat, activate per `branch_path`, chat `?message=&media=` | `item-chat.ts`, the `ChatScreen` scroll and mark |
-| flow:mggl-delete-one, -delete-shared-and-api, -delete-many, -delete-races, flow:mggl-web-multi-select | C-008.1-.9, W-004 | dialog IDs, parent delete, event log | `delete-confirm.ts`, `selection.ts`, `GalleryDeleteDialog`, `referencesOf` |
-| flow:mggl-storage-figure, flow:mggl-locale-sizes | C-008.5, C-009.1-.4, C-061.2 | the parent summary under each credential | `storage-figure.ts`, the parent's size formatter |
-| contract:mggl-permission-denied | C-010.1-.2 | remote and link credentials without `media:generate` | the existing `denied` access check, the export plan's `permission_denied` |
-| contract:mggl-download-bytes, flow:mggl-download-deleted, measure:mggl-download-memory, flow:mggl-web-remote-download, measure:mggl-web-download-page-memory | C-020.1-.5, W-002.1-.3 | address, transfer route, Range | `download-name.ts`, `media-transfer-routes.ts`, `media-files.read(range)` (**SF-4**, **SF-5**) |
-| flow:mggl-metadata-notice | C-021.1-.2 | viewer, export dialog | `GalleryViewer`, `ExportDialog` |
-| flow:mggl-export-dialog, contract:mggl-export-hidden-branch, -export-fork, -export-text-only, -export-with-media, measure:mggl-export-streaming, flow:mggl-export-snapshot-at-start, -export-host-unreachable, -export-limits, -export-import-at-limit, flow:mggl-web-export-download | C-030-C-036, W-002.4 | export plan, export address, transfer route, `--inspect` | `export-plan.ts`, `export-descriptions.ts`, `zip-writer.ts`, `chat-export.ts` (**SF-2**, **SF-5**, **SF-11**) |
-| contract:mggl-import-round-trip, -import-text-only, -import-bounds, flow:mggl-import-all-or-nothing, flow:mggl-web-import-picker, measure:mggl-web-import-upload | C-040-C-043, W-003 | import route, picker, XHR progress, kill and start | `zip-file-reader.ts`, `import-check.ts`, `chat-import.ts`, the R1 importer (**SF-3**, **SF-8**) |
-| flow:mggl-phone-gallery-offline, -phone-delete-offline | C-050.1-.7, C-051.1-.2 | F's gallery, proxy cut and restore | `gallery-listing.ts` (local records), thumbnail proxy, `mgen.availability`, the parent's queued delete |
-| flow:mggl-phone-import-forwarded, -phone-import-refusals | C-052.1-.5, C-053.1-.7 | F's import, proxy drop and cut, H's listing and request log | the forwarding path of `chat-import.ts`, `registerFromFile`, `import-refusal.ts`, `ImportRefusalDialog` (**SB-15**, **SF-13**) |
-| a11y:mggl-tiles-keyboard, -dialog-focus, -announcements, flow:mggl-strings-from-keys, flow:mggl-type-word | C-060.1-.6, C-061.1/.3 | keyboard, a11y tree, live region, marker locale | roving focus, `ModalShell`, `use-announcer`, `mggl-strings.ts` |
-| flow:mggl-web-addresses, flow:mggl-web-mode-control | W-001.1-.5 | addresses, mode control, takeover | routes, `WorkspaceModeTabs`, `jev-mode.ts` (**SF-6**) |
-| inspect:mggl-log-lines | C-105-C-107, C-110 | daemon logs with the canary | `gallery-log.ts` (**SF-9**) |
-
-## 7. Refactors this plan depends on (proposals, each under tests first)
-
-In-scope extractions. Each one is small and keeps every existing guarantee; the owner approves them with this plan.
-
-- **R1. Conversation import out of `chat-routes.ts`** (RP-1).
-  - New `chat/chat-import.ts`: `importSnapshot(db, payload, media?)` and `importOpenAi(db, messages, ...)`, typed with no `any`, each creating the chat in one `db.transaction` (SB-14 if the owner decides).
-  - New `chat/chat-import-routes.ts` registers `POST /api/v1/conversations/import` before `registerChatRoutes`.
-  - Safety net: `chat-import.test.ts`, `chat-routes.import-files.test.ts`, and a new characterisation test of the pre-feature fixture.
-  - Why it is needed: the archive path and the placeholders must not grow a 1 894-line file that still carries three suppression comments.
-- **R2. `MediaRegistrar`** (RP-4).
-  - The choice between `store.register` and `forwarding.media.register` moves from `media-routes.ts:87-101` into `media/media-registrar.ts`, so the route and the import share it.
-  - Safety net: the parent's register tests (`MGEN-C-055.*`).
-- **R3. One `workspaceModeOf(pathname)`** (RP-5).
-  - New `web/src/lib/workspace-mode.ts`, used by `WorkspaceModeTabs` and `ConversationSidebar`, with `media` added.
-  - Safety net: `WorkspaceModeTabs.test.tsx`, `ConversationSidebar.test.tsx`.
-- **R4. Chat transfer out of `ChatScreen`** (RP-9).
-  - `handleExportChat` and `handleImportFile` become `useChatExport` and `useChatImport`. They are gallery-owned, since they now carry the dialog, the upload and the refusal choices.
-  - `ChatScreen` keeps one call each, plus the model-mismatch banner state.
-  - Safety net: the import and export cases of `ChatScreen*.test.tsx`.
-
-Parent-surface extensions. Each touches the verified parent's code and needs the owner's OK.
-
-- **P1.** `MediaStore.referencesOf(ids)`: the reverse of the reference index the chat filter already joins. RP-54 asks for the same read for the chat port.
-- **P2.** `media_items.sha256`, computed while staging (SF-2).
-- **P3.** `RegisterInput.createdAt`, sent as `details.created_at` (SF-3).
-- **P4.** `pin`, `unpin` and `readPinned` for exports (SF-2).
-- **P5.** `ForwardedMedia` takes the caller's request key and the host's created time (SB-15, SB-16), and uploads a file range.
-- **P6.** The delete log hook on the parent's `DELETE /media/:id` (SF-9).
-
-The parent's tests must stay green; P2 and P3 add a column and a field without changing existing ones.
-
-Not part of this diff: RP-2, RP-3 (the other `downloadWithAuth` callers), RP-6, RP-7, RP-8, RP-10, RP-11, RP-12.
-
-## 8. Behaviour this plan does not decide (blocked until the owner answers)
-
-Written in `SPEC-FEEDBACK.md`, section "media-generation/gallery · web-typescript (planning)":
-
-| Question | What it blocks |
-|---|---|
-| **SF-1**: decoding images and videos for thumbnails (the daemon has no decoder) | C-004.1/.2/.4/.5, C-003.4, the thumbnail half of C-001.2, C-003.1 and C-050.5 |
-| **SF-2**: the content hash in a chat file that leads the archive, against a streamed first byte and "a file gone when reached" | C-032.2, C-033.2, C-034.2, the export side of C-042.9, C-105 |
-| **SF-3**: imported items' created time, and Media register taking one | C-040.3, C-005.7 |
-| **SF-4**: the download address lifetime and the viewer's playback address | C-006.2, C-020, W-002.3 |
-| **SF-5**: whose local time names downloads and exports | C-020.3, W-002.4, `value:mggl.export.name` |
-| **SF-6**: what the sidebar shows in Media mode | the Media screen shell |
-| **SF-7**: test ID wrappers where gallery and chat IDs name the same element | test binding only |
-| **SF-8**: imported parts in the chat's `generation_parts` | C-040, C-041, C-053.5 |
-| **SF-9**: logging every Media delete in the parent route | the C-107 log line |
-| **SF-10**: the JPEG extension, and animated images | the C-020.3 edge, C-004 for GIF and WebP |
-| **SF-11**: an export or download cut off mid-stream | the C-033 to C-035 edges |
-| **SF-12**: the device name shown for forwarded items | C-001.4, C-052.3 |
-| **SF-13**: re-upload for "Import without media" and "Try again" on F | C-053.5/.6 |
-| **SF-14**: open in chat while that chat is generating | the C-007.3 edge |
-| **SF-15**: which chats the chat filter offers | C-002.2 |
-
-These can be built before any answer:
-
-- C-002 (except the option list), C-005 (except C-005.7's order)
-- C-006.1/.3/.4, C-007.1/.2/.4
-- C-008, C-009, C-010, C-021, C-030, C-031, C-035, C-036.2-.4
-- C-041, C-042 (except the registration details of .9), C-043
-- C-050 (except .5), C-051
-- C-060 (except dialog surfaces still blocked), C-061
-- W-001.1-.5 (shell per SF-6), W-004
-
-### Parent and chat follow-ups that touch the gallery
-
-- **SF-12 (parent): no `mgen.` keys for the mode names.** Touches the gallery. The gallery owns `string:mggl.mode.*` with the same English. Recommendation: make the parent's provisional `mgen.mode.*` keys aliases of `mggl.mode.*`, or adopt one family in the next parent revision, so the viewer and Settings cannot drift.
-- **SF-15 (parent): recent jobs list media IDs only.** Touches the gallery. Each recent job's media item could link to `/workspace/media/<id>`, the gallery viewer, which would make the IDs useful. Optional and outside this target's criteria; listed for the owner's next parent revision.
-- **SF-16 (routines skipped during a hold):** does not touch the gallery.
-- **SF-18 (start fields before the network answer):** does not touch the gallery.
-- **Chat SF-24: a credential that reads a chat but lacks `media:generate`.** Touches the gallery. The gallery follows whatever it decides: export with media is refused (C-010.2), and imported parts render through the same chat result component.
-
-## 9. Overlap with built work (reuse, do not duplicate)
-
-| Need | Built in | Reused as |
+| ID | Element | File |
 |---|---|---|
-| Listing, cursor paging, type and chat filters | parent `MediaStore.list`, `media-repository.ts` | called by `gallery-listing.ts`; no second query |
-| Read, delete, summary, register, notices | parent routes, `MediaStore`, `MediaEventHub` | as they are; register goes through `MediaRegistrar` (R2) |
-| Access check and refusal shape | parent `denied`, `apiCredential`, `refuse` | every gallery route |
-| Forwarded reads, summary, queued delete, link state | parent `ForwardedMedia`, `hostSummary`, `mgen.availability`, the status `link` | F's thumbnails, files, summary and deletes; tiles read the link state from the status query |
-| Content sniffing and the 2 GiB cap | parent `sniffContentType`, `MGEN_LIMITS.mediaMaxBytes`, `MediaFiles.stage` | import entries |
-| Strings provider, size formatter, `mgen.*` texts | parent `mgen-strings.ts` | `mggl-strings.ts` plugs into the same provider |
-| Permission check in the web UI | chat `useMediaAccess` | gallery screen and export dialog |
-| Media record cache and deleted marker in chats | chat `useMediaRecord` (`['mgch-media', id]`), `GenerationResult` | gallery notices update that cache; imported items render through `GenerationResult` |
-| Generation parts, fork copy | chat `generation_parts`, `copy-parts.ts` | imported and not-included parts (SF-8) |
-| Focus-trapped modal, polite announcer | workflows `ModalShell.tsx`, `use-announcer.ts` | the delete, export and import dialogs. They can move to `web/src/media/shared/` if the owner prefers (two imports change). |
-| Text-only snapshot, file-reference stripping, shown branch | `chat-export.ts` `buildSnapshot`, `withoutFileRefs`, `getMessages` | both export forms |
-| Branch switch | the existing activate route | open in chat, once per `branch_path` entry |
-| Orphan sweep | `AttachmentJanitor` with `media.sweepOrphans` | a thumbnail step beside it; exports pin their files |
-| Takeover redirect | `WorkspaceModeGate`, `workspaceRedirect` | one more work path |
+| `mggl.tile.picture` | the tile's fixed-shape picture area | `GalleryTile.tsx` |
+| `mggl.tile.caption` | the strip below it | `GalleryTile.tsx` |
+| `mggl.tile.menu.list` | the tile menu's content | `TileMenu.tsx` |
+| `mggl.filter.chat.list` | the chat filter's open list | `ChatFilterSelect.tsx` |
+| `mggl.viewer.details` | the `<dl>` | `ViewerDetails.tsx` |
+| `mggl.viewer.row` | each row (`div` in the `dl`) | `ViewerDetails.tsx` |
+| `mggl.viewer.label` | each row's `dt` | `ViewerDetails.tsx` |
+| `mggl.viewer.chat` | the chat row (was part of `mggl.viewer.origin`) | `ViewerDetails.tsx` |
+| `mggl.sidebar.more`, `mggl.sidebar.more.menu` | the More actions button and its menu | `SidebarListToolbar.tsx` |
+| `workspace.mode.code` | the Code segment | `WorkspaceModeTabs.tsx` |
+| `chat.sidebar.toolbar`, `.collapse`, `.search`, `.new`, `.new_folder` | the list toolbar and its controls | `SidebarListToolbar.tsx` |
+| `chat.sidebar.resize` | the resize handle | `SidebarResizeHandle.tsx` |
+| `chat.sidebar.drawer.open` | the open-drawer button, in Chat and in Media | `ChatScreen.tsx`, `WorkspaceTwoColumnShell.tsx` |
 
-## 10. Screen structure changes
+IDs listed since revision 19 but not on any element today, added now because the new flows read them: `mggl.nav.entry` (the Media segment), `workspace.mode.row` (each row), `workspace.mode.chat`, `workspace.mode.text_classification`. `chat.import.action` also goes on the Import item inside `mggl.sidebar.more.menu`, as the check selects it there.
 
-Yes. The plan changes existing screens:
+`mggl.viewer.media` stays the viewer's media area, now on the frame element. `mggl.tile.thumb` stays on the `<img>`.
 
-- **Workspace mode control:** a new full-width Media row between the Chat row and the text classification row, and a rail icon.
-- **New screen:** the Media gallery at `/workspace/media`, with the viewer as an overlay at `/workspace/media/:id`, in the workspace two-column shell. What the sidebar shows is SF-6.
-- **Chat header menu:** Export chat opens a dialog instead of downloading at once.
-- **Import:** a progress line, a result line and, on F, a refusal dialog. The picker accepts `.turbollm-chat.zip`.
-- **Chat messages:** the not-included placeholder, the marked state when a chat is opened from the gallery, and wrapper elements for test IDs. Existing results look the same.
+## 5. Refactors this plan depends on (proposals)
+
+- **R26-R1. Extract the list toolbar** from `ConversationSidebar.tsx:582-621` into `SidebarListToolbar.tsx`, with the same props the inline code reads: mode, `onToggle`, `onNew`, `onImport`, the new-folder starter, the search ref and its value. This is a small in-scope extraction. Safety net: the existing ConversationSidebar suites and `components/workspace-mode-characterisation.test.tsx`, unchanged and passing before and after. The extraction also keeps the new code out of a file with 16 recorded findings (RP-26).
+- **R26-R2. One import input.** A `ChatImportInput` component (the hidden `<input type="file" accept=".turbollm-chat.json,.json,.turbollm-chat.zip">` with `chat.import.input`) used by `ChatScreen.tsx:1770-1777` and by the shell, so the accept list is not copied. Safety net: `transfer/chat-import*.test.tsx`, `errs-chat-import*.test.tsx`. **Depends on MGGL-R26-SF-1** for the shell half.
+- **R26-R3. Count strings take numbers.** Every caller listed in section 1 passes the number, not a formatted string. This is a mechanical change inside gallery code. Safety net: the gallery strings, filters, delete, storage and transfer suites (their English expectations change only where the one form now applies).
+
+No refactor of `ChatScreen` or `WorkspaceTwoColumnShell` beyond the lines above. Moving ChatScreen onto the shell is existing RP-25 (two-column shell) and is not needed here: both read the same `tllm-sidebar-w` width and render the same `ConversationSidebar`, so the toolbar boxes match at the same width (W-005.2, .3).
+
+## 6. Existing tests that revision 26 contradicts (for the test author)
+
+These are read-only for me. Each asserts behaviour the new criteria replace:
+
+- `components/WorkspaceModeTabs.test.tsx:75-83` asserts `flex-auto` and not `flex-1` (W-001.7 needs equal shares).
+- `media/gallery/workspace-media-mode.test.tsx:99-126`: the three MGGL-W-001.4 tests (Media as a full-width row), retired at revision 26.
+- `media/gallery/gallery-open-in-chat.test.tsx:144, 153` reads the chat title from `mggl.viewer.origin` (now `mggl.viewer.chat`, C-066.4).
+- `media/gallery/gallery-live.test.tsx:87-95`, `gallery-filters.test.tsx:81, 141-144` and `gallery-a11y.test.tsx:159-175` read `mggl.result_count`. They need checking for unfiltered reads, which C-063.1 removes.
+- `test/mggl-spec.ts` `galleryText`, `gallery-strings.test.tsx`: the spec's count strings now hold `one: … / other: …`, so the helper must pick a form.
+- `gallery-filters.test.tsx` `isSelected` (`:48`): must also accept `aria-checked` for a menu radio item.
+
+## 7. Open questions written to SPEC-FEEDBACK.md
+
+- **MGGL-R26-SF-1**: what Media does after the user picks a file from its Import. Blocks the shell's import wiring (W-005.3 parity, and W-005.4 after the picker opens).
+- **MGGL-R26-SF-2**: the string that names the tile menu button (C-065.5).
+- **MGGL-R26-SF-3**: the visible text of the items in the More actions menu (W-005.4).
+- **MGGL-R26-SF-4**: the picture area's shape (C-065).
+- **MGGL-R26-SF-5**: checks.md's feasibility note says the Media and Chat toolbars already hold the same controls. Media has no Import today (informational).
+
+## 8. Shared files and the parallel chat branch
+
+`fix/media-chat-web-typescript` (plan at `dcf5617b`) changes `MessageBubble.tsx`, `media/chat/*`, `mgch-strings.ts` and daemon chat files. This plan touches none of them.
+
+Shared files this plan does change:
+
+- `components/WorkspaceModeTabs.tsx`: its row layout is owned by this feature (`web.md`, Owns); it is also used by `screens/jev/JevPlaygroundScreen.tsx`.
+- `screens/chat/ConversationSidebar.tsx`, `screens/chat/SidebarResizeHandle.tsx`, `screens/ChatScreen.tsx`: chat-list code, wiring and test IDs only.
+- `components/ui/dropdown-menu.tsx`: additive exports.
+- `SPEC-FEEDBACK.md` and `REFACTOR-PROPOSALS.md`: both branches append at the end, so the merge needs both blocks kept.
+
+The chat branch adds `media/chat/result-frame.ts`, and this plan adds `media/gallery/viewer-frame.ts` with the same fit rule. MGGL-R26-RP-3 proposes one shared function once both are merged; neither branch can import the other's now.
 
 ## Suspected bugs
 
-Swept:
+Sweep of the code this revision touches: the header and announcer, filters, tile, tile menu, thumbnail hook, grid keys, viewer details and media, mode control, sidebar toolbar, two-column shell, resize handle. Each entry is behaviour I believe is wrong today. None is fixed by this plan; the owner decides each.
 
-- Daemon chat code:
-  - `chat/chat-routes.ts`: export, import, `importOpenAiMessages`, activate, fork, `readCappedJson`
-  - `chat/chat-export.ts`
-  - `chat/db.ts`: `getMessages`, `forkConversation`, variants
-  - `chat/attachment-janitor.ts`: the media step
-- Daemon media HTTP: `media/http/media-routes.ts`, `host-media.ts`, `registration-body.ts`, `route-access.ts`, `credential.ts`, `register-media.ts`
-- Daemon media store:
-  - `media/store/media-store.ts`, `media-repository.ts`, `media-schema.ts`
-  - `media/store/media-files.ts`: commit and discard
-  - `media/media-references.ts`, `media/domain/storage-summary.ts`
-- Daemon forwarding: `media/backend/forwarding/forwarded-media.ts`, `forward-link.ts` (`withRetries`)
-- Daemon events, auth and links:
-  - `media/events/media-relay.ts`, `events/events-routes.ts` (the media part)
-  - `auth.ts`: `requiredCapability`, `bypassesAuth`
-  - `api/link-admin-routes.ts`: token names
-- Web:
-  - workspace: `App.tsx` (workspace routes, `WorkspaceModeGate`), `lib/jev-mode.ts`, `components/WorkspaceModeTabs.tsx`
-  - chat screens: `screens/chat/ConversationSidebar.tsx` (mode, import), `screens/ChatScreen.tsx` (export, import)
-  - network and events: `lib/api.ts` (`downloadWithAuth`), `lib/live-events.ts`, `lib/mgen-stream.ts`, `media/mgen-events.ts`
-  - chat media: `media/chat/GenerationResult.tsx`, `useMediaItem.ts`, `lib/mgch-api.ts` (`readMediaFile`)
+### SB-1: A filter change or delete that produces the same announcement text as the last one is not announced
 
-This plan fixes none of them; the owner decides each one. Numbering continues SB-1 to SB-12.
+- **Location:** `turbollm/web/src/media/gallery/use-gallery-announcer.ts:19-27`; live region at `MediaGalleryScreen.tsx:71-73`.
+- **What it does:** it sets the live region's text with `setMessage(countText)`. When the new text equals the current one, React keeps the same state, the region's DOM does not change, and assistive technology announces nothing. `say()` for deletes has the same flaw.
+- **Why it looks wrong:** MGGL-C-060.4 asks for one polite announcement of the result count per filter change, and MGGL-C-063.3 for one when filters are cleared. Two filters with equal counts, or a clear that leaves the count unchanged, give none. Two single deletes in a row announce "1 deleted" once.
+- **Reproduce:** chat A holds every item (3). Pick chat A: "3 items" is announced. Activate Clear filters: the count is still 3, and nothing is announced. Or with 2 images and 2 videos, pick Images, then Videos.
+- **Severity:** medium (screen reader users miss the result of an action; touches MGGL-C-063.3 directly).
 
-### SB-13: Chat import reads a request body of any size into memory
+### SB-2: A thumbnail that comes back into view first renders its revoked blob URL
 
-- **Location:** `turbollm/src/chat/chat-routes.ts:1330-1336` (`raw = await c.req.json()`). No `bodyLimit` or `readCappedJson` applies here, whereas `POST /messages` is capped by `readCappedJson` (`:347`).
-- **What the code does today:** it buffers and parses the whole body. Any credential with `models:use` can send it, including remote-access tokens and open-LAN callers.
-- **Why it looks wrong:** one request can make the daemon hold gigabytes and stall the event loop on `JSON.parse`. The send route was capped for exactly this reason (its comment at `:338-339`).
-- **How to reproduce:** with a remote token holding `models:use`, run `curl -X POST -H 'content-type: application/json' --data-binary @3gb.json http://<host>/api/v1/conversations/import`. The daemon's memory grows by the body size before any answer.
-- **Severity:** Medium (availability). The gallery's archive path is capped at 4 GiB as it streams to disk. The JSON path stays as it is unless the owner decides otherwise, for example a 64 MiB cap.
+- **Location:** `turbollm/web/src/media/gallery/useThumbnail.ts:16-39`.
+- **What it does:** when a tile leaves the prefetch window, or the host becomes unreachable, the effect's cleanup revokes the blob URL but keeps `loaded = { kind: 'shown', url }`. When the tile returns, the first render returns that state (`inWindow` is true again), so `<img src>` points at a revoked URL until the new read resolves.
+- **Why it looks wrong:** the browser fails to load a revoked blob (a broken-image icon and a console network error) for every tile scrolled back into view, or for every tile after the host link comes back.
+- **Reproduce:** with more than two screens of items, scroll down past the prefetch window, then back up. Watch the tiles at the top in the network panel or the console: `blob:` requests fail before the new thumbnails appear.
+- **Severity:** low (a short flash and console noise; no wrong data). The new picture area of MGGL-C-065 makes the broken-image icon more visible.
 
-### SB-14: A chat file with a non-object message entry leaves a partial chat and answers 500
+### SB-3: The chat filter shows "All chats" while still narrowing to a chat that was deleted
 
-- **Location:** `turbollm/src/chat/chat-routes.ts:1363-1366`. `createConversation` runs before the loop, outside any transaction; the loop then runs `for (const m of messages) { const role = m.role as string`.
-- **What the code does today:** a `null` or number entry in `messages` throws a `TypeError` mid-loop. The conversation and the messages before the bad entry stay, and the client gets a 500.
-- **Why it looks wrong:** the comment at `:1374-1375` says an entry that is not an object is skipped rather than crashing the import, but that guard covers only `tool_calls`. The import is not one unit, so a bad file leaves a half chat the user did not ask for.
-- **How to reproduce:** import `{"format":"export","chat_id":"x","title":"T","messages":[{"role":"user","content":"hi"},null]}`. The answer is 500, and the chat list shows "T" with one message.
-- **Severity:** Low.
+- **Location:** `turbollm/web/src/media/gallery/GalleryFilters.tsx:36-51` (controlled `select` value `filters.chat`), with `lib/mggl-stream.ts:164` refetching the chat options after a chat is deleted, and `MediaGalleryScreen.tsx:28` keeping the filter.
+- **What it does:** when the chosen chat is deleted, its option disappears from the refetched options, but the filter state keeps its ID. A controlled select whose value matches no option shows its first option, "All chats", while the list stays filtered to the gone chat.
+- **Why it looks wrong:** the control says "All chats" while the screen shows `mggl.no_match` and a count of 0. The user sees a filter that is not the one in force.
+- **Reproduce:** in Media, pick "Trip ideas" in the chat filter. Delete "Trip ideas" from the chat list beside the gallery (or from another tab). The filter reads "All chats", and the grid says "Nothing matches these filters."
+- **Severity:** low to medium (misleading; Clear filters recovers). The styled select of MGGL-C-064 has to decide what it shows in this case, so this is the moment to decide.
 
-### SB-15: A registration on a forwarding device ignores the caller's request key
+### SB-4: The chat filter hides a failed read of its options
 
-- **Location:**
-  - `turbollm/src/media/backend/forwarding/forwarded-media.ts:94` (`request_key: randomUUID()`)
-  - `turbollm/src/media/http/media-routes.ts:91`: the forwarding branch never calls `repo.byRequestKey`, unlike `MediaStore.register` (`:91-95`)
-- **What the code does today:** two `POST /api/v1/media` on F with the same `request_key` upload twice, each with a fresh random key. The host stores two items and F records two.
-- **Why it looks wrong:** MGEN-C-055.5 makes a retried registration with the same key answer the item already made. The local path honours that; the forwarded path keeps it only inside one `withRetries` call. MGGL-C-110 and C-052.4 need a key the caller controls (import ID plus entry) to reach the host.
-- **How to reproduce:** in a link-pair, send the same multipart registration to F twice with `details.request_key: "k1"`. `GET /api/v1/media` on H as owner lists two new forwarded items.
-- **Severity:** Low to Medium: duplicate media after a client retry.
+- **Location:** `turbollm/web/src/media/gallery/GalleryFilters.tsx:18` (`useChatOptions().data ?? []`), `use-gallery-queries.ts:59-61`.
+- **What it does:** if `GET /api/v1/media-generation/gallery/chat-options` fails, the filter offers only "All chats". Nothing is shown or logged.
+- **Why it looks wrong:** a swallowed failure. The user cannot filter by chat and is not told why.
+- **Reproduce:** make the chat-options route answer 500 (for example, stop the daemon after the gallery has listed items and open the filter after a refetch). The list holds only "All chats", with no error.
+- **Severity:** low.
 
-### SB-16: A forwarding device records its own clock as a forwarded item's created time
+### SB-5: The viewer's seek and volume sliders do not follow the video
 
-- **Location:** `turbollm/src/media/backend/forwarding/forwarded-media.ts:51` and `:99` (`createdAt: this.deps.clock.now()`), and `localItem` (`:165-186`), which ignores the host record's `created_at`.
-- **What the code does today:** the device's record holds the time the device adopted the item. A job that finished while F was offline is adopted at the next resync, possibly hours later, and gets that later time.
-- **Why it looks wrong:**
-  - The record's created time is the media host's (MGEN-C-108).
-  - On F, the gallery orders by this time and the viewer shows it (MGGL-C-006.1, C-050.3), so such an item jumps to the top with a wrong date.
-  - F and H disagree about the same item.
-- **How to reproduce:** in a link-pair:
-  1. Start a job from F.
-  2. Cut the proxy before the job ends, and let H finish it.
-  3. Restore the proxy after 10 minutes.
+- **Location:** `turbollm/web/src/media/gallery/ViewerMedia.tsx:47-91`.
+- **What it does:** the video starts `muted`, but the volume slider starts at full (`defaultValue={1}`). The seek slider is uncontrolled (`defaultValue={0}`) and never follows `timeupdate`. Its maximum is `item.duration_s ?? 0`, so an item recorded without a duration gets a slider that cannot move. Native `controls` are also shown, so the two sets of controls disagree.
+- **Why it looks wrong:** while the video plays, the seek slider stays where the user last left it, and the volume slider shows full volume for a muted video.
+- **Reproduce:** open a video in the viewer, press `mggl.viewer.play`, and watch `mggl.viewer.seek`: it stays at 0 while the native timeline moves. `mggl.viewer.volume` reads 1 while the video is muted.
+- **Severity:** low (MGGL-C-006.2's operations work; only the shown state is wrong).
 
-  On F, `GET /api/v1/media/<id>` (or the device's listing) shows a `created_at` about 10 minutes later than H's record.
-- **Severity:** Low to Medium.
+### SB-6: ArrowDown moves sideways when all tiles fit in one row
 
-### SB-17: Registering under a chat message that does not exist answers 500 and leaves the file on disk
+- **Location:** `turbollm/web/src/media/gallery/GalleryGrid.tsx:39-44` (`rowLength`).
+- **What it does:** when every tile is level with the first (one row), `rowLength` answers 1, so ArrowDown and ArrowUp move to the next or previous tile, like ArrowRight and ArrowLeft.
+- **Why it looks wrong:** in a grid, Down on the only row should stay put (or move nowhere), not move right. The `level === tiles.length ? 1` branch seems to exist for jsdom, where every top is 0.
+- **Reproduce:** with 3 items at 1440 px (6 per row), focus the first tile and press ArrowDown: focus moves to the second tile.
+- **Severity:** low.
 
-- **Location:** `turbollm/src/media/store/media-store.ts:96-109`.
-  - `files.commit`, a rename into place, runs before the transaction.
-  - `addRef` then fails the `media_refs.message_id` foreign key (`PRAGMA foreign_keys = ON`, `db-migrations.ts:736`).
-  - The `catch` calls `files.discard(staged)` on a path that no longer exists.
-  - Nothing checks the origin's message; `media-routes.ts:91-92` passes the origin through.
-- **What the code does today:** the request answers 500, and the file stays under `<data>/media/<id>` with no record until the orphan sweep's unnamed-file step removes it. `storeOutputs` (`:76-80`) has the same commit-then-insert order.
-- **Why it looks wrong:** MGEN-C-055 says anything that cannot be registered is refused and nothing is stored. A bad message ID is caller input: it should be refused with `invalid_input`, not a server error, and no file should remain.
-- **How to reproduce:** `POST /api/v1/media` (multipart) with `details.origin = {"kind":"chat","conversation":"c","message":"no-such-id"}` and a PNG. The answer is 500, and a new file appears in `<data>/media/`.
-- **Severity:** Low. The gallery import registers only under messages it has just created.
+### SB-7: The sidebar keeps a width wider than the window allows after the window shrinks
 
-### SB-18: A forwarded item whose host refuses the read is reported as not found
+- **Location:** `turbollm/web/src/components/WorkspaceTwoColumnShell.tsx:21`, `turbollm/web/src/screens/ChatScreen.tsx:185`; the bound is in `SidebarResizeHandle.tsx:15-17`.
+- **What it does:** the width is clamped to `sidebarMaxW()` once, at mount. A later window resize does not clamp it again.
+- **Why it looks wrong:** the handle's own rule is "always leave the main content at least 480px". After a widen at 1440 (480 px) and a resize to 820, the sidebar stays 480 and the content gets 340. The layout matrix's widest at 820 is 340, which only a fresh mount reaches.
+- **Reproduce:** at 1440 × 900, drag the sidebar to its right stop. Resize the window to 820 wide without reloading: the sidebar is still 480 px.
+- **Severity:** low.
 
-- **Location:** `turbollm/src/media/backend/forwarding/forwarded-media.ts:61-63` (`answer.status < 300 ? ok : not_found`); the file read at `:66-71` does the same.
-- **What the code does today:** a host answer of 403 (the link token lost `media:generate`), 500 or 503 becomes `not_found`. `GET /api/v1/media/:id` on F then answers 404.
-- **Why it looks wrong:** the item exists on the host and on F; a refusal or a host fault is not "not found". The parent already maps a 403 to `forward_forbidden` elsewhere (`refusedCategory`). The gallery viewer on F would show an item as gone when the link has only lost permission.
-- **How to reproduce:** in a link-pair with an item forwarded from F, edit F's link grant on H to drop `media:generate`. On F, `GET /api/v1/media/<id>` answers 404 `not_found`.
-- **Severity:** Low.
+### SB-8: An interrupted sidebar drag leaves the page in resizing state
 
-### SB-19: A subscriber that falls behind loses media notices, and the snapshot that replaces them carries no media state
+- **Location:** `turbollm/web/src/screens/chat/SidebarResizeHandle.tsx:39-66`.
+- **What it does:** it listens for `pointermove` and `pointerup` only. A `pointercancel` (a touch drag the browser takes over, a lost capture) never removes the listeners or the `tllm-resizing` class on `<html>`.
+- **Why it looks wrong:** while `tllm-resizing` stays on, the sidebar's collapse and expand transition stays disabled (`index.css`, per the handle's comment). The stale `pointermove` listener keeps resizing the sidebar on later pointer moves until the next `pointerup`.
+- **Reproduce:** on a touch screen, or with DevTools touch emulation, start dragging `chat.sidebar.resize` and let the browser cancel the pointer (scroll gesture). Then move the pointer: the sidebar still follows.
+- **Severity:** low.
 
-- **Location:**
-  - `turbollm/src/media/events/media-relay.ts:48`: past `MAX_PENDING_EVENTS`, the queue is replaced by one snapshot
-  - `media-relay.ts:97-102`: the snapshot holds the status only
-  - web `lib/mgen-stream.ts:14-16` and `media/mgen-events.ts:15`: a snapshot replaces the status and nothing else
-- **What the code does today:** after more than 1 000 pending events, the `media.added` and `media.deleted` notices are dropped. This happens, for example, on a bulk delete of a large chat or with a slow remote browser. The page gets a fresh status and nothing else.
-- **Why it looks wrong:** MGEN-C-057 promises each subscriber every notice once. The page cannot tell that it missed notices, so any list built from them stays wrong until the next reload. No consumer of these notices existed before the gallery, so the bug has been latent.
-- **How to reproduce:**
-  1. Make a chat with 1 200 referenced items.
-  2. Open a page with an events stream and throttle its socket.
-  3. Delete the chat.
+### SB-9: The sidebar drawer does not take focus, trap it or close on Escape
 
-  The stream shows `mgen.snapshot` and none of the 1 200 `media.deleted` notices.
-- **Severity:** Low. Whatever the owner decides, the gallery plan re-reads its loaded range on every snapshot after the first.
-
-### SB-20: A chat reads every generated video into page memory as soon as it is shown
-
-- **Location:**
-  - `turbollm/web/src/media/chat/GenerationResult.tsx:16-27`: `useMediaFileUrl(item.id, !deleted)`, for videos too
-  - `useMediaItem.ts:13-33`
-  - `lib/mgch-api.ts:133-137`: `res.blob()` of `/api/v1/media/:id/file`
-- **What the code does today:** opening a chat downloads each video in full into a Blob before the user presses play. `preload="metadata"` has no effect, because the element's source is that Blob. A 2 GiB video takes 2 GiB of page memory, and seeking never reaches the daemon.
-- **Why it looks wrong:** it wastes bandwidth and memory on remote and phone browsers, and a few large videos in one chat can crash the tab. MGGL-W-002.2 holds the gallery's download to under 50 MiB of page memory for the same reason.
-- **How to reproduce:** register a 1 GiB video under a chat message (the parent's `--large` fixtures). Open the chat in a browser with the memory probe: page memory grows by about 1 GiB without play being pressed.
-- **Severity:** Medium: performance, and a crash on low-memory devices. The gallery's view address (SF-4) is the natural fix if the owner wants it for chat too.
-
-### SB-21: The chat export file name uses the UTC date, not the user's date
-
-- **Location:** `turbollm/src/chat/chat-routes.ts:1293` and `:1299` (`new Date().toISOString()`, then `exportedAt.slice(0, 10)`).
-- **What the code does today:** an export made at 00:30 local time in UTC+01:00 is named with the previous day's date. Behind UTC, an evening export carries the next day's date.
-- **Why it looks wrong:** users read the date in a saved file name as the day they made it. `value:mggl.export.name` and flow:mggl-web-export-download expect the local date.
-- **How to reproduce:** set the machine to UTC+01:00 and export a chat at 00:30. The name ends in the previous day's date.
-- **Severity:** Low. SF-5 asks the owner which time zone both export forms use.
+- **Location:** `turbollm/web/src/components/WorkspaceTwoColumnShell.tsx:28-58`; the same block in `screens/ChatScreen.tsx:1529-1566`.
+- **What it does:** opening the drawer below 768 px shows a backdrop and slides the sidebar in, but focus stays on the open button behind the backdrop. Tab moves through the content behind it, and Escape does nothing. Only a backdrop click or the toolbar's collapse button closes it.
+- **Why it looks wrong:** a modal drawer over a dimmed page that keyboard and screen reader users cannot enter or leave as a dialog. MGGL-W-001.6 and MGGL-W-005.1 now place the mode control and toolbar in this drawer at 390 px.
+- **Reproduce:** at 390 × 844, open `/workspace/media`, press the open-drawer button with the keyboard, then press Tab: focus goes to the gallery header behind the backdrop. Press Escape: the drawer stays open.
+- **Severity:** low to medium (keyboard and assistive technology use at narrow widths).

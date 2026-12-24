@@ -10,8 +10,9 @@ export interface ChatTransfer {
   chatImport: ChatImport
 }
 
-export function useChatTransfer(callbacks: ChatImportCallbacks): ChatTransfer {
+/** `importNotice` is the result line of an import made elsewhere that opened this chat (imported-chat-handoff.ts). */
+export function useChatTransfer(callbacks: ChatImportCallbacks, importNotice: string | null = null): ChatTransfer {
   const [exportOpen, setExportOpen] = useState(false)
-  const chatImport = useChatImport(callbacks)
+  const chatImport = useChatImport(callbacks, importNotice)
   return { exportOpen, openExport: () => setExportOpen(true), closeExport: () => setExportOpen(false), chatImport }
 }

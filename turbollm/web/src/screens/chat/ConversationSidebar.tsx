@@ -1,6 +1,6 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
-import { Archive, ArchiveRestore, ChevronDown, ChevronLeft, ChevronRight, Circle, Download, FileText, Folder as FolderIcon, FolderInput, FolderPlus, Loader2, MessageSquarePlus, MoreHorizontal, Pencil, Plus, Search, Trash2 } from 'lucide-react'
+import { Archive, ArchiveRestore, ChevronDown, ChevronRight, Circle, Download, FileText, Folder as FolderIcon, FolderInput, Loader2, MessageSquarePlus, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react'
 import type { Conversation, Folder } from '../../lib/chat-types'
 import type { FolderDeletePreview } from '@contract/folder-files'
 import { useConversationMutations, useConversations, useFolderDeletePreview, useFolders } from '../../lib/chat-queries'
@@ -8,7 +8,6 @@ import { useFolderFilesPanel } from './folder-files/useFolderFilesPanel'
 import { Button } from '../../components/ui/button'
 import { LoadMore } from '../../components/LoadMore'
 import { WorkspaceModeTabs } from '../../components/WorkspaceModeTabs'
-import { Input } from '../../components/ui/input'
 import { toast } from '../../components/ui/sonner'
 import {
   AlertDialog,
@@ -37,6 +36,11 @@ import { useRoutinesWithLatestRun, type RoutineWithLatestRun } from '../../lib/r
 import { deriveRoutineDisplayStatus } from '../../lib/routine-status'
 import { RoutineStatusBadge } from '../../components/routines/RoutineStatusBadge'
 import { workspaceModeOf } from '../../lib/workspace-mode'
+import { SidebarListToolbar } from './SidebarListToolbar'
+import { IMPORT_LABEL, sidebarToolbarActions } from './sidebar-toolbar-actions'
+
+/** Focuses the new-folder field once, when it appears. A stable ref callback, so later renders do not refocus it. */
+const focusWhenShown = (field: HTMLInputElement | null) => { field?.focus() }
 
 /** localStorage key for the client-only "confirm before deleting a conversation"
  *  preference (mirrors SettingsScreen). Default ON when unset. */
@@ -416,7 +420,7 @@ export const ConversationSidebar = memo(function ConversationSidebar({
     deleteCodeMut.mutate(session.id, {
       onSuccess: () => {
         toast.success('Session deleted')
-        if (wasActive) navigate('/workspace/code')
+        if (wasActive) void navigate('/workspace/code')
       },
       onError: () => { toast.error('Could not delete session.') },
     })
@@ -543,6 +547,11 @@ export const ConversationSidebar = memo(function ConversationSidebar({
   const trackNew = () => { track(mode, newAction); onNew() }
   const trackToggle = () => { track(mode, 'toggle_sidebar_collapsed'); onToggle?.() }
   const trackImport = () => { track('chat', 'import_chat'); onImport?.() }
+  const toolbarActions = sidebarToolbarActions(mode, {
+    newItem: { name: 'new_chat', testId: 'chat.sidebar.new', label: newLabel, icon: NewIcon, onSelect: trackNew },
+    startNewFolder: () => { setAddingFolder(true); setNewFolderName('') },
+    importChat: onImport,
+  })
 
   if (collapsed) {
     return (
@@ -557,7 +566,7 @@ export const ConversationSidebar = memo(function ConversationSidebar({
           <NewIcon size={15} />
         </Button>
         {mode === 'chat' && onImport && (
-          <Button size="icon" variant="ghost" data-testid="chat.import.action" onClick={trackImport} title="Import chat (.turbollm-chat.json or OpenAI JSON)" className="h-7 w-7">
+          <Button size="icon" variant="ghost" data-testid="chat.import.action" onClick={trackImport} title={IMPORT_LABEL} className="h-7 w-7">
             <Download size={15} />
           </Button>
         )}
@@ -577,53 +586,14 @@ export const ConversationSidebar = memo(function ConversationSidebar({
         <WorkspaceModeTabs />
       </div>
 
-      <div className="flex items-center gap-2 px-3 pb-3 pt-2">
-        {onToggle && (
-          <Button size="icon" variant="ghost" onClick={trackToggle} title="Collapse sidebar" className="h-7 w-7 shrink-0">
-            <ChevronLeft size={15} />
-          </Button>
-        )}
-        <div className="relative flex-1">
-          <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-faint" />
-          <Input
-            ref={searchRef}
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="Search…"
-            className="h-7 pl-7 text-[12px]"
-          />
-        </div>
-        {/* New folder / Import are chat-only actions — hidden in Code and Routines modes
-            rather than left dangling above a list they don't act on. New (chat/session/routine)
-            applies to all three modes — onNew is wired per-mode by whichever screen renders
-            this sidebar. */}
-        <Button
-          size="icon"
-          variant="ghost"
-          onClick={trackNew}
-          title={newLabel}
-          className="h-7 w-7 shrink-0"
-        >
-          <NewIcon size={15} />
-        </Button>
-        {mode === 'chat' && (
-          <Button size="icon" variant="ghost" onClick={() => { track('chat', 'new_folder'); setAddingFolder(true); setNewFolderName('') }} title="New folder" className="h-7 w-7 shrink-0">
-            <FolderPlus size={15} />
-          </Button>
-        )}
-        {mode === 'chat' && onImport && (
-          <Button size="icon" variant="ghost" data-testid="chat.import.action" onClick={trackImport} title="Import chat (.turbollm-chat.json or OpenAI JSON)" className="h-7 w-7 shrink-0">
-            <Download size={15} />
-          </Button>
-        )}
-      </div>
+      <SidebarListToolbar onCollapse={onToggle ? trackToggle : undefined} searchRef={searchRef} search={q} onSearch={setQ} actions={toolbarActions} />
 
       {/* Inline "new folder" name input — mirrors the conversation-rename inline UX. */}
       {mode === 'chat' && addingFolder && (
         <div className="flex items-center gap-2 px-3 pb-2">
           <FolderIcon size={13} className="shrink-0 text-faint" />
           <input
-            autoFocus
+            ref={focusWhenShown}
             className="w-full bg-transparent text-[13px] font-medium text-ink outline-none placeholder:text-faint"
             value={newFolderName}
             placeholder="Folder name…"

@@ -3096,4 +3096,84 @@ Status of RTMD-IMPL-CX-RP-1 after the integration: the Code (`readCodeBody`), ex
 - **Proposal:** a `cardJobState(value: string): CardJobState` parser in `card-view.ts` that maps an unknown state to a visible failure; export `JobCard` as the named return type of `useJobCard`.
 - **Safety net:** a `card-view` unit test for an unknown stored state; `card-reopen.test.tsx`.
 - **Size and risk:** two chat web files.
+# Raised by media-generation/gallery (web-typescript, contract revision 26 planning)
+
+## MGGL-R26-RP-1: The string lookup finds a missing key by comparing the answer with the key, across three chained hooks
+
+- **Where:** `turbollm/web/src/media/gallery/mggl-strings.ts:76-85`, `turbollm/web/src/media/chat/mgch-strings.ts` (`useMgchText`), `turbollm/web/src/media/mgen-strings.ts:115-118`.
+- **Problem:** each prefix's hook calls the one below it and treats "the answer equals the key" as "missing", then fills its own English text (Errors: a sentinel value as a signal). A translation whose text equals its key is indistinguishable from a missing one. Revision 26 adds plural forms, which need the raw template before filling, a fourth thing this chain has to carry.
+- **Evidence:** the gallery's plural lookup has to call `t(key)` with no values to get the raw template, relying on `fillTemplate` leaving unknown placeholders in place.
+- **Proposal:** one catalogue lookup, `lookup(key): string | undefined`, over the provider's catalogue and then the merged English tables of every prefix. `text(key, values)` and `countText(key, count, values)` are built on it.
+- **Safety net:** `mgen-strings.test.tsx`, `mgen-strings.vectors.test.ts`, the gallery and chat strings suites and the pseudo-locale checks, all passing unchanged before the change.
+- **Size and risk:** three files and their callers' imports. Low.
+- **Blocks this feature?** No.
+
+## MGGL-R26-RP-2: The sidebar resize handle swallows storage errors and cannot be used by keyboard
+
+- **Where:** `turbollm/web/src/screens/chat/SidebarResizeHandle.tsx:19-26` (`readSavedSidebarWidth`, `catch` returning 224), `:57-61` (empty `catch` around `localStorage.setItem`), `:67-74` (`role="separator"` with no `tabIndex`, `aria-valuenow`, `aria-valuemin`, `aria-valuemax` or key handling).
+- **Problem:** two failures are swallowed with no trace (Errors). A focusable-looking separator cannot be focused or moved by keyboard (Accessibility). The width bound is read from `window` inside the module rather than passed in, so the shells cannot clamp again on resize (suspected bug SB-7 of the gallery plan).
+- **Evidence:** a disabled or full storage silently loses the chosen width on every visit. Keyboard users cannot resize the sidebar at all.
+- **Proposal:** a `useSidebarWidth()` hook owning the saved width, its clamp on window resize and a visible-once warning when storage fails; the handle becomes a focusable separator with value attributes and ArrowLeft/ArrowRight steps.
+- **Safety net:** characterisation tests of the saved-width read and write and of the drag, in the ChatScreen and workspace media mode suites.
+- **Size and risk:** one file plus the two shells that use it (ChatScreen, WorkspaceTwoColumnShell). Low.
+- **Blocks this feature?** No.
+
+## MGGL-R26-RP-3: The chat result frame and the gallery viewer frame compute the same fit
+
+- **Where:** `turbollm/web/src/media/chat/result-frame.ts` (planned on `fix/media-chat-web-typescript`, MGCH-C-093) and `turbollm/web/src/media/gallery/viewer-frame.ts` (planned here, MGGL-C-067).
+- **Problem:** both scale an item's recorded width and height to a maximum height and a column width and set the frame's aspect ratio (Structure: one source of truth). They are built in parallel on two branches, so neither can import the other now.
+- **Evidence:** a fix to one, such as the decoded-size fallback for a record with no size, would have to be made twice.
+- **Proposal:** once both branches are merged, one `mediaFrame(size, maxHeightPx)` in `web/src/media/`, used by both; each keeps its own maximum.
+- **Safety net:** the `mgch_result_frame` vector test and the gallery viewer-fit browser checks.
+- **Size and risk:** two small pure modules and their two callers. Low.
+- **Blocks this feature?** No.
+
+## MGGL-R26-RP-4: The Workspace mode control repeats each segment's markup for the active and inactive cases
+
+- **Where:** `turbollm/web/src/components/WorkspaceModeTabs.tsx:91-117` (`SegmentRow`), and the rail at `:120-139`.
+- **Problem:** the active segment is a `span` and the others are `Link`s. The two branches copy the layout classes and content (copy-paste). Revision 26's equal widths, icons-only fallback and test IDs would have to be added to both branches.
+- **Evidence:** the earlier `flex-auto`/`px-1.5` tuning had to be made in both branches; a missed one would make the active segment a different width (MGGL-W-001.7).
+- **Proposal:** one `ModeSegment` component that renders a `Link` with `aria-current="page"` when active, or keeps the `span` but takes the shared classes and content from one place.
+- **Safety net:** `WorkspaceModeTabs.test.tsx` and `workspace-mode-characterisation.test.tsx`.
+- **Size and risk:** one file. Low. It can be done as part of the revision 26 change, which rewrites `SegmentRow` anyway.
+- **Blocks this feature?** No.
+
+## MGGL-R26-RP-5: The chat list toolbar is written twice in ConversationSidebar, once per layout
+
+- **Where:** `turbollm/web/src/screens/chat/ConversationSidebar.tsx` (1 089 lines): the toolbar buttons at about `:555-565` and again at `:605-620`, both with `data-testid="chat.import.action"`, the same `title` text and the same handlers.
+- **Problem:** copy-paste of the toolbar markup (Structure). Two elements can carry the same test ID on one screen, and a label or handler change must be made twice. Revision 26's overflow into More actions (MGGL-W-005.3, .4) and Media's Import (SF-1) would have to be built into both copies.
+- **Evidence:** the two Import buttons differ only in `shrink-0`; the New folder button exists in one copy only.
+- **Proposal:** one `ListToolbar` component fed by the pure `listToolbarLayout` (planned in `web/src/screens/chat/list-toolbar-layout.ts`), used by Chat and Media, with the More actions menu inside it.
+- **Safety net:** `web/src/screens/chat/list-toolbar-layout.test.ts`, `web/src/media/gallery/gallery-media-import.test.tsx`, the Chat import tests and `web/e2e/mggl/test/mggl-sidebar.e2e.ts`.
+- **Size and risk:** one file split in two, plus the Media shell. Low to medium.
+- **Blocks this feature?** No, but it is the natural place to build MGGL-W-005.
+- **Status (implementation, revision 26):** done. `web/src/screens/chat/SidebarListToolbar.tsx` is the one expanded toolbar, fed by `list-toolbar-layout.ts`, and used by Chat and Media. The collapsed rail keeps its own short column of icon buttons.
+
+## MGGL-R26-RP-6: Each browser test stack boots its own daemon and Vite server with copied code
+
+- **Where:** `turbollm/web/e2e/msti/test/msti-stack.ts` and `msti-daemon-entry.ts`; `turbollm/web/e2e/mggl/test/mggl-stack.ts` and `mggl-daemon-entry.ts` (added with the revision 26 gallery tests).
+- **Problem:** the child-process start, ready-line wait, Vite dev server with the daemon proxy and teardown are copied between stacks (Structure: copy-paste in test code). A fix to one, such as the start deadline under a loaded machine, is missed in the other.
+- **Evidence:** the mggl stack's start deadline had to be raised to 300 s on a busy machine; the msti stack still has its own value.
+- **Proposal:** one `e2e/shared/daemon-stack.ts` taking the entry file, ready prefix, port and extra environment, used by both stacks.
+- **Safety net:** the two stacks' own suites.
+- **Size and risk:** test code only. Low.
+- **Blocks this feature?** No.
+
+## MGGL-R26-RP-7: ChatScreen and ConversationSidebar are too large to change safely
+
+- **Where:** `turbollm/web/src/screens/ChatScreen.tsx` (2 184 lines) and `turbollm/web/src/screens/chat/ConversationSidebar.tsx` (1 060 lines). Revision 26 added the import handoff (`useImportHandoff`) to the first and the toolbar actions to the second.
+- **Problem:** both files are far past the size the code-quality standard expects (Structure: god component). Both carry lint findings from before this change: Biome and react-hooks findings in `ChatScreen.tsx`, and a11y findings in `ConversationSidebar.tsx`. Every feature that touches chat adds to them.
+- **Evidence:** `sh .dexter/quality/web/biome.sh` and `eslint.sh` on both files report the same findings at `49540282` and after this change.
+- **Proposal:** take the import and export wiring (`useChatTransfer`, the handoff, the hidden input and the feedback lines) out of ChatScreen into one `ChatTransferArea` used by Chat and the Media shell. Split ConversationSidebar into the folder tree, the row and the sidebar frame.
+- **Safety net:** `web/src/screens/chat/*.test.tsx`, `web/src/media/gallery/transfer/*.test.tsx`, `gallery-media-import.test.tsx`, `mggl-sidebar.e2e.ts`.
+- **Size and risk:** large, medium risk. Several features change these files.
+- **Blocks this feature?** No.
+
+## MGGL-R26-RP-8: Media's import result reaches Chat through history state
+
+- **Where:** `turbollm/web/src/media/gallery/transfer/imported-chat-handoff.ts`, `use-import-opening-chat.ts`, `ChatScreen.tsx` `useImportHandoff`.
+- **Problem:** the skipped-items notice and the model mismatch ride in `location.state`, which ChatScreen reads once and then clears with a replace navigation. History state is a loose channel (Structure: hidden coupling): it is untyped at the boundary, and a result that arrives after the navigation has no way through (SPEC-FEEDBACK MGGL-R26-IMPL-8).
+- **Proposal:** a small import-result store (one module-level store read with `useSyncExternalStore`), written by the import hook and read by the chat it opened, so a late result still lands.
+- **Safety net:** `gallery-media-import.test.tsx` and the Chat import tests.
+- **Size and risk:** three files. Low.
 - **Blocks this feature?** No.

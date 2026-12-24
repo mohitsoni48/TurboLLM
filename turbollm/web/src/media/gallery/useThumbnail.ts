@@ -1,6 +1,7 @@
 // A tile's thumbnail (MGGL-C-003, MGGL-C-004.4, MGGL-C-050.2/.5): read from the thumbnail route only while the tile is
 // in the prefetch window, as a blob URL since an image element cannot send the auth header, and let go when it leaves.
 // While a forwarding device cannot reach its media host nothing is read; once it can again, the thumbnail is read anew.
+// An address once let go is dropped with it, so a tile coming back never renders it (SB-2).
 import { useEffect, useState } from 'react'
 import { GalleryRefusal, readThumbnail } from '../../lib/mggl-api'
 
@@ -30,7 +31,11 @@ export function useThumbnail(mediaId: string, inWindow: boolean, hostUnreachable
       })
     return () => {
       reading.abort()
-      if (url) URL.revokeObjectURL(url)
+      if (url === null) return
+      const revoked = url
+      URL.revokeObjectURL(revoked)
+      // A revoked address is never rendered again (SB-2): the tile shows nothing until it is read anew.
+      setLoaded((current) => (current?.kind === 'shown' && current.url === revoked ? null : current))
     }
   }, [mediaId, wanted])
   if (hostUnreachable) return { kind: 'unreachable' }

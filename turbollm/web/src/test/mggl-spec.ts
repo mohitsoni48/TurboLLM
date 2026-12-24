@@ -47,10 +47,46 @@ function readValues(markdown: string): { pageSize: number; prefetchScreens: numb
 }
 
 /** The spec text of `key` (mggl, mgch or mgen) with its `{placeholders}` filled; fails on an unknown key or a missing
- *  value. */
+ *  value. A count string (`one: … / other: …`, MGGL-C-062) gives the form of the en-US plural category of its `{count}`
+ *  or `{seconds}` value. */
 export function galleryText(key: string, values: Record<string, string | number> = {}): string {
   const template = GALLERY_STRINGS[key]
   if (template === undefined) throw new Error(`no string ${key} in the gallery, chat or parent Strings tables`)
+  return fillSpecTemplate(key, pluralFormOf(key, template, values), values)
+}
+
+/** The written form of a count string for `category`, or the whole text for a string with no forms. */
+export function specForm(key: string, category: Intl.LDMLPluralRule): string {
+  const template = GALLERY_STRINGS[key]
+  if (template === undefined) throw new Error(`no string ${key}`)
+  const forms = pluralForms(template)
+  if (!forms) return template
+  const form = forms[category] ?? forms.other
+  if (form === undefined) throw new Error(`${key} has no ${category} or other form`)
+  return form
+}
+
+/** The `category: text` forms of a count string as the spec writes it, or null for a string without forms. */
+export function pluralForms(template: string): Partial<Record<Intl.LDMLPluralRule, string>> | null {
+  const parts = template.split(' / ')
+  const forms: Partial<Record<Intl.LDMLPluralRule, string>> = {}
+  for (const part of parts) {
+    const found = /^(zero|one|two|few|many|other): (.*)$/.exec(part)
+    if (!found) return null
+    forms[found[1] as Intl.LDMLPluralRule] = found[2]
+  }
+  return forms
+}
+
+function pluralFormOf(key: string, template: string, values: Record<string, string | number>): string {
+  if (!pluralForms(template)) return template
+  const counted = values.count ?? values.seconds
+  if (counted === undefined) throw new Error(`no {count} or {seconds} to pick the form of ${key}`)
+  const number = typeof counted === 'number' ? counted : Number(counted.replace(/[^\d.]/g, ''))
+  return specForm(key, new Intl.PluralRules('en-US').select(number))
+}
+
+function fillSpecTemplate(key: string, template: string, values: Record<string, string | number>): string {
   return template.replace(/\{([a-z_]+)\}/g, (_, name: string) => {
     const value = values[name]
     if (value === undefined) throw new Error(`no value for {${name}} of ${key}`)
@@ -58,12 +94,13 @@ export function galleryText(key: string, values: Record<string, string | number>
   })
 }
 
-/** `galleryText` as a pattern whose placeholders match any text. */
+/** `galleryText` as a pattern whose placeholders match any text; a count string matches any of its forms. */
 export function galleryPattern(key: string): RegExp {
   const template = GALLERY_STRINGS[key]
   if (template === undefined) throw new Error(`no string ${key}`)
-  const parts = template.split(/\{[a-z_]+\}/).map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
-  return new RegExp(parts.join('.+'))
+  const forms = Object.values(pluralForms(template) ?? { other: template })
+  const patterns = forms.map((form) => form.split(/\{[a-z_]+\}/).map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.+'))
+  return new RegExp(patterns.map((pattern) => `(?:${pattern})`).join('|'))
 }
 
 /** A size as the locale shows it, by the parent's rule (MGEN-C-083.2), computed with the platform's Intl. */
@@ -82,9 +119,17 @@ export function localeCount(count: number, locale = 'en-US'): string {
 }
 
 /** The marker catalogue of flow:mggl-strings-from-keys: every `mggl.`, `mgch.` and `mgen.` key pseudo-localised,
- *  placeholders kept so the UI still fills them. */
+ *  placeholders kept so the UI still fills them; a count string keeps its forms, each marked on its own. */
 export function markerCatalogue(): Record<string, string> {
-  return Object.fromEntries(Object.entries(GALLERY_STRINGS).map(([key, text]) => [key, pseudoLocalised(text)]))
+  return Object.fromEntries(Object.entries(GALLERY_STRINGS).map(([key, text]) => [key, markedForms(text)]))
+}
+
+function markedForms(text: string): string {
+  const forms = pluralForms(text)
+  if (!forms) return pseudoLocalised(text)
+  return Object.entries(forms)
+    .map(([category, form]) => `${category}: ${pseudoLocalised(form ?? '')}`)
+    .join(' / ')
 }
 
 /** Whitespace collapsed, for comparing shown text with spec text. */

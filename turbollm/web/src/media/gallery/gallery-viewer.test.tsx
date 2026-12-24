@@ -61,7 +61,7 @@ describe('the viewer shows what made the item', () => {
     expect(field(viewer, 'workflow')).toContain('3b')
     expect(field(viewer, 'created')).toContain('2026')
     expect(field(viewer, 'file_size')).toContain(localeSize(2_345_678))
-    expect(field(viewer, 'origin')).toContain('Trip ideas')
+    expect(field(viewer, 'chat')).toContain('Trip ideas')
     for (const id of ['mggl.viewer.download', 'mggl.viewer.open_in_chat', 'mggl.viewer.delete']) expect(within(viewer).getByTestId(id)).toBeInTheDocument()
     expect(field(viewer, 'metadata_notice')).toBe(galleryText('mggl.metadata_notice'))
 

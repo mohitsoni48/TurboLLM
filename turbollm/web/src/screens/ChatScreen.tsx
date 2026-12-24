@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { ArrowDown, AudioLines, Copy, Download, ImagePlus, Loader2, Mic, PanelLeft, Paperclip, Search, SendHorizontal, Share2, Shrink, SlidersHorizontal, Square, X } from 'lucide-react'
 import { fetchSysInfo, forkConversation, getConversation, listMemoryFacts, reportHeard } from '../lib/chat-api'
 import { extractPdfText } from '../lib/pdf-extract'
@@ -85,6 +85,8 @@ import { ConversationSettingsDialog, type ConversationSettingsDraft } from './ch
 import { useUiStore } from '../stores/ui'
 import { useIsDesktop } from '../lib/useIsDesktop'
 import { useChatTransfer } from '../media/gallery/transfer/useChatTransfer'
+import { ChatImportInput } from '../media/gallery/transfer/ChatImportInput'
+import { hasHandoff, type ImportedChatHandoff, importedChatHandoff } from '../media/gallery/transfer/imported-chat-handoff'
 import { ChatTransferViews } from '../media/gallery/transfer/ChatTransferViews'
 import { MarkedMediaContext, useMarkedFromAddress, useRevealMarkedMessage } from '../media/gallery/open-in-chat'
 import {
@@ -224,7 +226,8 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
   const [clipboardFallback, setClipboardFallback] = useState<{ text: string; title: string } | null>(null)
   // Import state (F-024)
   const importFileRef = useRef<HTMLInputElement>(null)
-  const [importModelMismatch, setImportModelMismatch] = useState<string | null>(null)
+  const importHandoff = useImportHandoff()
+  const [importModelMismatch, setImportModelMismatch] = useState<string | null>(importHandoff.missingModel)
 
   // Android's untouched chat defaults: the Blank agent (below). Thinking used to start "off" there too, for every
   // model: TurboLLM's own default, not the model's, which forced thinking off for Qwen3, Gemma 4 and LFM2.5-Thinking
@@ -707,11 +710,8 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
     },
     hasModel: (model) => (modelsQ.data?.models ?? []).some((m) => m.key === model),
     onModelMissing: setImportModelMismatch,
-  })
-  const handleImportFile = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    e.target.value = ''
-    if (!file) return
+  }, importHandoff.notice)
+  const handleImportFile = (file: File) => {
     setImportModelMismatch(null)
     transfer.chatImport.pick(file)
   }
@@ -1599,6 +1599,7 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
           <Button
             size="icon"
             variant="ghost"
+            data-testid="chat.sidebar.drawer.open"
             className="h-8 w-8 shrink-0 md:hidden"
             onClick={() => { track('chat', 'toggle_sidebar_collapsed'); setMobileSidebarOpen(true) }}
             title="Conversations"
@@ -1773,14 +1774,7 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
             {/* 768px thread measure (spec 11 §2) — must match the composer wrapper below */}
             <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-4 md:px-8 md:py-6">
               {/* Hidden import file input (F-024) */}
-              <input
-                ref={importFileRef}
-                type="file"
-                accept=".turbollm-chat.json,.json,.turbollm-chat.zip"
-                hidden
-                data-testid="chat.import.input"
-                onChange={handleImportFile}
-              />
+              <ChatImportInput ref={importFileRef} onFile={handleImportFile} />
               <ChatTransferViews transfer={transfer} convId={activeId} />
 
               {/* Model mismatch banner (F-024): shown after a successful import when the
@@ -2180,3 +2174,17 @@ function AgentPicker({ selected, onChange, agents }: {
     </div>
   )
 }
+
+/** What an import made in another Workspace mode hands to the chat it opened (owner decision MGGL-R26-SF-1), read once:
+ *  the navigation's state is cleared, so a reload or a return to this entry does not show it again. */
+function useImportHandoff(): ImportedChatHandoff {
+  const location = useLocation()
+  const navigate = useNavigate()
+  const [handoff] = useState(() => importedChatHandoff(location.state))
+  const clearHandoff = useEffectEvent(() => void navigate(`${location.pathname}${location.search}`, { replace: true, state: null }))
+  useEffect(() => {
+    if (hasHandoff(handoff)) clearHandoff()
+  }, [handoff])
+  return handoff
+}
+

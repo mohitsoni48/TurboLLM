@@ -2,7 +2,8 @@
 // MGGL-C-060.1, MGGL-C-061): every text from a string key, numbers, sizes and dates in the locale's format. Pure.
 import type { GalleryItem, GalleryItemAnswer, GalleryMediaRecord } from '@contract/media-gallery'
 import type { MediaStorageSummary } from '@contract/media-status'
-import { fillTemplate, formatCount, formatSize, type MgenText } from '../mgen-strings'
+import { fillTemplate, formatSize, type MgenText } from '../mgen-strings'
+import type { MgglCountText } from './count-text'
 import { isDeletedItem, kindOf } from './gallery-list'
 
 export function typeWord(t: MgenText, item: Pick<GalleryMediaRecord, 'media_type' | 'mode'>): string {
@@ -35,8 +36,8 @@ function withoutPlaceholder(template: string, name: string): string {
   return leading.test(template) ? template.replace(leading, '') : template.replace(new RegExp(`${SEPARATOR}${placeholder}`), '')
 }
 
-export function durationText(t: MgenText, seconds: number, locale: string): string {
-  return t('mggl.tile.duration', { seconds: formatCount(Math.round(seconds), locale) })
+export function durationText(count: MgglCountText, seconds: number): string {
+  return count('mggl.tile.duration', Math.round(seconds))
 }
 
 /** The day an item was made, as the locale writes a date. */
@@ -50,9 +51,9 @@ export function momentText(createdAt: number, locale: string): string {
 }
 
 /** A tile's accessible name: type, mode, prompt and date, then the duration for a video (MGGL-C-060.1). */
-export function tileLabel(t: MgenText, item: GalleryMediaRecord, locale: string): string {
+export function tileLabel(t: MgenText, count: MgglCountText, item: GalleryMediaRecord, locale: string): string {
   const label = textWithoutMissing(t, 'mggl.tile.label', { type: typeWord(t, item), mode: modeName(t, item.mode), prompt: item.prompt, date: dayText(item.created_at, locale) })
-  return kindOf(item) === 'video' && item.duration_s !== null ? `${label}, ${durationText(t, item.duration_s, locale)}` : label
+  return kindOf(item) === 'video' && item.duration_s !== null ? `${label}, ${durationText(count, item.duration_s)}` : label
 }
 
 /** The device or API origin a tile names; none for an item made in a chat (MGGL-C-001.4). */
@@ -66,20 +67,18 @@ export interface DeleteConfirm {
 }
 
 /** The confirmation's title and body for the items to delete (MGGL-C-008.1, .4, .8, .9). */
-export function deleteConfirm(t: MgenText, items: GalleryItemAnswer[], locale: string): DeleteConfirm {
-  if (items.length !== 1) {
-    return { title: t('mggl.delete.title_many', { count: formatCount(items.length, locale) }), body: t('mggl.delete.body_many') }
-  }
+export function deleteConfirm(t: MgenText, count: MgglCountText, items: GalleryItemAnswer[]): DeleteConfirm {
+  if (items.length !== 1) return { title: count('mggl.delete.title_many', items.length), body: t('mggl.delete.body_many') }
   const item = items[0]
-  return { title: t('mggl.delete.title_one', { type: typeWord(t, item) }), body: oneItemBody(t, item, locale) }
+  return { title: t('mggl.delete.title_one', { type: typeWord(t, item) }), body: oneItemBody(t, count, item) }
 }
 
-function oneItemBody(t: MgenText, item: GalleryItemAnswer, locale: string): string {
+function oneItemBody(t: MgenText, count: MgglCountText, item: GalleryItemAnswer): string {
   if (isDeletedItem(item)) return t('mggl.delete.body_no_chat')
   const chats = item.referencing_chats.count
   if (chats === 0) return t('mggl.delete.body_no_chat')
   if (chats === 1) return t('mggl.delete.body_one', { chat: item.referencing_chats.title ?? item.chat?.title ?? '' })
-  return t('mggl.delete.body_count', { count: formatCount(chats, locale) })
+  return count('mggl.delete.body_count', chats)
 }
 
 export interface StorageState {
@@ -92,10 +91,10 @@ export interface StorageState {
 
 /** The storage figure (MGGL-C-009, MGGL-C-050.6, .7): the parent summary, naming the media host on a forwarding
  *  device, and no size at all while that host cannot be reached. Null until the summary is read. */
-export function storageFigure(t: MgenText, state: StorageState, locale: string): string | null {
+export function storageFigure(t: MgenText, count: MgglCountText, state: StorageState, locale: string): string | null {
   if (state.machine !== null && state.hostUnreachable) return t('mgen.media.host_unreachable', { machine: state.machine })
   if (!state.summary) return null
   const size = formatSize(state.summary.total.bytes, locale)
-  const count = formatCount(state.summary.total.count, locale)
-  return state.machine !== null ? t('mggl.storage_remote', { size, machine: state.machine, count }) : t('mggl.storage', { size, count })
+  const items = state.summary.total.count
+  return state.machine !== null ? count('mggl.storage_remote', items, { size, machine: state.machine }) : count('mggl.storage', items, { size })
 }

@@ -2712,3 +2712,105 @@ Raised while building on `fix/media-chat-web-typescript` (tests at `609e81ef`). 
 - **Status:** Informational.
 - **Built (`turbollm/web/src/media/chat/useComposerCommands.ts`, `listKeyOf`, `isTypedInFull`):** while the `/` list is open, Enter on the highlighted `/image` or `/video` entry when the composer already holds exactly that command is the composer's, not the list's: the message goes to the send check, which shows `string:mgch.command.needs_prompt` and sends nothing. Enter on a partial token (`/ima`) still chooses the entry and inserts `/image `. Tab, the arrows and Escape are unchanged.
 - **Also built (owner-reported, no criterion):** while the needs-prompt or one-image notice shows for the composer's text, the suggestion list is closed, so it no longer stays open over the reply; editing the text clears the notice and the list follows the text again.
+## media-generation/gallery · web-typescript (implementation contract revision 26, planning)
+
+Raised while planning the revision 26 criteria (docs/dexter/media-generation-gallery-web-typescript-plan.md, section 7). Nothing below is built.
+
+### MGGL-R26-SF-1: What Media does after a file is picked from its Import (MGGL-W-005.3, MGGL-W-005.4)
+
+- **Status:** Open. Blocks the import wiring in the Media screen; nothing else waits on it.
+- **The gap:** MGGL-W-005 gives Media's toolbar the same controls as Chat's, Import included. MGGL-W-005.4 says choosing Import "opens the existing import picker". Today Media has no Import: `WorkspaceTwoColumnShell` never passes `onImport`, and `ConversationSidebar.tsx:615` hides the button without it. In Chat, a finished import opens the new chat (`ChatScreen` `handleSelect`). Its progress, the skipped-files line (`mggl.import.result`), the refusal dialog on a forwarding device and the model-mismatch banner all live in ChatScreen's state. The spec does not say what Media shows during and after an import.
+- **Options:**
+  1. Media runs the import itself, shows its progress, result line and refusal dialog on the Media screen, and opens the new chat when it succeeds with nothing to report. A skipped-files result then stays on Media with the chat one click away.
+  2. Media runs the upload and, on success, opens the new chat, handing the result (skipped count, model mismatch) to the chat screen through the route's state, so the same lines appear there as after an import from Chat. A refusal dialog stays on Media.
+  3. Media's Import first switches to Chat and opens the picker there. Not possible: a file chooser needs the user's gesture, which a navigation loses.
+- **Recommendation:** option 2, which behaves as Chat's Import does.
+
+### MGGL-R26-SF-2: Which string names the tile menu button (MGGL-C-065.5, MGGL-C-061.1, MGGL-C-109)
+
+- **Status:** Open. Blocks only the button's accessible name; the rest of MGGL-C-065 can be built.
+- **The gap:** MGGL-C-065.5 needs the menu button labelled, and a11y:mggl-tile-menu needs "a non-empty accessible name that names the action". The Strings table has no key for it. Today the button is `aria-hidden` and has no name. Every gallery text must come from a `mggl.` or `mgen.` key (MGGL-C-061.1).
+- **Options:** (1) reuse `string:mggl.sidebar.more` ("More actions"), so each tile's button reads "More actions" and the tile's own label gives the context; (2) a new key such as `string:mggl.tile.menu` ("Actions for this {type}"), filled with the type word; (3) a new key that names the item ("Actions for {label}"), which repeats the long tile label on every button.
+- **Recommendation:** option 1 or 2.
+
+### MGGL-R26-SF-3: The visible text of the items in the More actions menu (MGGL-W-005.4)
+
+- **Status:** Open, low stakes. Does not block the layout.
+- **The gap:** in the toolbar, New chat, New folder and Import are icon buttons whose only text is an English `title` ("New chat (Ctrl+N)", "New folder", "Import chat (.turbollm-chat.json or OpenAI JSON)"), not string keys. Once they move into `string:mggl.sidebar.more`, each needs visible item text. The spec names only the menu's own key.
+- **Options:** (1) the items show the existing `title` texts unchanged (the chat list is not a gallery surface under MGGL-C-061.1); (2) new `mggl.sidebar.*` keys for the three items.
+- **Recommendation:** option 1, with the long Import title shortened to "Import chat" in the menu and the file kinds kept in the tooltip.
+
+### MGGL-R26-SF-4: The shape of the tile's picture area (MGGL-C-065, MGGL-C-111)
+
+- **Status:** Open, low stakes. Does not block; every shape passes the checks.
+- **The gap:** the Assumption fixes "one shape across the grid" but not which shape. Today's tile is 200 px tall in columns of at least 180 px, close to square, with the caption over the picture.
+- **Options:** (1) a square picture area with the caption strip below it, so a tile is a little taller than wide; (2) a 4:3 picture area, which wastes less space on landscape images and more on portrait ones; (3) keep the tile 200 px tall overall, so the picture area is shorter than wide.
+- **Recommendation:** option 1. A square gives every aspect ratio the same worst-case side bars.
+
+### MGGL-R26-SF-5: checks.md's revision 24 feasibility note on the list toolbar is inaccurate (informational)
+
+- **Status:** Informational.
+- **The note:** "Media renders the same sidebar through `components/WorkspaceTwoColumnShell.tsx` … so the two toolbars already hold the same controls" (`validation/checks.md:45`).
+- **The code:** Media's toolbar has no Import, because the shell does not pass `onImport` (see MGGL-R26-SF-1). flow:mggl-web-list-toolbar's "every toolbar control present in Chat is present in Media" fails on the shipped build for that reason, as well as for the field width the note does name.
+
+## media-generation/gallery · web-typescript (implementation, contract revision 26)
+
+Raised while building revision 26 against the test author's tests at `49540282`. Six Vitest tests still fail. The
+entries below explain why the product was not bent to them.
+
+### MGGL-R26-IMPL-1: gallery-viewer.test.tsx expects the chat title in the origin row (MGGL-C-006.1, MGGL-C-066.4)
+
+- **Test:** `web/src/media/gallery/gallery-viewer.test.tsx:64` has `expect(field(viewer, 'origin')).toContain('Trip ideas')` for an item made in a chat.
+- **Spec:** MGGL-C-066 puts the chat title on the `string:mggl.viewer.chat` row (`mggl.viewer.chat`). The origin row `string:mggl.viewer.origin` appears only for an item with no chat, in place of the chat row (MGGL-C-066.4). `gallery-viewer-rows.test.tsx` checks it that way.
+- **Built:** the chat row. The plan's section 6 list of tests to update missed this one.
+- **Asked:** update the test to read `mggl.viewer.chat`.
+
+### MGGL-R26-IMPL-2: gallery-a11y C-060.1 and gallery-tile-menu C-065.5 disagree on Tab from a tile
+
+- **Test:** `gallery-a11y.test.tsx:47` expects the next Tab from the focused tile to leave every tile. `gallery-tile-menu.test.tsx` (MGGL-C-065.5, "reachable by keyboard from its tile") expects Tab from the tile to reach that tile's menu button.
+- **Built:** the tab-stop tile's menu button is in the tab order (`tabIndex` 0), the others' are not. MGGL-C-065.5 passes and C-060.1's last step fails.
+- **Asked:** C-060.1's step should expect the menu button of the same tile, or leave the tile only after it.
+
+### MGGL-R26-IMPL-3: gallery-filters C-002.4 looks for the All item without opening the chat filter (MGGL-C-064)
+
+- **Test:** `gallery-filters.test.tsx:110` calls `findIn(tab.root, 'mggl.filter.chat.all')` with the filter closed.
+- **Built:** MGGL-C-064 asks for a themed list control with no native select. Its items, All among them, exist only while the list is open (Radix menu). The trigger shows "All chats" as its value.
+- **Asked:** open `mggl.filter.chat` first, or read the trigger's value.
+
+### MGGL-R26-IMPL-4: gallery-header-counts C-063.1 and C-063.4 run a word-boundary pattern over textContent
+
+- **Test:** `itemCountsOn` matches `/\b\d[\d,]* items?\b/g` against the `textContent` of `mggl.screen`.
+- **Problem:** `textContent` joins neighbouring elements with no separator. The storage figure "… used by 1 item" is followed directly by the type filter's legend "Type", so the text reads "1 itemType" and `\b` after "item" fails. Any real header with an element after the figure fails the same way. checks.md's `collectText` means visible text, where block elements are separate.
+- **Built:** the figure as the spec words it, in its own `<p>`. Nothing was added only to put whitespace into `textContent`.
+- **Asked:** collect the text per element (each text node or element joined with a space) before matching.
+
+### MGGL-R26-IMPL-5: `mggl.tile.menu_label` is not in common.md's Strings table, so C-061.1 flags it
+
+- **Test:** `gallery-strings.test.tsx` (MGGL-C-061.1) builds its marker catalogue from common.md's Strings table. The owner's SF-2 decision added `mggl.tile.menu_label` ("More actions for {title}"), which the table does not have yet, so "More actions for" shows as unmarked text.
+- **Built:** the key in `mggl-strings.ts`, as decided.
+- **Asked:** add the key to the Strings table (or to the test's catalogue).
+
+### MGGL-R26-IMPL-6: placeholderFits subtracts the field's padding twice in Chrome (MGGL-W-005.1)
+
+- **Helper:** `web/e2e/mggl/test/mggl-layout.ts` `placeholderFits` takes `field.clientWidth - paddingLeft - paddingRight`.
+- **Problem:** for an `<input>` Chrome reports `clientWidth` without the padding. A 103 px field with 1 px borders and 24 + 6 px padding reads `clientWidth` 71, not 101. The test's own reference split (`searchMinimum`) counts the padding once, so the two judges disagree by the padding.
+- **Built:** the split follows the reference. The field's padding is now small (`pl-5 pr-0.5`, a 12 px icon), so both judges hold at every layout the test runs. A wider padding would fail the helper while the placeholder is visibly whole.
+- **Asked:** use `getBoundingClientRect().width` minus borders and padding.
+
+### MGGL-R26-IMPL-7: The tile column minimum is an implementation choice (MGGL-C-065, MGGL-C-003.1)
+
+- **Spec:** no value for tile width.
+- **Found:** at 390 x 844 with the old 180 px minimum the grid has one 358 px column. The fourth band tile then lies outside `value:mggl.prefetch_screens`, and `mggl-tile.e2e.ts` expects its thumbnail without scrolling.
+- **Built:** a 170 px minimum, so a phone-width window shows two columns. Columns are whole pixels (`GalleryGrid.tsx` `tileColumns`), so a thumbnail's edges are not half-covered. The viewer's media area is laid on whole pixels too (`viewer-frame.ts` `wholePixelFrame`).
+- **Asked:** confirm, or give a tile size.
+
+### MGGL-R26-IMPL-8: Notes on the decisions as built
+
+- **SB-3:** built as "the chosen chat is no longer among the chat options". It resets to All chats when the chat is deleted, and also when every item of that chat is deleted, because the options list only chats that have media.
+- **SF-2:** `{title}` is the tile's accessible name. While the tile is blurred, that is the blur's hidden name, so the label never reveals the prompt.
+- **Suspected bug (SF-1):** Media's Import reads a JSON file's model in the page while the upload runs. If that read ends after the upload has finished and the chat has opened, the model-mismatch line is not passed on. Chat's own Import shows it whenever it arrives. Rare on small files. Not fixed: it needs a shared import state that outlives the route.
+
+### MGGL-R26-IMPL-9: The viewer band test failed once under load (MGGL-C-067.1, MGGL-C-067.2)
+
+- **Found:** in a full run of `playwright.mggl.config.ts` on a loaded machine, `mggl-viewer.e2e.ts:28` failed at "1440-light band-1280x720 drawn whole" (`bandsOnEdges` false). Run alone straight after, all three viewer tests passed. The change under test (sidebar toolbar wiring) does not touch the viewer.
+- **Asked:** the test author to check whether `drawnPicture` samples before the picture has finished decoding, and wait for it if so.
