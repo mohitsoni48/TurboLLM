@@ -2851,3 +2851,23 @@ Status of RTMD-IMPL-CX-RP-1 after the integration: the Code (`readCodeBody`), ex
 - **Safety net:** `execute-with-approval.test.ts`, `tool-not-run.test.ts`, `tool-withheld.test.ts`.
 - **Size and risk:** as MGCH-R20-RP-2.
 - **Blocks this feature?** No.
+
+## MGCH-R20-TA-RP-3 (media-generation/chat): the empty-reply extra pass overwrites the turn's usage
+
+- **Where:** `turbollm/src/chat/generation-core.ts` (the BUG-001 extra pass, `finalUsage = chunk.usage` inside its read loop, about line 1105).
+- **Problem:** the extra pass is a second engine request with no tools (`buildEngineRequest(..., 'none')`), yet its usage replaces the first round's, so the reply's stats (`promptTokens`, `genTokens`) describe a request the user never sees. One source of truth per piece of state is broken: the stats claim to be the turn's.
+- **Evidence:** the 49eab8c1 real-app check read "885+512 tokens" on a new Default agent chat as "the generate tools were not sent"; 885 is the extra pass's prompt (system prompt and user message, no tools) and 512 its output. The first round did offer the tools (`web-composer-paths.test.ts` MGCH-C-001.1 web composer path).
+- **Proposal:** keep the first round's usage as the turn's and record the extra pass separately (`stats.extraPass: { promptTokens, genTokens }`), or sum the two with the count of requests.
+- **Safety net:** a generation-core test with a scripted empty first round asserting the stored stats name both requests.
+- **Size and risk:** one function; the stats shape is read by the chat footer and the bench ledger (`bench_result{source:'chat'}`).
+- **Blocks this feature?** No.
+
+## MGCH-R20-TA-RP-4 (media-generation/chat): a chat request to mlx-lm with no max_tokens is cut at mlx-lm's 512-token default
+
+- **Where:** `turbollm/src/chat/generation-core.ts` (`buildEngineRequest`: no `max_tokens` when Settings has no cap, `clampMaxTokens`), with the MLX engine (`mlx_lm/server.py`, `--max-tokens` default 512).
+- **Problem:** "no cap" means "the engine's default", which is unlimited on llama-server and 512 on mlx-lm, so a thinking model's round ends mid-reasoning with no answer and no tool call. A hidden dependency on an engine default.
+- **Evidence:** on the owner's dev build, both requests of the new-chat turn (`a0f3518c`) ended after about 422 words of reasoning, cut mid-sentence; the reply was empty and the BUG-001 extra pass ran. The engine's `server.py` reads `max_tokens` from the body, else `--max-tokens` (default 512).
+- **Proposal:** when the turn has no cap, send the context room left (`ctxMax - promptTokens`) as `max_tokens` to engines whose default is finite (mlx, mlx-vlm), or start mlx-lm with `--max-tokens` set to the loaded context.
+- **Safety net:** a generation-core test asserting the request body for engine kind `mlx` carries a `max_tokens` when Settings has none.
+- **Size and risk:** request shaping for every MLX turn; routines and the gateway share `buildEngineRequest`.
+- **Blocks this feature?** No, but it makes MGCH-C-001 look broken on MLX models.
