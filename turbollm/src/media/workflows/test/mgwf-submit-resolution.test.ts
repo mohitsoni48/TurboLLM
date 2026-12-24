@@ -74,10 +74,12 @@ test('MGWF-C-062.3 an image to image job with no size and a 3000 × 2000 input r
   assert.deepEqual(sizeOf(job, '14'), { recorded: [2048, 1360], written: [2048, 1360] }, 'vector sz-009')
 })
 
-test('MGWF-C-062.4 a text to image job with no size resolves to the default preset’s 1024 × 1024 in the default workflow’s graph', async (t) => {
+test('MGWF-C-062.4 a text to image job with no size resolves to the manifest entry’s default preset, 512 × 512, in the default workflow’s graph', async (t) => {
   const w = await bootWorld(t)
+  const preset = manifestEntry(fixtureManifest('manifest-v1.json'), T2I).presets?.find((p) => p.default)
+  assert.deepEqual([preset?.width, preset?.height], [512, 512], 'precondition: manifest-v1’s text to image default preset is square 512 × 512')
   const job = await submitToStub(w, { mode: T2I, prompt: 'fox' })
-  assert.deepEqual(sizeOf(job, '5'), { recorded: [1024, 1024], written: [1024, 1024] }, 'vector sz-012')
+  assert.deepEqual(sizeOf(job, '5'), { recorded: [512, 512], written: [512, 512] }, 'vector sz-012')
   assertManifestGraph(job.graph, T2I)
 })
 

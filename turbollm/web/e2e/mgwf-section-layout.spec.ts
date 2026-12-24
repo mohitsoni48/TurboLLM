@@ -11,7 +11,8 @@ import { expect, type Page, type Route, test } from '@playwright/test'
 // the content of every card and every geometry relation it lists, each within the golden's tolerance, with the layout
 // probe (`getBoundingClientRect`, `getComputedStyle`, `scrollWidth`). The references are measured in the same capture:
 // the gap between two section cards of `settings.content` in Settings > General, and the Settings secondary button
-// `settings.advanced.restart` in Settings > System.
+// `settings.advanced.restart` in Settings > System. Boxes are page-relative and the probe never scrolls, so the two
+// boxes of a relation come from one scroll position; the order check keeps the subject itself (IMPL-SF-3, IMPL-SF-4).
 
 const VALIDATION = join(import.meta.dirname, '..', '..', '..', 'specs', 'media-generation', 'workflows', 'validation')
 const COMMON = join(VALIDATION, '..', 'common.md')
@@ -331,10 +332,18 @@ function probe(page: Page, path: string): Promise<Probe | null> {
         .join(' ')
       const element = document.querySelector(selector) as HTMLElement | null
       if (!element) return null
-      element.scrollIntoView({ block: 'center' })
+      // Page-relative boxes: every probe reads the same coordinates whatever has scrolled, so two boxes compared by a
+      // relation come from one scroll position (owner decision IMPL-SF-4). The probe itself never scrolls.
+      const scrolledBy = (target: Element) => {
+        let offset = { top: 0, left: 0 }
+        // The ancestors end at the root element, whose scroll is the window's.
+        for (let ancestor = target.parentElement; ancestor; ancestor = ancestor.parentElement) offset = { top: offset.top + ancestor.scrollTop, left: offset.left + ancestor.scrollLeft }
+        return offset
+      }
       const boxOf = (target: Element) => {
         const rect = target.getBoundingClientRect()
-        return { top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right }
+        const offset = scrolledBy(target)
+        return { top: rect.top + offset.top, bottom: rect.bottom + offset.top, left: rect.left + offset.left, right: rect.right + offset.left }
       }
       const style = getComputedStyle(element)
       const card = element.closest(
@@ -367,7 +376,7 @@ function followsOrder(page: Page, relation: { subject: string; reference: string
     const subject = container.querySelector(`[data-testid="${r.subject}"]`)
     if (!reference || !subject) return `no ${reference ? r.subject : r.reference} inside ${r.container}`
     const after = [...container.querySelectorAll('*')].filter(
-      (element) => reference.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING && !reference.contains(element) && !element.contains(subject),
+      (element) => reference.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING && !reference.contains(element) && (element === subject || !element.contains(subject)),
     )
     const next = after.find((element) => element === subject || fold(element.textContent).length > 0)
     if (next === subject) return 'follows'

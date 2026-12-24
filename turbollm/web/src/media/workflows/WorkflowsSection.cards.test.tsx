@@ -6,7 +6,10 @@
 // once, in the card body, and the item does not repeat them (SF-3); the download controls and notes are body parts
 // (SF-4); a count badge such as "N model files missing" is not a version number (SF-5).
 // Also the two fix-now bugs of the revision 18 plan: a failed capabilities read shows an error message with Try again
-// (SB-14), and Import is not offered until the read confirms this is not a forwarding device (SB-15).
+// (SB-14), and Import is not offered until the read confirms this is not a forwarding device (SB-15). Owner decision
+// IMPL-SF-5 (target revision 13): a failed read shows `mgwf.section.read_failed`, "Could not reach the media host. Check
+// the link and try again.", with Try again, for every failure code. common.md has no row for the key yet, so its text
+// is the owner's, quoted here.
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { shortenElementErrors } from '../../test/mgen-app'
@@ -40,6 +43,7 @@ import {
   type Readiness,
   type WorkflowCapabilities,
 } from '../../test/mgwf-spec'
+import { MGWF_STRINGS } from './mgwf-strings'
 
 vi.mock('../../screens/WorkspaceScreen', async () => (await import('../../test/mgen-placeholder-screens')).placeholderScreen('WorkspaceScreen'))
 vi.mock('../../screens/settings/HardwareSection', () => ({ HardwareSection: () => null }))
@@ -120,7 +124,7 @@ function expectHeaderThenBodyThenList(mode: Mode): void {
   const head = header(mode)
   const badge = within(head).getByTestId('mgwf.row.readiness')
   const recheck = within(head).getByTestId('mgwf.row.recheck')
-  const order = [...head.querySelectorAll('[data-testid]')].filter((element) => !badge.contains(element))
+  const order = [...head.querySelectorAll('[data-testid]')].filter((element) => element === badge || !badge.contains(element))
   expect(order[order.indexOf(badge) + 1], `${mode}: Check again directly after the badge`).toBe(recheck)
   const list = within(card).getByTestId('mgwf.workflow.list')
   const walker = document.createTreeWalker(card, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT)
@@ -312,7 +316,23 @@ describe('Workflows mode cards', () => {
   })
 })
 
-const UNREACHABLE = { status: 503, body: { error: { code: 'forward_unreachable', category: 'forward_unreachable', message: 'forward_unreachable', reason: 'forward_unreachable' } } }
+const failedRead = (status: number, code: string) => ({ status, body: { error: { code, category: code, message: code, reason: code } } })
+const UNREACHABLE = failedRead(503, 'forward_unreachable')
+const READ_FAILED_KEY = 'mgwf.section.read_failed'
+const READ_FAILED = 'Could not reach the media host. Check the link and try again.'
+
+/** Every way the capabilities read can fail: each forwarding refusal, a local refusal, a server fault, and answers
+ *  that carry no error code at all (IMPL-SF-5: the message is the same for every one). */
+const FAILED_READS = [
+  { name: 'forward_unreachable', answer: UNREACHABLE },
+  { name: 'forward_forbidden', answer: failedRead(403, 'forward_forbidden') },
+  { name: 'forward_not_configured', answer: failedRead(409, 'forward_not_configured') },
+  { name: 'forward_refused', answer: failedRead(502, 'forward_refused') },
+  { name: 'permission_denied', answer: failedRead(403, 'permission_denied') },
+  { name: 'internal', answer: failedRead(500, 'internal') },
+  { name: 'a 502 without an error body', answer: { status: 502, body: 'Bad Gateway' } },
+  { name: 'a 500 with an empty body', answer: { status: 500, body: {} } },
+]
 
 /** Lets the page settle: the credential read and the capabilities read are sent and their answers rendered. */
 async function settled(daemon: Parameters<typeof sent>[0]): Promise<void> {
@@ -321,11 +341,11 @@ async function settled(daemon: Parameters<typeof sent>[0]): Promise<void> {
 }
 
 describe('Workflows section when the capabilities read has not answered (SB-14, SB-15)', () => {
-  it('SB-14 MGWF-C-060.3 a failed capabilities read shows an error message with Try again, and Try again reads again and shows the four cards', async () => {
+  it('SB-14 MGWF-C-060.3 a failed capabilities read shows the read-failed message with Try again, and Try again reads again and shows the four cards', async () => {
     const { daemon, user } = await session.openSection({ capabilities: freshCapabilities(), capabilitiesRead: UNREACHABLE })
     await settled(daemon)
     const message = await within(section()).findByTestId('mgwf.section.read_error', {}, { timeout: 3_000 })
-    expect(normalised(message.textContent), 'the message says something').not.toBe('')
+    expect(normalised(message.textContent), 'IMPL-SF-5: the owner’s message, not the code').toBe(READ_FAILED)
     for (const mode of MODES) expect(within(section()).queryByTestId(`mgwf.row.${mode}`), mode).toBeNull()
     const retry = within(section()).getByTestId('mgwf.section.read_retry')
     expect(normalised(retry.textContent)).toBe(TRY_AGAIN)
@@ -336,6 +356,19 @@ describe('Workflows section when the capabilities read has not answered (SB-14, 
     await waitFor(() => expect(sent(daemon, 'GET', '/capabilities')).toHaveLength(reads + 1))
     for (const mode of MODES) await findRow(mode)
     expect(within(section()).queryByTestId('mgwf.section.read_error')).toBeNull()
+  })
+
+  it('SB-14 MGWF-C-060.3 the read-failed message comes from the key mgwf.section.read_failed of the strings catalogue', () => {
+    expect(MGWF_STRINGS[READ_FAILED_KEY]).toBe(READ_FAILED)
+  })
+
+  it.each(FAILED_READS)('SB-14 MGWF-C-060.3 a capabilities read failing with $name shows exactly the read-failed message and Try again, and no card', async ({ answer }) => {
+    const { daemon } = await session.openSection({ capabilities: freshCapabilities(), capabilitiesRead: answer })
+    await settled(daemon)
+    const message = await within(section()).findByTestId('mgwf.section.read_error', {}, { timeout: 3_000 })
+    expect(normalised(message.textContent)).toBe(READ_FAILED)
+    expect(normalised(within(section()).getByTestId('mgwf.section.read_retry').textContent)).toBe(TRY_AGAIN)
+    for (const mode of MODES) expect(within(section()).queryByTestId(`mgwf.row.${mode}`), mode).toBeNull()
   })
 
   it('SB-15 MGWF-C-070 Import is not offered and a dropped file is ignored while the read is pending; once it confirms no media host, Import shows', async () => {

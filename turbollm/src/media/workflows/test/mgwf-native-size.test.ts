@@ -4,10 +4,13 @@
 // (src/media/workflows/manifest/default-workflows.json); the two contracts run the daemon with the manifest seam unset
 // (`SHIPPED`), so it reads that same bundled file, with comfy-stub listing its graphs' checkpoint as present.
 // Owner decisions (clarify, contract revision 18): the video entries state native 512 x 512 and keep the video presets
-// (SF-1); both image defaults become version 2.
+// (SF-1); both image defaults become version 2. Owner decision IMPL-SF-1 (target revision 13): the image to video
+// default maps width and height to a scale node so it reports the video presets, and goes to version 2; text to video
+// stays version 1.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { type TestContext, test } from 'node:test'
+import { asInput, pngImage } from '../../test/test-support/jobs-images'
 import { SHIPPED_MANIFEST } from './test-support/dr-manifest-checks'
 import { remoteCaller } from './test-support/dl-credentials'
 import { apiOrigin, inputOf, jobRecord, type RanJob, submitToStub } from './test-support/is-workflow-jobs'
@@ -23,6 +26,7 @@ import {
   type Mode,
   MODES,
   NATIVE_SD15,
+  objectInfo,
   VIDEO_MODES,
   VIDEO_PRESETS,
 } from './test-support/mgwf-spec'
@@ -103,10 +107,27 @@ test('MGWF-C-066.5 the shipped text to image graph holds 512 × 512 at its width
   assert.deepEqual(await nativeSizeProblemsOf(manifest, 'MGWF-C-066.5'), [], 'no problem on the shipped manifest')
 })
 
-test('MGWF-C-066.5 MGWF-C-002 the two shipped image defaults are version 2 (their graph changed) and the video defaults stay version 1', () => {
+test('MGWF-C-066.5 MGWF-C-002 the shipped image defaults and the image to video default are version 2 (their graphs changed) and text to video stays version 1', () => {
   const manifest = shippedManifest()
   const versions = Object.fromEntries(MODES.map((mode) => [mode, manifestEntry(manifest, mode).version]))
-  assert.deepEqual(versions, { text_to_image: 2, text_to_video: 1, image_to_image: 2, image_to_video: 1 })
+  assert.deepEqual(versions, { text_to_image: 2, text_to_video: 1, image_to_image: 2, image_to_video: 2 }, 'owner decision IMPL-SF-1')
+})
+
+test('MGWF-C-066.9 MGWF-C-066.1 the shipped image to video graph maps width and height to one scale node between the input image and its encoder, holding the landscape video default', () => {
+  const i2v = manifestEntry(shippedManifest(), 'image_to_video')
+  const scaleNode = i2v.mapping.width?.[0]?.[0] ?? ''
+  assert.deepEqual(
+    { width: i2v.mapping.width, height: i2v.mapping.height },
+    { width: [[scaleNode, 'width']], height: [[scaleNode, 'height']] },
+    'width and height are mapped, both to the same node',
+  )
+  assert.equal(i2v.graph[scaleNode]?.class_type, 'ImageScale', 'image to video maps its size to a scale node')
+  const loadImage = i2v.mapping.input_image?.[0]?.[0]
+  assert.deepEqual(i2v.graph[scaleNode]?.inputs.image, [loadImage, 0], 'the scale node scales the input image')
+  const encoders = Object.values(i2v.graph).filter((node) => node.class_type === 'VAEEncode')
+  assert.deepEqual(encoders.map((node) => node.inputs.pixels), [[scaleNode, 0]], 'the encoder reads the scaled image, so the size reaches the frames')
+  const landscape = VIDEO_DEFAULT_PRESETS.find((preset) => preset.default)
+  assert.deepEqual(graphSize(i2v), [landscape?.width, landscape?.height], 'the graph holds the default video preset, as the text to video graph does')
 })
 
 const entryVectors = loadMgwfVectors<{ manifest: string; changes: ManifestChange[] }, { problems: ManifestProblem[] }>('mgwf_manifest_entry')
@@ -144,6 +165,40 @@ test('MGWF-C-066.9 MGWF-C-066.1 the shipped video defaults report native 512 × 
     const video = workflowIn(capabilities, mode, `default.${mode}`)
     assert.deepEqual({ native: nativeOf(video), presets: video.presets }, { native: NATIVE_SD15, presets: VIDEO_DEFAULT_PRESETS }, `${mode}: vectors ps-002, ps-015`)
   }
+})
+
+/** Adds the built-in node types the shipped video graphs use that `fixtures/object-info.json` does not list, then has
+ *  the daemon read the listing again, so the shipped image to video default reads ready as on a real ComfyUI. */
+async function listShippedVideoNodes(w: WorkflowWorld): Promise<void> {
+  const node = (input: Record<string, unknown[]>, output: string[], outputNode: boolean) => ({ input: { required: input }, output, output_node: outputNode })
+  w.stub.serveListing(
+    {
+      ...objectInfo(),
+      RepeatLatentBatch: node({ samples: ['LATENT'], amount: ['INT'] }, ['LATENT'], false),
+      SaveAnimatedWEBP: node({ images: ['IMAGE'], filename_prefix: ['STRING'], fps: ['FLOAT'], lossless: ['BOOLEAN'], quality: ['INT'], method: [['default', 'fastest', 'slowest']] }, [], true),
+    },
+    w.install.dir,
+  )
+  const rechecked = await w.workflows.recheck()
+  assert.ok(rechecked.status < 300, `the recheck answered ${rechecked.status}`)
+  const i2v = workflowIn(await read(w, 'after the recheck'), 'image_to_video', 'default.image_to_video')
+  assert.equal(i2v.readiness.state, 'ready', `precondition: the shipped image to video default is ready, read ${JSON.stringify(i2v.readiness)}`)
+}
+
+test('MGWF-C-066.9 a portrait preset picked on the shipped image to video default is written to its scale node and recorded', async (t) => {
+  const w = await shippedWorld(t)
+  await listShippedVideoNodes(w)
+  const scaleNode = manifestEntry(shippedManifest(), 'image_to_video').mapping.width?.[0]?.[0] ?? ''
+  assert.notEqual(scaleNode, '', 'the shipped image to video default maps its width to a node')
+  const portrait = VIDEO_PRESETS.find((preset) => preset.name === 'portrait')
+  assert.ok(portrait, 'value:mgwf.preset.video has a portrait preset')
+  const input = asInput(pngImage(640, 640), 'still.png', 'image/png')
+  const job = await submitToStub(w, { mode: 'image_to_video', prompt: 'fox', width: portrait.width, height: portrait.height }, input)
+  assert.deepEqual(
+    { recorded: [job.record.resolved.width, job.record.resolved.height], written: [inputOf(job.graph, scaleNode, 'width'), inputOf(job.graph, scaleNode, 'height')] },
+    { recorded: [portrait.width, portrait.height], written: [portrait.width, portrait.height] },
+    'the picked preset reaches the graph',
+  )
 })
 
 test('MGWF-C-066.2 MGWF-C-066.9 MGWF-C-108 the event snapshot and a forwarding device’s read report the host’s native size and presets', async (t) => {
