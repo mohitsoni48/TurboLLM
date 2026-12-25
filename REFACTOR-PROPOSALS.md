@@ -3371,3 +3371,13 @@ Status of RTMD-IMPL-CX-RP-1 after the integration: the Code (`readCodeBody`), ex
 - **Safety net:** the LiteRT-LM prefill tests and `chef-turn-figures.test.ts`.
 - **Size and risk:** two files, small. **Blocks this feature?** No.
 
+
+## CHEF-R18-RP-1: Request-log capture lives inside the chat's outbound call
+
+- **Where:** `turbollm/src/chat/chat-upstream.ts` `callChatUpstream` (about lines 190-262); `turbollm/src/observability/request-log.ts` `drainOpenAiSseForLog` (273-320).
+- **Problem:** one function owns the transport choice, the log entry's start, a `tee()` of the body, two drain variants (stream and JSON) and three separate `finalize` calls with an inline `try {} catch {}` that drops a non-JSON body silently. Two reasons to change in one function; the abort path of the log is nobody's (it lands in a generic `drain_error`).
+- **Evidence:** CHEF-C-094.7 fails today because the drain's rejection on Stop is indistinguishable from a read failure; the stopped case needs a fourth finalize site unless capture is pulled out.
+- **Proposal:** a `RequestLogCapture` (start, observe the body as a pass-through, finish once with ok, error or stopped) that both `callChatUpstream` and the gateway use; `callChatUpstream` keeps only the transport.
+- **Safety net:** the request-log tests of chat and gateway, plus CHEF-C-094.7's tests.
+- **Size and risk:** two modules and the gateway's capture; medium (gateway live counter rides on `onChunk`).
+- **Blocks this feature?** No.

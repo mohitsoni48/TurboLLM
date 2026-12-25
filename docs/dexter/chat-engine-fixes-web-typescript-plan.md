@@ -1,12 +1,62 @@
 # chat-engine-fixes · web-typescript · seam plan
 
-Current: implementation revision 15 against contract revision 16, branch `fix/chef-web-typescript` (b4b68209). Section 0 is the plan for what revision 15 adds, including the one string it adds (`string:chef.reply.empty`); the paragraphs below and sections 1 to 9 are the revision 8 plan, kept as the record of the earlier changes.
+Current: implementation revision 20 against contract revision 21, branch `fix/chef-web-typescript` (6ed7ca88). Section R18 is the plan for what revision 18 adds; section 0 (revision 15) and sections 1 to 9 (revision 8) stay as the record of the earlier changes.
 
 Revision 8 plan. Feature `chat-engine-fixes`, shared revision 8 (spec approval 8cdfcbe6, checks approval 75581360). Target `web-typescript`, phase implementation, 90 bound criteria `CHEF-C-*`. Branch `dexter/chat-engine-fixes-web-typescript`, made from `dexter/refactor-base` (be04395b). That base holds every media-generation part. This plan covers the daemon (`turbollm/src`) and the web page (`turbollm/web/src`). It adds no screen, control or string. Every test drives an entry point that exists today, except the new credential read `GET /api/v1/auth/whoami`, which CHEF-C-090 owns.
 
 Wave 2 builds this feature beside `route-modules` (RTMD) and `error-surfacing` (ERRS). Section 9 lists every overlapping file and recommends a build order.
 
 Numbering: suspected bugs are `CHEF-PLAN-SB-n`, spec feedback is `CHEF-PLAN-SF-n` (full text in `SPEC-FEEDBACK.md`), and refactor proposals are `CHEF-PLAN-RP-n` (full text in `REFACTOR-PROPOSALS.md`). The validation pass already added CHEF-RP-1 to CHEF-RP-4.
+
+## R18. Revision 18 (contract 21): reply ceiling, Stop closes the engine request, notice wording, silent-round figures, history
+
+Planning mode, target revision 20, contract 21. Branch `fix/chef-web-typescript` at 6ed7ca88 (media-generation head, holding the reviewed revision 15 work and the revision 18 spec commit). No production code is written in this step. Numbering: suspected bugs `CHEF-R18-SB-n`, spec feedback `CHEF-R18-SF-n` (`SPEC-FEEDBACK.md`), refactor proposals `CHEF-R18-RP-n` (`REFACTOR-PROPOSALS.md`).
+
+**Assessment.** `reply-length.ts`, `reply-stats.ts`, `chef-strings.ts`: healthy (pure, small). `generation-core.ts` `runGenerationCore`: weak (RP-27; the extra pass is a second stream reader, CHEF-R15-RP-1), so new logic goes into the pure modules and the loop only calls them. `chat-upstream.ts` `callChatUpstream` with `request-log.ts` `drainOpenAiSseForLog`: weak at the seam (transport and log capture in one function, three finalize sites, CHEF-R18-RP-1).
+
+### R18.1 Change order and commits
+
+One test-only commit of revision 18 naming CHEF-C-114, CHEF-C-115, CHEF-C-116 and CHEF-C-117 (test author), then one change commit per ID, in any order (CHEF-C-100). Each change commit body lists every characterisation test it alters with the criterion it serves (CHEF-C-001.2, CHEF-C-002.6). Tests replaced by the owner's revise (CHEF-C-097.1 by .8 and .9, CHEF-C-098.3 by .12 and .13) are the test author's, in a commit whose message names the retired and the new IDs.
+
+### R18.2 CHEF-C-114: the ceiling (CHEF-C-096.5, CHEF-C-097.8 to .13)
+
+- `src/chat/reply-length.ts`: add `MAX_CONTEXT_REPLY_TOKENS = 8192` (`value:chef.reply.max_tokens`); `contextReplyLength` becomes `min(max(window - estimate, MIN), MAX)`. `askForContextReplyLength` already skips an explicit length, so CHEF-C-096.5 (16000 sent as set) holds by today's code. Nothing else changes: `generation-core.ts` already calls it for every round and the extra pass (`askReplyLength`), and `catalog.ts` already marks `mlx` and `mlx-vlm` (CHEF-C-097.13).
+- Entry points: send over HTTP on the engine-kind stub as `mlx` and as `mlx-vlm` (image attached), reading the recorded bodies; unit: `contextReplyLength` against the `chef_reply_length` vectors.
+
+### R18.3 CHEF-C-117: Stop closes the engine request (CHEF-C-094)
+
+What today's code does (run in this pass, R18.7): the turn's `ac.signal` reaches `fetch` with the log on or off, and on Node v26.13.1 aborting it closed the engine socket within 4 ms even with the `tee()`. What fails is the log side: `drainOpenAiSseForLog` rejects with an AbortError and `callChatUpstream`'s `drain.catch` finalizes the entry as `drain_error` "Failed to read the response for the request log." with no tokens; a Stop before the headers is finalized `engine_unreachable`. So CHEF-C-094.7 fails today; the "today keeps the connection open" negative control of CHEF-C-094.1 may not (CHEF-R18-SF-1).
+
+- `src/observability/request-log.ts` `drainOpenAiSseForLog`: optional `signal`. On abort it cancels its own reader (with the turn's cancel of the other branch, the tee cancels its source, so the close no longer depends on the runtime erroring the body; Node 18 on Android does not) and resolves with what it read so far and `stopped: true`, instead of rejecting. The gateway passes no signal and keeps today's behaviour.
+- `src/chat/chat-upstream.ts` `callChatUpstream`: passes `signal` to the drain; finalizes a stopped drain, and a `call()` rejected while `signal.aborted`, with the stopped note (shape and wording: CHEF-R18-SF-2) and the tokens read (count rule: CHEF-R18-SF-3); when `signal` is already aborted it starts no log entry and no fetch.
+- `src/chat/generation-core.ts`: `ac.signal.throwIfAborted()` before the extra pass's `callChatUpstream`. Today a Stop during the round's final flush still builds the extra pass and, with the log on, writes a log entry for a request that is never sent. Rounds already check at their top (577).
+- Entry points: `POST /api/v1/conversations/:id/messages`, `POST /api/v1/chat/stop`, `GET /api/v1/requests`, the settings write of `requestLog.enabled`, the engine-kind stub's recorded close time. Unit: the drain with an aborted signal.
+
+### R18.4 CHEF-C-115: notice wording (CHEF-C-098.11 to .13)
+
+- `web/src/screens/chat/chef-strings.ts`: `chef.reply.empty` becomes the spec's text exactly. No other change: `NoAnswerNotice.tsx` reads the key and the stored content stays `""`, so CHEF-C-098.12 and .13 hold by today's history builder (`chat-compaction.ts` `buildEngineMessages`).
+- Entry points: the reply view (`chat.message.assistant` > `chat.reply.text`) after a send and a reload; the next send's request body, with the chat created with `preserveThinking` off (.12) and on (.13).
+
+### R18.5 CHEF-C-116: silent-round figures (CHEF-C-099.7 to .9)
+
+- `src/chat/generation-core.ts`: a per-round `roundReported` flag, reset at each round's start and set when that round's stream carries `usage` or `timings`; not a turn-wide test of `finalUsage`, which an earlier tool round leaves set (vector tf-009). The extra pass reads its `usage`, `timings` and `prompt_progress` into locals of its own (today it reads only `usage`, for `onUsage`) and counts its streamed pieces.
+- `src/chat/reply-stats.ts`: new pure `keptFigures(lastRound, extraPass?)` mirroring `tools/reference/chef_turn_figures.py` `kept_request`: the extra pass's figures only when the last round reported neither usage nor timings and an extra pass ran. `replyStats` is unchanged; `speedFromTurnClock` stays false once an extra pass ran (tf-006 and tf-007 take speeds only from timings).
+- Entry points: send on the `mlx` stub (silent round, then an extra pass with and without timings), `GET /api/v1/conversations/:id`, the figures row and its tooltip after a reload. Unit: `keptFigures` with `replyStats` against tf-001 to tf-011.
+
+### R18.6 History checks (CHEF-C-001.3 to .6, CHEF-C-002.5, .6)
+
+No production code; the work is the commit discipline of R18.1. Existing history is fixed and is not rewritten: the chef commits that altered `turn-tool` (8c16368a), `generation.loop` (2edd9c69), `parser` and `generation-core` (8cb4c408), `boot-seam` (e1d89bf2), `mgch-chat-app.tsx` (f3b1734e) and `chat-routes.persist` (b37d5829) each name a CHEF criterion in their subject; whether their messages list the altered tests as CHEF-C-002.6 reads them is QA's call. CHEF-C-002.5's base is the parent of revision 18's test-only commit (6ed7ca88 if that commit sits directly on it).
+
+**Test IDs.** Existing only: `chat.composer.input`, `chat.composer.send`, `chat.message.assistant`, `chat.reply.text`. None added. **Screens.** No screen changes structure; the only page change is the notice's text.
+
+**Refactors this depends on.** None. CHEF-R18-RP-1 (log capture out of `callChatUpstream`) is recorded, not done.
+
+### R18.7 Run record (this step)
+
+- `git merge --ff-only fix/chef-web-typescript` failed; the worktree branch had no commits of its own and a clean tree, so `git reset --keep fix/chef-web-typescript`; HEAD 6ed7ca88.
+- `run_dexter.py chat-engine-fixes --target web-typescript --full`: implementation, revision 20, contract 21.
+- Two scratch scripts, not committed: a plain `fetch` with `tee()` against a local SSE server, and today's `callChatUpstream` (through the repository's `tsx`, request log on, a fake `requestLog`) against the same server. Aborting the signal: the server saw its socket close 4 ms after the abort, and the log entry was finalized `drain_error` with no tokens. Cancelling only the turn's branch, with no abort, left the socket open. Node v26.13.1; the daemon requires Node >= 22.13 and was not checked on 22.
+- No test suite, type check or lint was run. No criterion is claimed to pass.
 
 ## 0. Revision 15 (contract 16): reply length, empty replies, extra pass figures
 
@@ -500,6 +550,34 @@ The route-modules plan was not yet committed on `dexter/route-modules-web-typesc
    After CHEF's RP-32 and RP-34, the RTMD corpus cases they change must be updated as named differences (CHEF-PLAN-SF-3).
 
 ## Suspected bugs
+
+### Revision 18 sweep (CHEF-R18-SB-1 to CHEF-R18-SB-3)
+
+Swept: `callChatUpstream` and its log capture, `drainOpenAiSseForLog`, the Requests panel's row label, the round loop's and the extra pass's usage, timings and abort handling, `reply-length.ts`, `reply-stats.ts`, `chef-strings.ts`. None is fixed by revision 18's criteria. Nothing was run to reproduce them; each "Reproduce" is the proposed check.
+
+#### CHEF-R18-SB-1: A finished request with no status is shown as "pending" in the Requests panel
+
+- **Where:** `turbollm/web/src/screens/engines/RequestsPanel.tsx:68-69` (`entry.status === null ? 'pending' : …`).
+- **Today:** an entry finalized with `status: null` and an error (`engine_unreachable` from `callChatUpstream`, and after CHEF-C-117 a Stop before the headers) is labelled "pending" in grey for good; its error message is never shown in the row.
+- **Why it looks wrong:** the daemon treats the entry as finished (it has an error); the panel says it is still running.
+- **Reproduce:** stop the engine process, send a chat message with the request log on, open Engines > Requests: the row reads "pending".
+- **Severity:** low (developer panel). **Recommendation:** fix later; fix now only if the owner wants CHEF-C-094.7's before-headers case to read as stopped in the panel.
+
+#### CHEF-R18-SB-2: The request log's time to first token ignores mlx reasoning
+
+- **Where:** `turbollm/src/observability/request-log.ts:309-313` (`delta.content || delta.reasoning_content`).
+- **Today:** mlx-lm streams reasoning as `delta.reasoning`, which the chat loop reads (`reasoning_content ?? reasoning`) and the log does not, so a reasoning reply's logged TTFT is the time to its first answer token, or null when it has none.
+- **Why it looks wrong:** the log's TTFT for a request disagrees with the chat's own reading of the same stream.
+- **Reproduce:** `mlx` stub, `{reasoning: 300}` over 3 s then `{text: "Hi"}`; `GET /api/v1/requests`: `ttftMs` is about 3000, not the first chunk's time.
+- **Severity:** low. **Recommendation:** fix later (one more field in the drain; the gateway's live counter has the same gap).
+
+#### CHEF-R18-SB-3: A silent last round without an extra pass shows an earlier tool round's figures
+
+- **Where:** `turbollm/src/chat/generation-core.ts:438-439, 739-742` (`finalUsage` and `finalTimings` are turn-wide and never reset per round).
+- **Today:** round 1 calls a tool and reports usage 600/30; round 2 answers "Found." with no usage or timings. The reply shows `600+30 tokens`, round 1's figures, as the reply's.
+- **Why it looks wrong:** revision 18 says a tool round does not stand in for a silent last round when an extra pass ran (tf-009), yet the same silent round without an extra pass shows the tool round's figures, while tf-011 (no tool round) shows zeros. CHEF-C-099.6 pins "as today", so changing it alters a characterisation.
+- **Reproduce:** `llama-server` stub, round 1 `{call: web_search}` with usage 600/0/30, round 2 `{text: "Found."}` with none; read `stats.promptTokens`.
+- **Severity:** low (a figure). **Recommendation:** fix later as a new criterion, or intended; not in this revision.
 
 ### Revision 15 sweep (CHEF-R15-SB-1 to CHEF-R15-SB-7)
 

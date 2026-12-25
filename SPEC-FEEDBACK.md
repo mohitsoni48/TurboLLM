@@ -3029,3 +3029,26 @@ Raised while implementing plan section 0 on `fix/chef-web-typescript` (from f3b1
 
 - **CHEF-R15-SF-4** (a marked reply with no reasoning, tool call or text): no decision was given, so no code was written for it. Such a reply still meets today's `isEmptyFinish` and shows today's "This message is empty." card in `chat.reply.error`; the notice shows only where that card does not (every case the checks cover). Option (a) of SF-4 is a one-condition change in `MessageBubble.tsx`.
 - **CHEF-R15-SF-7** (a chat's `max_completion_tokens`): not decided; the request keeps today's handling of that key, and the context length is added under `max_tokens` beside it.
+
+## chat-engine-fixes · web-typescript · revision 18 plan (contract 21)
+
+Raised while planning revision 18 (plan section R18). No code written.
+
+### CHEF-R18-SF-1: Today's build may already close the engine connection on Stop (CHEF-C-094.1, inspect:chef-stop-abort-wiring)
+
+- **Claim in checks.md (Feasibility, revision 18):** with the request log on, Stop cancels only the turn's branch of the `tee()`, so the engine connection stays open; CHEF-C-094.1's negative control expects today's build to fail.
+- **Observed in this pass:** `callChatUpstream` passes the turn's signal to `fetch` with the log on too. Driving today's `callChatUpstream` (request log on) against a local SSE server and aborting the signal, the server saw its socket close 4 ms later (Node v26.13.1). What does fail today is the log entry: finalized as `drain_error` with no tokens and no stopped note (CHEF-C-094.7).
+- **Consequence:** CHEF-C-094.1 to .3 may pass on today's build, so a test-only commit's "fix tests fail on the parent" (CHEF-C-001.5) would not hold for them. The real-app run's engine that kept generating may be the engine still in prefill (the spec's own Assumption) or another runtime.
+- **Options:** (a) mark CHEF-C-094.1 to .3 as characterisation, keep CHEF-C-094.7 as the fix; (b) have the test author confirm on the daemon's shipped Node version first, then decide. **Recommendation:** (b), then (a) if it closes there too.
+
+### CHEF-R18-SF-2: How a stopped request is marked in the request log (CHEF-C-094.7, CHEF-C-117)
+
+- "Finished … and a note that the request was stopped" leaves open the entry's shape and the text a developer reads: the Requests panel row shows `error.message` when an error is set, else the status.
+- **Options:** (a) `status` as received (200) with `error: {code: 'stopped', message: 'Stopped.'}`: the row shows "Stopped." in the error colour; (b) `status` 200, no error, `finishReason: 'stopped'`: the row shows "200" in green, the note only in the detail view; (c) a new `stopped: true` field and a panel change. A Stop before the headers has no status, so (b) cannot apply to it and it would read "pending" today (CHEF-R18-SB-1).
+- **Recommendation:** (a), with the owner's wording.
+
+### CHEF-R18-SF-3: "Completion tokens up to Stop" when the engine sends usage only at the end (CHEF-C-094.7)
+
+- mlx-lm and llama-server send `usage` in the last chunk, which a stopped request never gets, so today's drain records 0.
+- **Options:** (a) count streamed content and reasoning deltas as tokens (one per chunk on mlx-lm and llama-server; approximate elsewhere), as the chat's own `outputPieces` fallback does; (b) record 0 and only the stopped note.
+- **Recommendation:** (a).
