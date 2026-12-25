@@ -1,102 +1,124 @@
-// inspect:chef-characterisation-commits and inspect:chef-suites-and-branch (CHEF-C-001.1, CHEF-C-001.2, CHEF-C-002.1,
-// CHEF-C-002.3, CHEF-C-100) as scripted checks QA can run at the branch head: they read the branch's history with git
-// (conventions in test-support/chef-history.ts). Two steps are heavy and run only when asked: running each change's
-// characterisation tests on the base (CHEF_HISTORY_RUN_BASE=1) and running both whole suites (CHEF_RUN_SUITES=1).
-// Before the changes are made the history holds no change commit, so CHEF-C-001.1 and CHEF-C-001.2 fail there.
+// inspect:chef-characterisation-commits and inspect:chef-suites-and-branch (CHEF-C-001.2 to CHEF-C-001.6, CHEF-C-002.3,
+// CHEF-C-002.5, CHEF-C-002.6, CHEF-C-100) as scripted checks QA can run at the branch head: they walk every commit
+// reachable from HEAD through every parent (conventions in test-support/chef-history.ts). Three steps run the suites and
+// only when asked: each change's new tests at its test-only commit's parent (CHEF_HISTORY_RUN_BASE=1, CHEF-C-001.3 and
+// CHEF-C-001.5) and both whole suites at HEAD and at the latest revision's base (CHEF_RUN_SUITES=1, CHEF-C-002.5).
+// Revision 18 retired CHEF-C-001.1 (replaced by CHEF-C-001.3 to .6) and CHEF-C-002.1 (replaced by CHEF-C-002.5 and .6),
+// whose first-parent walk from the nsfw-blur base could not see the rewritten chef commits. Before revision 18's
+// changes are made, its CHEF-C-001.5 checks fail: no change commit descends from its test-only commit.
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
-import { join } from 'node:path'
 import { describe, it } from 'node:test'
 import {
-  alteredExistingTestFiles,
   alteredTests,
   assertionStatements,
   CHANGE_ORDER,
-  chefBase,
-  chefHead,
   type Commit,
-  engineeringCriteria,
-  firstParentCommits,
+  chefCommits,
   fileAt,
-  fixCriteriaNamed,
   git,
   isAncestor,
   isChangeCommit,
-  isCharacterisationFile,
+  isCharacterisationTest,
+  isChefTest,
   isTestFile,
-  isTestOnlyCommit,
+  LATER_REVISIONS,
+  latestRevisionBase,
+  listedChanges,
   MAIN_BRANCH,
   MOVED_PARENT_TESTS,
   MOVED_WORKFLOW_TESTS,
-  namesAny,
+  newTests,
   NSFW_BLUR_BRANCH,
-  nsfwBlurTip,
-  REPO,
-  runOnBase,
+  noteListing,
+  outcomesAt,
+  PRE_REWRITE_REFS,
+  replacedByOwnersRevise,
+  revisionChange,
+  rewrittenCopies,
+  rewrittenCopy,
+  type TestOutcome,
   testBlocks,
 } from './test-support/chef-history'
 
-interface Change {
-  criterion: string
-  commits: Commit[]
-  /** Test-only commits before the change's first commit that name a criterion it serves. */
-  testOnly: Commit[]
+const RUN_BASE = process.env.CHEF_HISTORY_RUN_BASE !== '1' && 'heavy: set CHEF_HISTORY_RUN_BASE=1'
+const RUN_SUITES = process.env.CHEF_RUN_SUITES !== '1' && 'heavy: set CHEF_RUN_SUITES=1'
+const history = chefCommits()
+/** Revisions whose history is fixed and breaks a rule the checks state, reported as spec feedback rather than asserted
+ *  red: revision 15's only commit saying "Revision 15 (contract 16)", f3b1734e, also changes REFACTOR-PROPOSALS.md, so
+ *  it is not test-only, and its other test commit b37d5829 comes after the change commits (CHEF-R18-TA-SF-2). */
+const FIXED_HISTORY_DEFECTS: Record<number, string> = {
+  15: "CHEF-R18-TA-SF-2: revision 15's test commit f3b1734e also changes REFACTOR-PROPOSALS.md, so it is not test-only",
 }
 
-/** The listed changes found in the history, in history order. */
-function changes(history: Commit[]): Change[] {
-  const found: Change[] = []
-  history.forEach((commit, index) => {
-    if (!isChangeCommit(commit)) return
-    const [criterion] = engineeringCriteria(commit.message)
-    const last = found[found.length - 1]
-    if (last && last.criterion === criterion) {
-      last.commits.push(commit)
-      return
-    }
-    const serves = CHANGE_ORDER.find((c) => c.criterion === criterion)?.serves ?? []
-    const testOnly = history.slice(0, index).filter((c) => isTestOnlyCommit(c) && namesAny(c.message, [criterion ?? '<none>', ...serves]))
-    found.push({ criterion: criterion ?? `<no CHEF-C-1nn in ${commit.hash.slice(0, 8)}>`, commits: [commit], testOnly })
-  })
-  return found
+/** The outcomes of the tests `commit` adds or changes, run at its parent with its test files laid over it. */
+function newTestOutcomesAtParent(commit: Commit): TestOutcome[] {
+  const files = commit.files.filter((path) => isTestFile(path) && fileAt(commit.hash, path) !== null)
+  const titles = new Map(files.map((path) => [path, new Set(newTests(path, commit))]))
+  return outcomesAt(commit.parent, { overlay: commit, testFiles: files }).filter((o) => titles.get(o.file)?.has(o.title))
 }
 
 describe('inspect:chef-characterisation-commits', () => {
-  const base = chefBase()
-  const history = firstParentCommits(base)
+  it('CHEF-C-001.3 every listed change has a change commit reachable from HEAD through any parent, and before its first change commit a test-only commit naming it', () => {
+    const found = listedChanges(history)
 
-  it('CHEF-C-001.1 every listed change, in CHEF-C-100 order, has a test-only commit before it naming what it serves', () => {
-    const found = changes(history)
-    assert.deepEqual(found.map((c) => c.criterion), CHANGE_ORDER.map((c) => c.criterion), 'the change commits name CHEF-C-100\'s changes in its order')
-    for (const change of found) {
-      assert.ok(change.testOnly.length > 0, `${change.criterion}: a test-only commit before ${change.commits[0].hash.slice(0, 8)} names a criterion it serves`)
-      const characterisation = change.testOnly.flatMap((c) => c.files.filter(isCharacterisationFile))
-      assert.ok(characterisation.length > 0, `${change.criterion}: its test-only commits add characterisation tests`)
+    assert.deepEqual(found.map((c) => c.criterion), CHANGE_ORDER.map((c) => c.criterion), "every change of CHEF-C-100's list has a change commit")
+    for (const change of found) assert.ok(change.testOnly.length > 0, `${change.criterion}: a test-only commit before ${change.commits[0].hash.slice(0, 8)} names it or what it serves`)
+  })
+
+  it("CHEF-C-001.3 each listed change has a test-only commit before it whose new tests all pass at that commit's parent (CHEF_HISTORY_RUN_BASE=1)", { skip: RUN_BASE }, () => {
+    for (const change of listedChanges(history)) {
+      const passing = change.testOnly.some((commit) => newTestOutcomesAtParent(commit).every((o) => o.passed))
+      assert.ok(passing, `${change.criterion}: no test-only commit before it has new tests that all pass at its parent`)
     }
   })
 
-  it('CHEF-C-001.1 each change\'s characterisation tests pass on the base commit (CHEF_HISTORY_RUN_BASE=1)', { skip: process.env.CHEF_HISTORY_RUN_BASE !== '1' && 'heavy: set CHEF_HISTORY_RUN_BASE=1' }, () => {
-    const found = changes(history)
-    assert.equal(found.length, CHANGE_ORDER.length, 'every listed change is in the history')
-    for (const change of found) {
-      const lastTestOnly = change.testOnly[change.testOnly.length - 1]
-      const files = [...new Set(change.testOnly.flatMap((c) => c.files.filter(isCharacterisationFile)))]
-      assert.deepEqual(runOnBase(base, lastTestOnly.hash, files), [], `${change.criterion}: characterisation tests on the base ${base.slice(0, 8)}`)
-    }
+  it("CHEF-C-001.4 the first change commits come in CHEF-C-100's order, each descending from the one before; a later commit of a change already begun counts with that change", () => {
+    const found = listedChanges(history)
+    assert.deepEqual(found.map((c) => c.criterion), CHANGE_ORDER.map((c) => c.criterion), 'precondition: every listed change is in the history')
+
+    found.slice(1).forEach((change, index) => {
+      const before = found[index]
+      assert.ok(isAncestor(before.commits[0].hash, change.commits[0].hash), `${change.criterion}'s first change commit ${change.commits[0].hash.slice(0, 8)} descends from ${before.criterion}'s ${before.commits[0].hash.slice(0, 8)}`)
+    })
+    const workflowPath = found.find((c) => c.criterion === 'CHEF-C-107')
+    assert.ok(workflowPath && workflowPath.commits.length > 1, 'the CHEF-C-107 completion commit is grouped with its change')
   })
+
+  for (const { revision, changes } of LATER_REVISIONS) {
+    for (const criterion of changes) {
+      const todo = FIXED_HISTORY_DEFECTS[revision]
+      it(`CHEF-C-001.5 revision ${revision} ${criterion} has a change commit reachable from HEAD that descends from a test-only commit of revision ${revision} naming it`, todo ? { todo } : {}, () => {
+        const { testOnly, commits } = revisionChange(history, revision, criterion)
+
+        assert.ok(testOnly.length > 0, `no test-only commit says "Revision ${revision} (contract …)" and names ${criterion}`)
+        assert.ok(commits.length > 0, `no change commit naming ${criterion} descends from revision ${revision}'s test-only commit ${testOnly[0]?.hash.slice(0, 8)}`)
+      })
+
+      it(`CHEF-C-001.5 revision ${revision} ${criterion}: at its test-only commit's parent its fix tests fail and its characterisation tests pass (CHEF_HISTORY_RUN_BASE=1)`, { skip: RUN_BASE, ...(todo ? { todo } : {}) }, () => {
+        const { testOnly } = revisionChange(history, revision, criterion)
+        assert.ok(testOnly.length > 0, `precondition: a test-only commit of revision ${revision} names ${criterion}`)
+        for (const commit of testOnly) {
+          const outcomes = newTestOutcomesAtParent(commit)
+          const wrong = outcomes.filter((o) => o.passed !== isCharacterisationTest(o.file, o.title))
+          assert.deepEqual(wrong.map((o) => `${o.file}: ${o.title} ${o.passed ? 'passes' : 'fails'}`), [], `${commit.hash.slice(0, 8)} at its parent`)
+        }
+      })
+    }
+  }
+
+  for (const ref of PRE_REWRITE_REFS) {
+    it(`CHEF-C-001.6 ${ref} is read as exactly one commit reachable from HEAD with its tree, author date and message`, () => {
+      assert.equal(rewrittenCopies(ref).length, 1)
+    })
+  }
 
   it('CHEF-C-001.2 every characterisation test a change alters is listed in its notes with a CHEF fix criterion ID', () => {
-    const found = changes(history)
-    assert.ok(found.length > 0, 'the history holds the listed changes to inspect')
-    const characterisationFiles = new Set(history.filter(isTestOnlyCommit).flatMap((c) => c.files.filter(isCharacterisationFile)))
-    for (const change of found) {
-      for (const commit of change.commits) {
-        for (const path of commit.files.filter((f) => characterisationFiles.has(f))) {
-          for (const title of alteredTests(path, `${commit.hash}^`, commit.hash)) {
-            const note = commit.message.split('\n').find((line) => line.includes(title))
-            assert.ok(note, `${commit.hash.slice(0, 8)} (${change.criterion}) alters "${title}" in ${path} and its notes do not list it`)
-            assert.ok(fixCriteriaNamed(note).length > 0, `${commit.hash.slice(0, 8)}: the note for "${title}" names no CHEF fix criterion: ${note}`)
-          }
+    const changeCommits = history.filter(isChangeCommit)
+    assert.ok(changeCommits.length > 0, 'the history holds the changes to inspect')
+    for (const commit of changeCommits) {
+      for (const path of commit.alteredOrRemoved.filter(isTestFile)) {
+        for (const title of alteredTests(path, commit.parent, commit.hash).filter((t) => isCharacterisationTest(path, t))) {
+          assert.ok(noteListing(commit.message, title), `${commit.hash.slice(0, 8)} alters the characterisation test "${title}" in ${path} and no note lists it with a CHEF fix criterion ID`)
         }
       }
     }
@@ -104,27 +126,36 @@ describe('inspect:chef-characterisation-commits', () => {
 })
 
 describe('inspect:chef-suites-and-branch', () => {
-  it('CHEF-C-002.1 no existing test file is altered other than characterisation tests listed under CHEF-C-001.2 and the two moved parent tests', () => {
-    const base = chefBase()
-    const history = firstParentCommits(base)
-    const listed = new Set(
-      history.filter(isChangeCommit).flatMap((commit) => commit.files.filter((path) => isTestFile(path) && alteredTests(path, `${commit.hash}^`, commit.hash).every((title) => commit.message.includes(title)))),
-    )
-    const altered = alteredExistingTestFiles(base).filter((path) => !MOVED_PARENT_TESTS.includes(path) && !listed.has(path))
-    assert.deepEqual(altered, [], `existing test files altered or removed since ${base.slice(0, 8)}`)
+  it('CHEF-C-002.5 every CHEF test passes at HEAD, and every other test that fails at HEAD also fails at the base of the latest revision\'s work (CHEF_RUN_SUITES=1)', { skip: RUN_SUITES }, () => {
+    const key = (o: TestOutcome) => `${o.file} > ${o.title}`
+    const atHead = outcomesAt('HEAD')
+    const failingAtBase = new Set(outcomesAt(latestRevisionBase(history)).filter((o) => !o.passed).map(key))
+
+    assert.deepEqual(atHead.filter((o) => isChefTest(o) && !o.passed).map(key), [], 'CHEF tests failing at HEAD')
+    assert.deepEqual(atHead.filter((o) => !isChefTest(o) && !o.passed && !failingAtBase.has(key(o))).map(key), [], 'other tests failing at HEAD that pass at the base')
   })
 
-  it('CHEF-C-002.1 the daemon and web test suites pass at the branch head (CHEF_RUN_SUITES=1)', { skip: process.env.CHEF_RUN_SUITES !== '1' && 'heavy: set CHEF_RUN_SUITES=1' }, () => {
-    execFileSync('npm', ['test'], { cwd: join(REPO, 'turbollm'), stdio: 'inherit' })
-    execFileSync('npx', ['vitest', 'run'], { cwd: join(REPO, 'turbollm/web'), stdio: 'inherit' })
+  it('CHEF-C-002.6 no chat-engine-fixes commit alters or removes an existing test file other than as its notes, the moved parent tests, the feature\'s own files or an owner\'s revise allow', () => {
+    const featureFiles = new Set(history.flatMap((c) => c.added).filter(isTestFile))
+    const violations = history.flatMap((commit) =>
+      commit.alteredOrRemoved
+        .filter((path) => isTestFile(path) && !MOVED_PARENT_TESTS.includes(path) && !featureFiles.has(path))
+        .flatMap((path) =>
+          alteredTests(path, commit.parent, commit.hash)
+            .filter((title) => !noteListing(commit.message, title) && !replacedByOwnersRevise(commit.message, title))
+            .map((title) => `${commit.hash.slice(0, 8)} ${path} "${title}"`),
+        ),
+    )
+
+    assert.deepEqual(violations, [])
   })
 
   it('CHEF-C-002.3 the branch descends from the media-generation nsfw-blur branch of the web target and none of its commits is on main', () => {
-    const head = chefHead()
-    const nsfwBlur = nsfwBlurTip(head)
-    assert.ok(isAncestor(nsfwBlur, head), `${head.slice(0, 8)} descends from ${NSFW_BLUR_BRANCH} (${nsfwBlur.slice(0, 8)} in its history)`)
-    const own = Number(git('rev-list', '--count', `${nsfwBlur}..${head}`))
-    const notOnMain = Number(git('rev-list', '--count', `${nsfwBlur}..${head}`, '--not', MAIN_BRANCH))
+    const nsfwBlur = rewrittenCopy(NSFW_BLUR_BRANCH)
+    const own = Number(git('rev-list', '--count', `${nsfwBlur}..HEAD`))
+    const notOnMain = Number(git('rev-list', '--count', `${nsfwBlur}..HEAD`, '--not', MAIN_BRANCH))
+
+    assert.ok(isAncestor(nsfwBlur, 'HEAD'), `HEAD descends from ${NSFW_BLUR_BRANCH} (${nsfwBlur.slice(0, 8)})`)
     assert.ok(own > 0, 'the branch holds commits of its own')
     assert.equal(notOnMain, own, `${own - notOnMain} of the branch's commits are reachable from ${MAIN_BRANCH}`)
   })

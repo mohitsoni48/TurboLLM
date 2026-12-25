@@ -2,7 +2,8 @@
 // through the real send route on the engine-kind stub (mlx for a short-default engine, llama-server for one that is
 // not, the linked host for `linked_host`) with the case's Settings Max response tokens and chat max tokens, and the
 // recorded request asks for the case's rule: the explicit value, the context rule applied to that request's own prompt
-// estimate, or no length. The context rule's arithmetic is checked with the case's own window and estimate against
+// estimate (raised to value:chef.reply.min_tokens, then lowered to value:chef.reply.max_tokens since revision 18), or no
+// length. The context rule's arithmetic is checked with the case's own window and estimate against
 // `contextReplyLength` of `src/chat/reply-length.ts` (seam plan section 0.3). A title, compaction, routine or
 // extension case keeps today's request (rl-014 to rl-016, rl-018).
 import assert from 'node:assert/strict'
@@ -38,6 +39,7 @@ interface ReplyLengthExpect {
 
 const CASES = chefCases<ReplyLengthInput, ReplyLengthExpect>('chef_reply_length')
 const MIN_TOKENS = chefValue('chef.reply.min_tokens')
+const MAX_TOKENS = chefValue('chef.reply.max_tokens')
 
 type ContextReplyLength = (contextWindow: number, promptEstimate: number) => number
 
@@ -91,8 +93,8 @@ describe('vector chef_reply_length', () => {
       else if (c.expect.rule === 'today') assert.equal(asked, null, 'no reply length is asked')
       else {
         assert.notEqual(asked, null, 'the request names a reply length (the base names none)')
-        assert.ok((asked ?? 0) >= MIN_TOKENS, `the request asks for at least value:chef.reply.min_tokens, not ${asked}`)
-        assert.equal(asked, await contextLengthFor(body, c.input.context_window, MIN_TOKENS), "the context rule on the request's own prompt estimate")
+        assert.ok((asked ?? 0) >= MIN_TOKENS && (asked ?? 0) <= MAX_TOKENS, `the request asks for value:chef.reply.min_tokens to value:chef.reply.max_tokens, not ${asked}`)
+        assert.equal(asked, await contextLengthFor(body, c.input.context_window, { minimum: MIN_TOKENS, ceiling: MAX_TOKENS }), "the context rule on the request's own prompt estimate")
         assert.equal((await contextReplyLength())(c.input.context_window, c.input.prompt_estimate), c.expect.max_tokens, "the context rule on the case's window and estimate")
       }
     })
