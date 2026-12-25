@@ -455,9 +455,9 @@ test('a turn stopped mid-reply reports the cached prompt tokens the engine strea
   }
 })
 
-// CHEF-C-099.1 (CHEF-C-116) changes this test's outcome: the stopped extra pass's prompt progress no longer replaces the
-// figures of the round before it.
-test('CHEF-C-099.1 a final-answer pass stopped mid-reply keeps the prompt and cache figures of the round before it', async () => {
+// CHEF-C-099.7 (CHEF-C-116, revision 18) sets this test's outcome: the round before the extra pass reported only prompt
+// progress, neither usage nor timings, so the stopped extra pass's prompt-progress figures are the ones kept.
+test('CHEF-C-099.7 a final-answer pass stopped mid-reply after a round with no usage and no timings keeps the extra pass\'s prompt and cache figures', async () => {
   const h = mkHarness()
   let requests = 0
   const f = fakeUpstream(async (c) => {
@@ -484,8 +484,8 @@ test('CHEF-C-099.1 a final-answer pass stopped mid-reply keeps the prompt and ca
     await done
     const row = h.store.getMessage(seeded.assistantMsg.id)!
     assert.equal(requests, 2)
-    assert.equal(row.stats.promptTokens, 100)
-    assert.equal(row.stats.cachedTokens, 0)
+    assert.equal(row.stats.promptTokens, 150)
+    assert.equal(row.stats.cachedTokens, 120)
   } finally {
     f.restore()
     h.cleanup()
