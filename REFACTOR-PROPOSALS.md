@@ -3402,3 +3402,23 @@ Status of RTMD-IMPL-CX-RP-1 after the integration: the Code (`readCodeBody`), ex
 - **Size and risk:** one test support file; every engine-kind test uses it.
 - **Blocks this feature?** no.
 
+
+## CHEF-R18-IMPL-RP-1: The request log's copy of a non-streamed chat request cannot be cancelled by Stop
+
+- **Where:** `turbollm/src/chat/chat-upstream.ts` `callChatUpstream`, the `stream !== true` branch (`new Response(b).text()`).
+- **Problem:** the streamed copy now takes the turn's signal and cancels itself on Stop (CHEF-C-117), but the non-streamed copy is read whole with `text()`, which has no signal; on a runtime that does not error an aborted fetch's body (Node 18 on Android, CHEF-R18-SF-1) that copy keeps the engine body open. Its JSON parse also swallows a non-JSON body in an empty `catch` (logs status and timing only), the hidden-failure pattern.
+- **Evidence:** today only callers that pass `d` with `stream: false` reach it (title, memory and compaction requests), which a chat Stop does not abort, so no user-visible case is known; a future non-streamed chat turn with the log on would hold the engine request after Stop.
+- **Proposal:** fold it into CHEF-R18-RP-1's `RequestLogCapture`: one reader-based copy for both shapes that takes the signal, and a parse result that says "not JSON" instead of an empty catch.
+- **Safety net:** a unit test of the copy with an open body and an aborted signal (the drain test of CHEF-C-117 as a model), and the request-log tests of chat.
+- **Size and risk:** one function; small.
+- **Blocks this feature?** no.
+
+## CHEF-R18-IMPL-RP-2: The extra pass fills its figures through a mutating reader
+
+- **Where:** `turbollm/src/chat/reply-stats.ts` `readPassFigures`; `turbollm/src/chat/generation-core.ts` extra pass (the `passFigures` record).
+- **Problem:** the extra pass is a second copy of the round's stream reader (CHEF-R15-RP-1), so revision 18 had to give it its own figures record, filled chunk by chunk by a function that mutates its argument, beside the round's turn-wide `let`s (`finalUsage`, `finalTimings`, `lastPromptTotal`, `lastPromptCached`, `roundReported`).
+- **Evidence:** two places read usage, timings and prompt progress from a chunk; a field added to one (CHEF-R18-SB-2's `delta.reasoning`) is easily missed in the other.
+- **Proposal:** with CHEF-R15-RP-1's single stream reader, each request returns an immutable `RequestFigures` (usage, timings, prompt progress, pieces, reported), and `keptFigures` picks between the last round's and the extra pass's.
+- **Safety net:** `chef-turn-figures.test.ts` (tf-001 to tf-010), `chat-routes.persist.test.ts` figures tests.
+- **Size and risk:** `generation-core.ts` (RP-27 area); medium.
+- **Blocks this feature?** no.

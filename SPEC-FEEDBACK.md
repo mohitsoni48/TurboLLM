@@ -3077,3 +3077,17 @@ Raised while writing revision 18's failing tests.
 - **Options:** (a) the owner accepts the repository's proposal and feedback documents in a test-only commit (the history checks then read f3b1734e as test-only); (b) revision 15's CHEF-C-001.5 is accepted as failing on fixed history.
 - **Test meanwhile:** the revision 15 CHEF-C-001.5 tests of `src/chat/test/chef-history.test.ts` are marked `todo` with this ID. Revision 18 keeps its documents in a separate docs commit after its test-only commit.
 
+
+## chat-engine-fixes · web-typescript · revision 18 implementer (contract 21)
+
+Raised while building revision 18 (change commits for CHEF-C-114 to CHEF-C-117).
+
+### CHEF-R18-IMPL-SF-1: the revision 15 persistence test of CHEF-C-099.1 contradicts revision 18's CHEF-C-116 (block)
+
+- **Test:** `turbollm/src/chat/chat-routes.persist.test.ts`, "CHEF-C-099.1 a final-answer pass stopped mid-reply keeps the prompt and cache figures of the round before it". Its round streams `prompt_progress` {total 100, cache 0}, reasoning and `finish_reason: stop`, with no `usage` and no `timings`; the extra pass streams `prompt_progress` {total 150, cache 120} and text, then the turn is stopped. It expects `promptTokens` 100 and `cachedTokens` 0 (the round's).
+- **Spec at contract 21:** CHEF-C-116: "unless the kept round reported neither usage nor timings, in which case the extra pass's usage, timings and prompt-progress figures are kept instead"; the reference `chef_turn_figures.py` `kept_request` tests only `usage` and `timings`. That round reported neither, so the spec keeps the extra pass's figures: 150 and 120. The test was written for revision 15 and was not updated with revision 18's tests (98b374b5); it passes at 31ab3667 and fails at 18569e21 (`150 !== 100`), the only failure in the chef suites after the change.
+- **Options:**
+  - (a) The spec stands: the test author updates the test to the extra pass's 150 and 120 (or to a round that reports usage), in a commit whose notes list it with CHEF-C-099.7. No code change.
+  - (b) The owner revises CHEF-C-116 so a round's `prompt_progress` counts as reporting figures: the round is kept here (100, 0) and a silent round with prompt progress but no usage never takes the extra pass's figures. One line in `generation-core.ts` (set `roundReported` on a `prompt_progress` chunk); the reference and vectors gain a prompt-progress input.
+- **Recommendation:** (a). A round that reported only its prompt progress has no generated-token or speed figures of its own, which is the case revision 18 meant to fix.
+- **Meanwhile:** the code follows the spec as written (option a); the test is read-only for the implementer and still fails.
