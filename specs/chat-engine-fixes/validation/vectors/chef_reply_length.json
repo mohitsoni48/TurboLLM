@@ -1,6 +1,6 @@
 {
  "function": "chef_reply_length",
- "description": "The reply length a daemon request asks the engine for (CHEF-C-096, CHEF-C-097, CHEF-C-114): the user's explicit max tokens as today; else, for a chat conversation turn on a local short-default engine, the context window minus the request's prompt estimate, at least value:chef.reply.min_tokens; else today's request.",
+ "description": "The reply length a daemon request asks the engine for (CHEF-C-096, CHEF-C-097, CHEF-C-114): the user's explicit max tokens as today, never capped; else, for a chat conversation turn on a local short-default engine, the context window minus the request's prompt estimate, at least value:chef.reply.min_tokens and at most value:chef.reply.max_tokens; else today's request.",
  "cases": [
   {
    "id": "rl-001",
@@ -99,7 +99,7 @@
   },
   {
    "id": "rl-006",
-   "note": "CHEF-C-096 a chat value of 0 is no chat value; Settings 0 is unlimited",
+   "note": "CHEF-C-096 a chat value of 0 is no chat value; Settings 0 is unlimited, so the context rule applies and the ceiling caps it",
    "input": {
     "request": "chat_turn",
     "engine": {
@@ -113,12 +113,12 @@
    },
    "expect": {
     "rule": "context",
-    "max_tokens": 40460
+    "max_tokens": 8192
    }
   },
   {
    "id": "rl-007",
-   "note": "CHEF-C-097.1 context window 40960 minus the prompt estimate",
+   "note": "CHEF-C-097.8 context window 40960 minus the prompt estimate is above the ceiling: value:chef.reply.max_tokens",
    "input": {
     "request": "chat_turn",
     "engine": {
@@ -132,7 +132,7 @@
    },
    "expect": {
     "rule": "context",
-    "max_tokens": 39726
+    "max_tokens": 8192
    }
   },
   {
@@ -213,7 +213,7 @@
   },
   {
    "id": "rl-012",
-   "note": "CHEF-C-097.3 second request holding a tool result: the larger estimate gives a smaller length",
+   "note": "CHEF-C-097.12 window 40960, second request holding a tool result and the tool definitions: still the ceiling",
    "input": {
     "request": "chat_turn",
     "engine": {
@@ -227,12 +227,12 @@
    },
    "expect": {
     "rule": "context",
-    "max_tokens": 37726
+    "max_tokens": 8192
    }
   },
   {
    "id": "rl-013",
-   "note": "CHEF-C-097.4 extra pass: window minus its own prompt estimate",
+   "note": "CHEF-C-097.12 window 40960, the extra pass's own estimate: still the ceiling",
    "input": {
     "request": "chat_turn",
     "engine": {
@@ -246,7 +246,7 @@
    },
    "expect": {
     "rule": "context",
-    "max_tokens": 37660
+    "max_tokens": 8192
    }
   },
   {
@@ -361,6 +361,215 @@
    "expect": {
     "rule": "explicit",
     "max_tokens": 100
+   }
+  },
+  {
+   "id": "rl-020",
+   "note": "CHEF-C-096.5 window 40960, Settings 16000, no chat value: 16000, the ceiling does not cap an explicit length",
+   "input": {
+    "request": "chat_turn",
+    "engine": {
+     "short_default": true,
+     "linked_host": false
+    },
+    "settings_max": 16000,
+    "chat_max": null,
+    "context_window": 40960,
+    "prompt_estimate": 500
+   },
+   "expect": {
+    "rule": "explicit",
+    "max_tokens": 16000
+   }
+  },
+  {
+   "id": "rl-021",
+   "note": "CHEF-C-096.5 a chat value above the ceiling with Settings 0 is sent as set",
+   "input": {
+    "request": "chat_turn",
+    "engine": {
+     "short_default": true,
+     "linked_host": false
+    },
+    "settings_max": 0,
+    "chat_max": 20000,
+    "context_window": 40960,
+    "prompt_estimate": 500
+   },
+   "expect": {
+    "rule": "explicit",
+    "max_tokens": 20000
+   }
+  },
+  {
+   "id": "rl-022",
+   "note": "CHEF-C-097.9 window 12288, estimate 6000: 6288, between the floor and the ceiling",
+   "input": {
+    "request": "chat_turn",
+    "engine": {
+     "short_default": true,
+     "linked_host": false
+    },
+    "settings_max": 0,
+    "chat_max": null,
+    "context_window": 12288,
+    "prompt_estimate": 6000
+   },
+   "expect": {
+    "rule": "context",
+    "max_tokens": 6288
+   }
+  },
+  {
+   "id": "rl-023",
+   "note": "CHEF-C-097 boundary: window minus estimate equal to the ceiling",
+   "input": {
+    "request": "chat_turn",
+    "engine": {
+     "short_default": true,
+     "linked_host": false
+    },
+    "settings_max": 0,
+    "chat_max": null,
+    "context_window": 12288,
+    "prompt_estimate": 4096
+   },
+   "expect": {
+    "rule": "context",
+    "max_tokens": 8192
+   }
+  },
+  {
+   "id": "rl-024",
+   "note": "CHEF-C-097 boundary: one above the ceiling is lowered to it",
+   "input": {
+    "request": "chat_turn",
+    "engine": {
+     "short_default": true,
+     "linked_host": false
+    },
+    "settings_max": 0,
+    "chat_max": null,
+    "context_window": 12288,
+    "prompt_estimate": 4095
+   },
+   "expect": {
+    "rule": "context",
+    "max_tokens": 8192
+   }
+  },
+  {
+   "id": "rl-025",
+   "note": "CHEF-C-097 boundary: one below the ceiling is kept",
+   "input": {
+    "request": "chat_turn",
+    "engine": {
+     "short_default": true,
+     "linked_host": false
+    },
+    "settings_max": 0,
+    "chat_max": null,
+    "context_window": 12288,
+    "prompt_estimate": 4097
+   },
+   "expect": {
+    "rule": "context",
+    "max_tokens": 8191
+   }
+  },
+  {
+   "id": "rl-026",
+   "note": "CHEF-C-097.10 window 12288, second request with the tool result and tool definitions estimated at 7000: 5288",
+   "input": {
+    "request": "chat_turn",
+    "engine": {
+     "short_default": true,
+     "linked_host": false
+    },
+    "settings_max": 0,
+    "chat_max": null,
+    "context_window": 12288,
+    "prompt_estimate": 7000
+   },
+   "expect": {
+    "rule": "context",
+    "max_tokens": 5288
+   }
+  },
+  {
+   "id": "rl-027",
+   "note": "CHEF-C-097.11 window 12288, extra pass with no tool definitions estimated at 6500: 5788 (no order against the second request is implied)",
+   "input": {
+    "request": "chat_turn",
+    "engine": {
+     "short_default": true,
+     "linked_host": false
+    },
+    "settings_max": 0,
+    "chat_max": null,
+    "context_window": 12288,
+    "prompt_estimate": 6500
+   },
+   "expect": {
+    "rule": "context",
+    "max_tokens": 5788
+   }
+  },
+  {
+   "id": "rl-028",
+   "note": "CHEF-C-097.13 short-default vision kind, window 40960, an attached image adds nothing to the estimate: the ceiling",
+   "input": {
+    "request": "chat_turn",
+    "engine": {
+     "short_default": true,
+     "linked_host": false
+    },
+    "settings_max": 0,
+    "chat_max": null,
+    "context_window": 40960,
+    "prompt_estimate": 120
+   },
+   "expect": {
+    "rule": "context",
+    "max_tokens": 8192
+   }
+  },
+  {
+   "id": "rl-029",
+   "note": "CHEF-C-097.2 the floor still wins over the ceiling's rule: window 12288, estimate 11000",
+   "input": {
+    "request": "chat_turn",
+    "engine": {
+     "short_default": true,
+     "linked_host": false
+    },
+    "settings_max": 0,
+    "chat_max": null,
+    "context_window": 12288,
+    "prompt_estimate": 11000
+   },
+   "expect": {
+    "rule": "context",
+    "max_tokens": 2048
+   }
+  },
+  {
+   "id": "rl-030",
+   "note": "CHEF-C-096.4 an engine that is not short-default gets no ceiling and no length, window 40960",
+   "input": {
+    "request": "chat_turn",
+    "engine": {
+     "short_default": false,
+     "linked_host": false
+    },
+    "settings_max": 0,
+    "chat_max": null,
+    "context_window": 40960,
+    "prompt_estimate": 500
+   },
+   "expect": {
+    "rule": "today",
+    "max_tokens": null
    }
   }
  ]

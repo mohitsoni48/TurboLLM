@@ -1,6 +1,6 @@
 {
  "function": "chef_turn_figures",
- "description": "The usage figures stored and shown for a chat reply (CHEF-C-099, CHEF-C-116): the last round's before the extra pass by today's rules; the total time covers the whole turn.",
+ "description": "The usage figures stored and shown for a chat reply (CHEF-C-099, CHEF-C-116): the last round's before the extra pass by today's rules, or the extra pass's when that round reported neither usage nor timings; the total time covers the whole turn.",
  "cases": [
   {
    "id": "tf-001",
@@ -225,6 +225,210 @@
     "context_used": 1412,
     "total_ms_at_least": 14200,
     "shown": "900+512 tokens"
+   }
+  },
+  {
+   "id": "tf-006",
+   "note": "CHEF-C-099.7 CHEF-C-099.8 the round streamed only reasoning and reported no usage and no timings: the extra pass's figures (today: 0+0 tokens, context 0)",
+   "input": {
+    "rounds": [
+     {
+      "usage": null,
+      "timings": null,
+      "duration_ms": 30000
+     }
+    ],
+    "extra_pass": {
+     "usage": {
+      "prompt_tokens": 950,
+      "completion_tokens": 40,
+      "cached_tokens": 900
+     },
+     "timings": null,
+     "duration_ms": 2000
+    }
+   },
+   "expect": {
+    "prompt_tokens": 950,
+    "generated_tokens": 40,
+    "cached_tokens": 900,
+    "generation_tps": null,
+    "prompt_tps": null,
+    "context_used": 990,
+    "total_ms_at_least": 32000,
+    "shown": "950+40 tokens"
+   }
+  },
+  {
+   "id": "tf-007",
+   "note": "CHEF-C-099.7 the same with the extra pass's timings: its speeds are kept too",
+   "input": {
+    "rounds": [
+     {
+      "usage": null,
+      "timings": null,
+      "duration_ms": 30000
+     }
+    ],
+    "extra_pass": {
+     "usage": {
+      "prompt_tokens": 950,
+      "completion_tokens": 40,
+      "cached_tokens": 900
+     },
+     "timings": {
+      "prompt_n": 50,
+      "predicted_n": 40,
+      "predicted_per_second": 20.0,
+      "prompt_per_second": 150.0
+     },
+     "duration_ms": 2000
+    }
+   },
+   "expect": {
+    "prompt_tokens": 950,
+    "generated_tokens": 40,
+    "cached_tokens": 900,
+    "generation_tps": 20.0,
+    "prompt_tps": 150.0,
+    "context_used": 990,
+    "total_ms_at_least": 32000,
+    "shown": "950+40 tokens"
+   }
+  },
+  {
+   "id": "tf-008",
+   "note": "CHEF-C-116 boundary: a round that reported timings but no usage keeps its own figures",
+   "input": {
+    "rounds": [
+     {
+      "usage": null,
+      "timings": {
+       "prompt_n": 700,
+       "predicted_n": 300,
+       "predicted_per_second": 30.0,
+       "prompt_per_second": 200.0
+      },
+      "duration_ms": 5000
+     }
+    ],
+    "extra_pass": {
+     "usage": {
+      "prompt_tokens": 950,
+      "completion_tokens": 40,
+      "cached_tokens": 900
+     },
+     "timings": {
+      "prompt_n": 50,
+      "predicted_n": 40,
+      "predicted_per_second": 20.0,
+      "prompt_per_second": 150.0
+     },
+     "duration_ms": 2000
+    }
+   },
+   "expect": {
+    "prompt_tokens": 700,
+    "generated_tokens": 300,
+    "cached_tokens": 0,
+    "generation_tps": 30.0,
+    "prompt_tps": 200.0,
+    "context_used": 0,
+    "total_ms_at_least": 7000,
+    "shown": "700+300 tokens"
+   }
+  },
+  {
+   "id": "tf-009",
+   "note": "CHEF-C-116 boundary: a tool round reported usage, the last round reported nothing: the extra pass's, not the tool round's",
+   "input": {
+    "rounds": [
+     {
+      "usage": {
+       "prompt_tokens": 600,
+       "completion_tokens": 30,
+       "cached_tokens": 0
+      },
+      "timings": null,
+      "duration_ms": 1000
+     },
+     {
+      "usage": null,
+      "timings": null,
+      "duration_ms": 30000
+     }
+    ],
+    "extra_pass": {
+     "usage": {
+      "prompt_tokens": 950,
+      "completion_tokens": 40,
+      "cached_tokens": 900
+     },
+     "timings": null,
+     "duration_ms": 2000
+    }
+   },
+   "expect": {
+    "prompt_tokens": 950,
+    "generated_tokens": 40,
+    "cached_tokens": 900,
+    "generation_tps": null,
+    "prompt_tps": null,
+    "context_used": 990,
+    "total_ms_at_least": 33000,
+    "shown": "950+40 tokens"
+   }
+  },
+  {
+   "id": "tf-010",
+   "note": "CHEF-C-099 the round and the extra pass both reported nothing: zero figures by today's fallback",
+   "input": {
+    "rounds": [
+     {
+      "usage": null,
+      "timings": null,
+      "duration_ms": 30000
+     }
+    ],
+    "extra_pass": {
+     "usage": null,
+     "timings": null,
+     "duration_ms": 2000
+    }
+   },
+   "expect": {
+    "prompt_tokens": 0,
+    "generated_tokens": 0,
+    "cached_tokens": 0,
+    "generation_tps": null,
+    "prompt_tps": null,
+    "context_used": 0,
+    "total_ms_at_least": 32000,
+    "shown": "0+0 tokens"
+   }
+  },
+  {
+   "id": "tf-011",
+   "note": "CHEF-C-099.6 no extra pass and a round that reported nothing: today's zero figures",
+   "input": {
+    "rounds": [
+     {
+      "usage": null,
+      "timings": null,
+      "duration_ms": 30000
+     }
+    ],
+    "extra_pass": null
+   },
+   "expect": {
+    "prompt_tokens": 0,
+    "generated_tokens": 0,
+    "cached_tokens": 0,
+    "generation_tps": null,
+    "prompt_tps": null,
+    "context_used": 0,
+    "total_ms_at_least": 30000,
+    "shown": "0+0 tokens"
    }
   }
  ]

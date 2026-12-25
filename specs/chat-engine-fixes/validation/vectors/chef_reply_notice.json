@@ -12,7 +12,7 @@
    },
    "expect": {
     "marked": true,
-    "shown_text": "The model ended without an answer. It may have used its whole reply length on reasoning. Try Regenerate, or raise Max response tokens in Settings. (Assumption: wording)",
+    "shown_text": "The model ended without an answer. It may have used its whole reply length on reasoning. Try Regenerate.",
     "stored_content": ""
    }
   },
@@ -26,7 +26,7 @@
    },
    "expect": {
     "marked": true,
-    "shown_text": "The model ended without an answer. It may have used its whole reply length on reasoning. Try Regenerate, or raise Max response tokens in Settings. (Assumption: wording)",
+    "shown_text": "The model ended without an answer. It may have used its whole reply length on reasoning. Try Regenerate.",
     "stored_content": "<think>let me see</think>\n  "
    }
   },
@@ -124,7 +124,7 @@
    },
    "expect": {
     "marked": true,
-    "shown_text": "The model ended without an answer. It may have used its whole reply length on reasoning. Try Regenerate, or raise Max response tokens in Settings. (Assumption: wording)",
+    "shown_text": "The model ended without an answer. It may have used its whole reply length on reasoning. Try Regenerate.",
     "stored_content": " \n\t"
    }
   },
@@ -140,6 +140,51 @@
     "marked": false,
     "shown_text": ".",
     "stored_content": "<think>x</think>."
+   }
+  },
+  {
+   "id": "rn-011",
+   "note": "CHEF-C-098.11 a reply limited by an explicit max tokens: the same one notice text",
+   "input": {
+    "ending": "on_own",
+    "content": "",
+    "has_generation_part": false,
+    "limited_by": "an explicit max tokens"
+   },
+   "expect": {
+    "marked": true,
+    "shown_text": "The model ended without an answer. It may have used its whole reply length on reasoning. Try Regenerate.",
+    "stored_content": ""
+   }
+  },
+  {
+   "id": "rn-012",
+   "note": "CHEF-C-098.11 a reply limited by value:chef.reply.max_tokens: the same one notice text",
+   "input": {
+    "ending": "on_own",
+    "content": "",
+    "has_generation_part": false,
+    "limited_by": "chef.reply.max_tokens"
+   },
+   "expect": {
+    "marked": true,
+    "shown_text": "The model ended without an answer. It may have used its whole reply length on reasoning. Try Regenerate.",
+    "stored_content": ""
+   }
+  },
+  {
+   "id": "rn-013",
+   "note": "CHEF-C-098.11 a reply limited by the context window: the same one notice text",
+   "input": {
+    "ending": "on_own",
+    "content": "",
+    "has_generation_part": false,
+    "limited_by": "the context window"
+   },
+   "expect": {
+    "marked": true,
+    "shown_text": "The model ended without an answer. It may have used its whole reply length on reasoning. Try Regenerate.",
+    "stored_content": ""
    }
   }
  ]

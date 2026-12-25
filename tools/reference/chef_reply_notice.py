@@ -3,7 +3,8 @@
 Input:
     {"ending": "on_own" | "stopped" | "failed" | "waiting" | "streaming",
      "content": the reply's stored content after the extra pass, if one ran (may hold <think> blocks),
-     "has_generation_part": bool}
+     "has_generation_part": bool,
+     "limited_by": optional, what ended the reply; it never changes the notice (CHEF-C-098.11)}
 Output:
     {"marked": bool, "shown_text": the text the reply's text area shows, or null when it shows none,
      "stored_content": the content stored and sent to the model on the next turn}

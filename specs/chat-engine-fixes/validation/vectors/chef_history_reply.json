@@ -1,0 +1,76 @@
+{
+ "function": "chef_history_reply",
+ "description": "How the next turn's engine request holds a past reply that ended with no answer (CHEF-C-098.12, CHEF-C-098.13): today's history builder, preserve-thinking off or on; the notice is never sent.",
+ "cases": [
+  {
+   "id": "hr-001",
+   "note": "CHEF-C-098.12 preserve-thinking off: empty text and no notice",
+   "input": {
+    "content": "",
+    "reasoning": "The sky scatters blue light.",
+    "preserve_thinking": false
+   },
+   "expect": {
+    "sent_content": "",
+    "visible_text": "",
+    "holds_notice": false
+   }
+  },
+  {
+   "id": "hr-002",
+   "note": "CHEF-C-098.13 preserve-thinking on (a new chat's default): the reasoning folded in as today, visible text empty, no notice",
+   "input": {
+    "content": "",
+    "reasoning": "The sky scatters blue light.",
+    "preserve_thinking": true
+   },
+   "expect": {
+    "sent_content": "<think>\nThe sky scatters blue light.\n</think>\n\n",
+    "visible_text": "",
+    "holds_notice": false
+   }
+  },
+  {
+   "id": "hr-003",
+   "note": "CHEF-C-098.13 boundary: preserve-thinking on with blank reasoning sends the empty content alone, as today",
+   "input": {
+    "content": "",
+    "reasoning": "  \n",
+    "preserve_thinking": true
+   },
+   "expect": {
+    "sent_content": "",
+    "visible_text": "",
+    "holds_notice": false
+   }
+  },
+  {
+   "id": "hr-004",
+   "note": "CHEF-C-098 negative control: a build that stored the notice as content would send it",
+   "input": {
+    "content": "The model ended without an answer. It may have used its whole reply length on reasoning. Try Regenerate.",
+    "reasoning": "x",
+    "preserve_thinking": false
+   },
+   "expect": {
+    "sent_content": "The model ended without an answer. It may have used its whole reply length on reasoning. Try Regenerate.",
+    "visible_text": "The model ended without an answer. It may have used its whole reply length on reasoning. Try Regenerate.",
+    "holds_notice": true
+   }
+  },
+  {
+   "id": "hr-005",
+   "note": "CHEF-C-098 negative control: one sentence of the notice inside the content is found",
+   "input": {
+    "content": "Try Regenerate.",
+    "reasoning": "",
+    "preserve_thinking": true
+   },
+   "expect": {
+    "sent_content": "Try Regenerate.",
+    "visible_text": "Try Regenerate.",
+    "holds_notice": true
+   }
+  }
+ ]
+}

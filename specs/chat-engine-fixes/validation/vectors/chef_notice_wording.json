@@ -1,0 +1,71 @@
+{
+ "function": "chef_notice_wording",
+ "description": "Whether a no-answer notice's text holds only user-facing text (CHEF-C-098.11): no Max response tokens, no Settings, no drafting note. Applied to the spec's string and to the text a build shows.",
+ "cases": [
+  {
+   "id": "nw-001",
+   "note": "CHEF-C-098.11 the spec's string:chef.reply.empty is acceptable",
+   "input": {
+    "string_key": "chef.reply.empty"
+   },
+   "expect": {
+    "acceptable": true,
+    "findings": []
+   }
+  },
+  {
+   "id": "nw-002",
+   "note": "CHEF-C-098.11 the revision 15 wording fails on all three rules (today's build shows it)",
+   "input": {
+    "text": "The model ended without an answer. It may have used its whole reply length on reasoning. Try Regenerate, or raise Max response tokens in Settings. (Assumption: wording)"
+   },
+   "expect": {
+    "acceptable": false,
+    "findings": [
+     "names_max_response_tokens",
+     "names_settings",
+     "holds_drafting_note"
+    ]
+   }
+  },
+  {
+   "id": "nw-003",
+   "note": "CHEF-C-098.11 a drafting note alone fails",
+   "input": {
+    "text": "The model ended without an answer. (Assumption: wording)"
+   },
+   "expect": {
+    "acceptable": false,
+    "findings": [
+     "holds_drafting_note"
+    ]
+   }
+  },
+  {
+   "id": "nw-004",
+   "note": "CHEF-C-098.11 Settings advice in lower case still fails",
+   "input": {
+    "text": "The model ended without an answer. Check your settings."
+   },
+   "expect": {
+    "acceptable": false,
+    "findings": [
+     "names_settings"
+    ]
+   }
+  },
+  {
+   "id": "nw-005",
+   "note": "CHEF-C-098.11 naming Max response tokens without Settings fails",
+   "input": {
+    "text": "Raise Max response tokens."
+   },
+   "expect": {
+    "acceptable": false,
+    "findings": [
+     "names_max_response_tokens"
+    ]
+   }
+  }
+ ]
+}

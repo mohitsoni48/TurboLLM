@@ -1,5 +1,8 @@
 """The reply length one daemon request asks the engine for (CHEF-C-096, CHEF-C-097, CHEF-C-114).
 
+The engine flags come from the daemon's engine table: short_default is true for the text and vision engine kinds of
+the Apple-silicon machine-learning framework (CHEF-C-114); an attached image adds nothing to the prompt estimate.
+
 Input:
     {"request": "chat_turn" | "title" | "compaction" | "memory" | "routine" | "extension" | "distiller" | ...,
      "engine": {"short_default": bool, "linked_host": bool},
@@ -11,7 +14,9 @@ Output:
     {"rule": "explicit" | "context" | "today", "max_tokens": the asked length, or null when none is asked}
 
 "explicit": a user length applies, the chat's value capped by a non-zero Settings value, or the Settings value alone.
-"context": a chat conversation turn on a local short-default engine with no user length.
+"context": a chat conversation turn on a local short-default engine with no user length: the context window minus the
+prompt estimate, raised to value:chef.reply.min_tokens and then lowered to value:chef.reply.max_tokens. The ceiling
+never applies to a user length (CHEF-C-096.5).
 "today": every other request keeps the request it sends before the change; for a chat turn with no user length that
 is no length at all, and for any other caller the reference states only that it is unchanged (max_tokens null).
 """
@@ -46,4 +51,5 @@ def takes_context_length(engine: dict) -> bool:
 
 
 def context_reply_length(context_window: int, prompt_estimate: int) -> int:
-    return max(context_window - prompt_estimate, number("chef.reply.min_tokens"))
+    at_least_floor = max(context_window - prompt_estimate, number("chef.reply.min_tokens"))
+    return min(at_least_floor, number("chef.reply.max_tokens"))
