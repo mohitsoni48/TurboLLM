@@ -3,7 +3,9 @@
 // chat over the chat daemon: a reply the daemon marked as ending with no answer (`stats.noAnswer`, plan section 0.5)
 // shows `string:chef.reply.empty` in its reply text (`chat.reply.text`), after the reasoning disclosure and any tool
 // call and before the figures row, live and when the chat is opened again; every other ending shows no notice. The
-// daemon half is src/chat/test/chef-reply-notice.test.ts.
+// daemon half is src/chat/test/chef-reply-notice.test.ts. Revision 18 (flow:chef-empty-reply-notice-wording,
+// CHEF-C-098.11, vector chef_notice_wording): the notice is the spec's one text, naming no setting and holding no
+// drafting note, whatever limited the reply; revision 15's page shows the older wording.
 import { closeChatApp, openChatApp } from '../test/mgch-chat-app'
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -131,6 +133,78 @@ describe('flow:chef-empty-reply-notice (page half)', () => {
     expect(notice.className, 'the same classes as a reply text').toBe(within(plain).getByTestId('chat.reply.text').className)
   })
 })
+
+interface WordingInput {
+  text?: string
+  string_key?: string
+}
+
+interface WordingExpect {
+  acceptable: boolean
+  findings: string[]
+}
+
+/** chef_notice_wording's rules, in its order: phrases a notice must not hold, matched ignoring letter case. */
+const WORDING_RULES: readonly (readonly [finding: string, phrase: string])[] = [
+  ['names_max_response_tokens', 'max response tokens'],
+  ['names_settings', 'settings'],
+  ['holds_drafting_note', '(assumption'],
+]
+
+/** The rules `text` breaks, as chef_notice_wording judges a notice. */
+function wordingFindings(text: string): string[] {
+  const folded = text.toLowerCase()
+  return WORDING_RULES.filter(([, phrase]) => folded.includes(phrase)).map(([finding]) => finding)
+}
+
+/** Three replies that ended with no answer, limited by an explicit max tokens (600), by value:chef.reply.max_tokens and
+ *  by the context window (rn-011 to rn-013): the daemon stores them alike, with the marker and the figures of a cut
+ *  reasoning round. */
+function repliesLimitedThreeWays(): MessageWire[] {
+  const limited = (seq: number, id: string, genTokens: number) => ({ ...markedReply('', { stats: { ...ROUND_FIGURES, genTokens, noAnswer: true } }), id, seq })
+  return [
+    messageWire(CHAT, 'u1', 1, 'user', 'explicit'),
+    limited(2, 'a1', 600),
+    messageWire(CHAT, 'u2', 3, 'user', 'ceiling'),
+    limited(4, 'a2', 8192),
+    messageWire(CHAT, 'u3', 5, 'user', 'window'),
+    limited(6, 'a3', 6288),
+  ]
+}
+
+describe('flow:chef-empty-reply-notice-wording (page half)', () => {
+  it('CHEF-C-098.11 replies limited by an explicit max tokens, by value:chef.reply.max_tokens and by the context window show one same notice, the spec\'s text, naming neither Max response tokens nor Settings and holding no drafting note (nw-001, rn-011 to rn-013)', async () => {
+    await openChat(repliesLimitedThreeWays())
+    const replies = await screen.findAllByTestId('chat.message.assistant', undefined, { timeout: 10_000 })
+    expect(replies, 'precondition: the three replies').toHaveLength(3)
+
+    await waitFor(() => expect(replies.flatMap(replyTexts)).toEqual([NOTICE, NOTICE, NOTICE]))
+    const shown = within(replies[0]).getByTestId('chat.reply.text').textContent ?? ''
+    expect(wordingFindings(shown), 'the shown text breaks none of chef_notice_wording\'s rules').toEqual([])
+  })
+})
+
+describe('vector chef_notice_wording', () => {
+  for (const vector of chefCases<WordingInput, WordingExpect>('chef_notice_wording')) {
+    it(`CHEF-C-098.11 vector:chef_notice_wording/${vector.id} ${vector.note}`, async () => {
+      const text = vector.input.string_key ? await shownNoticeText() : (vector.input.text ?? '')
+
+      const findings = wordingFindings(text)
+
+      expect({ acceptable: findings.length === 0, findings }).toEqual(vector.expect)
+    })
+  }
+})
+
+/** The notice as the page shows it for a marked reply, judged against the spec's string (nw-001). */
+async function shownNoticeText(): Promise<string> {
+  await openChat(chatWith(markedReply()))
+  const reply = await findReply()
+  await waitFor(() => expect(replyTexts(reply)).toHaveLength(1))
+  const [shown] = replyTexts(reply)
+  expect(shown, "the page shows the spec's string:chef.reply.empty").toBe(NOTICE)
+  return shown
+}
 
 describe('flow:chef-empty-reply-after-tool (page half)', () => {
   it('CHEF-C-098.4 a marked reply after a web_search call shows the tool call, then the notice', async () => {

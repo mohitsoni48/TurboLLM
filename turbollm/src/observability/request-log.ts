@@ -258,6 +258,8 @@ export interface OpenAiSseDrainResult {
   finishReason: string | null
   /** Reassembled generated text — only when `captureBody` was passed true. '' otherwise. */
   responseText: string
+  /** The `signal` passed in aborted before the stream ended: the copy was cancelled and what was read is returned. */
+  stopped: boolean
 }
 
 /** The ONE OpenAI-SSE-chunk scanner both capture sites use: gateway.ts's own usage-recording
@@ -269,12 +271,34 @@ export interface OpenAiSseDrainResult {
  *  drifting copies of the same `TextDecoder` + line-split loop.
  *
  *  Never touches the stream it was handed for anything but reading — callers are expected to
- *  pass a `tee()`'d copy, same convention as every drain in gateway.ts. */
+ *  pass a `tee()`'d copy, same convention as every drain in gateway.ts.
+ *
+ *  `signal` (a chat turn's, CHEF-C-117): when it aborts, the drain cancels its copy, so with the turn's own branch
+ *  cancelled the tee cancels the engine body at its source whatever the runtime does with the aborted fetch, and it
+ *  resolves with what it read, `stopped`. The engine's usage never arrives then, so the completion tokens are the
+ *  streamed content and reasoning chunks (owner's answer to CHEF-R18-SF-3). Without a signal (the gateway) nothing
+ *  changes. */
 export async function drainOpenAiSseForLog(
   body: ReadableStream<Uint8Array>,
-  opts: { captureBody: boolean; startedAt?: number; onChunk?: (chunk: Record<string, unknown>) => void } = { captureBody: false },
+  opts: { captureBody: boolean; startedAt?: number; onChunk?: (chunk: Record<string, unknown>) => void; signal?: AbortSignal } = { captureBody: false },
 ): Promise<OpenAiSseDrainResult> {
   const reader = body.getReader()
+  const cancelAtSource = () => {
+    reader.cancel().catch(() => undefined)
+  }
+  if (opts.signal?.aborted) cancelAtSource()
+  else opts.signal?.addEventListener('abort', cancelAtSource, { once: true })
+  try {
+    return await readOpenAiSse(reader, opts)
+  } finally {
+    opts.signal?.removeEventListener('abort', cancelAtSource)
+  }
+}
+
+async function readOpenAiSse(
+  reader: ReadableStreamDefaultReader<Uint8Array>,
+  opts: { captureBody: boolean; startedAt?: number; onChunk?: (chunk: Record<string, unknown>) => void; signal?: AbortSignal },
+): Promise<OpenAiSseDrainResult> {
   const dec = new TextDecoder()
   let buf = ''
   let promptTokens = 0
@@ -284,8 +308,9 @@ export async function drainOpenAiSseForLog(
   let ttftMs: number | null = null
   let finishReason: string | null = null
   let responseText = ''
+  let streamedPieces = 0
   for (;;) {
-    const { done, value } = await reader.read()
+    const { done, value } = await readUnlessStopped(reader, opts.signal)
     if (done) break
     buf += dec.decode(value, { stream: true })
     const lines = buf.split('\n')
@@ -306,7 +331,8 @@ export async function drainOpenAiSseForLog(
         if (timings.prompt_per_second) promptTps = timings.prompt_per_second
         if (timings.predicted_per_second) genTps = timings.predicted_per_second
       }
-      const delta = (chunk.choices as Array<{ delta?: { content?: string; reasoning_content?: string } }> | undefined)?.[0]?.delta
+      const delta = (chunk.choices as Array<{ delta?: { content?: string; reasoning_content?: string; reasoning?: string } }> | undefined)?.[0]?.delta
+      if (delta && (delta.content || delta.reasoning_content || delta.reasoning)) streamedPieces++
       if (delta && (delta.content || delta.reasoning_content)) {
         if (ttftMs === null && opts.startedAt !== undefined) ttftMs = Date.now() - opts.startedAt
         if (opts.captureBody && delta.content) responseText += delta.content
@@ -316,5 +342,17 @@ export async function drainOpenAiSseForLog(
       opts.onChunk?.(chunk)
     }
   }
-  return { promptTokens, completionTokens, promptTps, genTps, ttftMs, finishReason, responseText }
+  const stopped = opts.signal?.aborted === true
+  if (stopped && !completionTokens) completionTokens = streamedPieces
+  return { promptTokens, completionTokens, promptTps, genTps, ttftMs, finishReason, responseText, stopped }
+}
+
+/** One read of the copy. Once the turn is stopped, a read the aborted fetch errors ends the copy like its end. */
+async function readUnlessStopped(reader: ReadableStreamDefaultReader<Uint8Array>, signal: AbortSignal | undefined): ReturnType<ReadableStreamDefaultReader<Uint8Array>['read']> {
+  try {
+    return await reader.read()
+  } catch (e) {
+    if (signal?.aborted) return { done: true, value: undefined }
+    throw e
+  }
 }

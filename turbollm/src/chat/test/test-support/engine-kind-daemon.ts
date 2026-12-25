@@ -4,7 +4,9 @@
 // docs/dexter/chat-engine-fixes-web-typescript-plan.md, section 0.3, "Engine stub needed"). The engine is a real
 // loopback server reached through the daemon's own upstream call; a linked host is a second stub reached through the
 // Turbo Link proxy. Settings Max response tokens and the engine kind can change between turns. The test's clock moves
-// only when a stub request ends (`durationMs`), through node:test's Date mock.
+// only when a stub request ends (`durationMs`), through node:test's Date mock. The developer request log is the
+// daemon's own RequestLog, read through the real `GET /api/v1/requests` route, and is off unless a test turns it on
+// (`requestLog`, Settings `requestLog.enabled`), so earlier tests keep the request path they were written against.
 import assert from 'node:assert/strict'
 import { rmSync } from 'node:fs'
 import type { TestContext } from 'node:test'
@@ -12,6 +14,8 @@ import { Hono } from 'hono'
 import type { Deps } from '../../../deps'
 import { chatRegistries } from '../../../test-support/chat-registries'
 import { tmpDir } from '../../../test-support/tmp'
+import { registerDiagnosticsRoutes } from '../../../api/diagnostics-routes'
+import { RequestLog, type RequestLogEntry } from '../../../observability/request-log'
 import { registerChatRoutes } from '../../chat-routes'
 import { ConversationStore } from '../../db'
 import { EngineKindStub } from './engine-kind-stub'
@@ -33,6 +37,8 @@ export interface EngineKindDaemonOptions {
   autoAllow?: boolean
   /** Settings > auto-generate titles for a chat still called "New chat" (default false). */
   autoTitles?: boolean
+  /** Settings > developer request log (`requestLog.enabled`; default false here, true in the app). */
+  requestLog?: boolean
 }
 
 /** One turn stream frame. */
@@ -63,9 +69,12 @@ export interface StoredMessage {
 export class EngineKindDaemon {
   readonly app = new Hono()
   readonly store: ConversationStore
+  readonly requestLog = new RequestLog()
+  /** How many times the daemon ran a tool for a turn. */
+  toolRuns = 0
   private kind: string
   private contextWindow: number
-  private readonly settings: { modelDefaults: { maxTokens: number } } & Record<string, unknown>
+  private readonly settings: { modelDefaults: { maxTokens: number }; requestLog: { enabled: boolean; captureBodies: boolean; maxEntries: number } } & Record<string, unknown>
 
   private constructor(
     readonly engine: EngineKindStub,
@@ -81,8 +90,11 @@ export class EngineKindDaemon {
       gateway: { autoSwap: true },
       daemon: { autoGenerateTitles: options.autoTitles ?? false, experimental: { memory: false }, autoMemoryEnabled: false },
       tools: { toolPolicies: {}, autoAllowAll: options.autoAllow ?? true },
+      requestLog: { enabled: options.requestLog ?? false, captureBodies: false, maxEntries: 500 },
     }
-    registerChatRoutes(this.app, this.deps(dir))
+    const deps = this.deps(dir)
+    registerChatRoutes(this.app, deps)
+    registerDiagnosticsRoutes(this.app, deps)
   }
 
   static async boot(t: TestContext, options: EngineKindDaemonOptions): Promise<EngineKindDaemon> {
@@ -112,17 +124,31 @@ export class EngineKindDaemon {
     this.contextWindow = tokens
   }
 
+  /** Settings > developer request log on or off. */
+  setRequestLog(enabled: boolean): void {
+    this.settings.requestLog.enabled = enabled
+  }
+
+  /** `GET /api/v1/requests`: the request log's entries, oldest first. */
+  async requestLogEntries(): Promise<RequestLogEntry[]> {
+    const res = await this.app.request('/api/v1/requests')
+    assert.equal(res.status, 200, `reading the request log answered ${res.status}`)
+    return ((await res.json()) as { entries: RequestLogEntry[] }).entries
+  }
+
   /** Settings Max response tokens. */
   setSettingsMax(tokens: number): void {
     this.settings.modelDefaults.maxTokens = tokens
   }
 
-  /** A new chat; `sampling` is the chat's own (`max_tokens` is the chat's max tokens), `toolPolicy` its persona's. */
-  conversation(fields: { sampling?: Record<string, unknown>; toolPolicy?: string; title?: string } = {}): string {
+  /** A new chat; `sampling` is the chat's own (`max_tokens` is the chat's max tokens), `toolPolicy` its persona's,
+   *  `preserveThinking` its preserve-thinking setting (unset: a new chat's default, on). */
+  conversation(fields: { sampling?: Record<string, unknown>; toolPolicy?: string; title?: string; preserveThinking?: boolean } = {}): string {
     const conv = this.store.createConversation({
       title: fields.title ?? 'chef chat',
       ...(fields.sampling ? { sampling: fields.sampling } : {}),
       ...(fields.toolPolicy ? { toolPolicy: fields.toolPolicy } : {}),
+      ...(fields.preserveThinking !== undefined ? { preserveThinking: fields.preserveThinking } : {}),
     })
     return conv.id
   }
@@ -166,10 +192,11 @@ export class EngineKindDaemon {
     return res.status
   }
 
-  /** `POST /api/v1/chat/stop`. */
-  async stop(convId: string): Promise<void> {
+  /** `POST /api/v1/chat/stop`; resolves with Stop's answer and when it came (performance.now()). */
+  async stop(convId: string): Promise<{ stopped: boolean; answeredAt: number }> {
     const res = await this.app.request('/api/v1/chat/stop', post({ conversationId: convId }))
-    await res.text()
+    const answer = (await res.json()) as { stopped?: boolean }
+    return { stopped: answer.stopped === true, answeredAt: performance.now() }
   }
 
   /** `GET /api/v1/conversations/:id`'s messages. */
@@ -200,6 +227,7 @@ export class EngineKindDaemon {
       store: { snapshot: () => settings, read: () => settings, update: (fn: (c: never) => void) => fn(settings as never), dir: () => dir },
       scanner: { list: () => ({ models: [], scanning: false, lastScanAt: '' }), get: () => undefined },
       registry: { active: engine },
+      requestLog: this.requestLog,
       manager: {
         status: () => ({ state: 'running', model: { key: LOCAL_MODEL.key, name: LOCAL_MODEL.name, ctx: this.contextWindow } }),
         sessionStats: () => ({ activeRequests: 0 }),
@@ -218,7 +246,10 @@ export class EngineKindDaemon {
       remoteCatalog: { modelOn: () => ({ name: 'Qwen3 on the host', nativeCtx: this.contextWindow }) },
       tools: {
         buildToolDefinitions: async () => [WEB_SEARCH_DEFINITION],
-        executeTool: async () => 'Result 1: foxes are small canids.',
+        executeTool: async () => {
+          this.toolRuns++
+          return 'Result 1: foxes are small canids.'
+        },
       },
     } as unknown as Deps
   }

@@ -1,20 +1,26 @@
-// flow:chef-reply-length-context, flow:chef-reply-not-cut-short, contract:chef-reply-length-field and the engine table of
-// inspect:chef-short-default-kinds (CHEF-C-097, CHEF-C-114). On a short-default engine with no explicit max tokens,
-// every request of a chat conversation turn (each tool round, Research round and the extra pass; send, continue,
-// regenerate and edit) asks for the context window minus the daemon's estimate of that request's prompt, at least
-// value:chef.reply.min_tokens. The short-default kinds are mlx and mlx-vlm (owner's decision at plan review); llama-server,
-// rapid-mlx and koboldcpp keep today's request, as does a turn on a linked host's model. The base names no reply length
-// on any of these requests, so an mlx-lm server ends each reply at its 512-token default.
+// flow:chef-reply-length-context, flow:chef-reply-length-vision, flow:chef-reply-not-cut-short,
+// contract:chef-reply-length-field and the engine table of inspect:chef-short-default-kinds (CHEF-C-097, CHEF-C-114).
+// On a short-default engine with no explicit max tokens, every request of a chat conversation turn (each tool round,
+// Research round and the extra pass; send, continue, regenerate and edit) asks for the context window minus the
+// daemon's estimate of that request's prompt, raised to value:chef.reply.min_tokens and, since revision 18, lowered to
+// value:chef.reply.max_tokens. The short-default kinds are mlx and mlx-vlm (owner's decision at plan review);
+// llama-server, rapid-mlx and koboldcpp keep today's request, as does a turn on a linked host's model. Revision 15's
+// build asks for the window minus the estimate with no ceiling, so on a 40960 window it asks for far more than 8192.
+// Revision 18 retired CHEF-C-097.1 (replaced by CHEF-C-097.8 and .9) and CHEF-C-097.3 and .4 (replaced by CHEF-C-097.10
+// to .12).
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import { chefValue } from './test-support/chef-vectors'
-import { EngineKindDaemon, EXTRA_PASS_PROMPT, LINKED_MODEL } from './test-support/engine-kind-daemon'
+import { EngineKindDaemon, LINKED_MODEL } from './test-support/engine-kind-daemon'
+import { noisyPngDataUrl } from './test-support/noisy-png'
 import { plannedExport, plannedModule } from './test-support/planned-module'
-import { askedLength, contextLengthFor, promptEstimate } from './test-support/reply-length-turns'
+import { askedLength, type ContextRuleBounds, contextLengthFor, promptEstimate, textEstimatedAt, toolTurnBodies } from './test-support/reply-length-turns'
 
 const WINDOW = 40960
 const SMALL_WINDOW = 4096
 const MIN_TOKENS = chefValue('chef.reply.min_tokens')
+const MAX_TOKENS = chefValue('chef.reply.max_tokens')
+const BOUNDS: ContextRuleBounds = { minimum: MIN_TOKENS, ceiling: MAX_TOKENS }
 /** The kinds the owner marked short-default at plan review (CHEF-C-114 Assumption). */
 const MARKED_KINDS = ['mlx', 'mlx-vlm'] as const
 /** Kinds the owner left unmarked: rapid-mlx (32768 default), llama-server (runs to the context), koboldcpp (unverified). */
@@ -27,12 +33,12 @@ async function assertContextRule(daemon: EngineKindDaemon, from: number, window:
   for (const [index, body] of bodies.entries()) {
     const asked = askedLength(body)
     assert.notEqual(asked, null, `request ${from + index} names a reply length (the base names none)`)
-    assert.equal(asked, await contextLengthFor(body, window, MIN_TOKENS), `request ${from + index} asks for the window minus its own prompt estimate`)
+    assert.equal(asked, await contextLengthFor(body, window, BOUNDS), `request ${from + index} asks for the window minus its own prompt estimate, within the minimum and the ceiling`)
   }
 }
 
 describe('flow:chef-reply-length-context', () => {
-  it('CHEF-C-097.1 on mlx with a 40960 window, Settings 0 and no chat value, a send asks for 40960 minus the estimate of its prompt (rl-007)', async (t) => {
+  it('CHEF-C-097.8 on mlx with a 40960 window, Settings 0 and no chat value, a send asks for value:chef.reply.max_tokens (rl-007)', async (t) => {
     const daemon = await EngineKindDaemon.boot(t, { kind: 'mlx', contextWindow: WINDOW })
     const conv = daemon.conversation()
     daemon.engine.next({ steps: [{ text: 'Hello' }] })
@@ -40,8 +46,8 @@ describe('flow:chef-reply-length-context', () => {
     await daemon.send(conv, 'hi')
 
     const [body] = daemon.engine.bodies()
-    assert.notEqual(askedLength(body), null, 'the request names a reply length (the base names none)')
-    assert.equal(askedLength(body), WINDOW - (await promptEstimate(body)))
+    assert.ok(WINDOW - (await promptEstimate(body)) > MAX_TOKENS, 'precondition: the window minus the estimate is above the ceiling')
+    assert.equal(askedLength(body), MAX_TOKENS)
     assert.equal((await daemon.lastReply(conv)).stats.ctxMax, WINDOW, "the window is the one the reply's context meter shows")
   })
 
@@ -50,30 +56,23 @@ describe('flow:chef-reply-length-context', () => {
     const conv = daemon.conversation()
     daemon.engine.next({ steps: [{ text: 'Short.' }] })
 
-    await daemon.send(conv, 'The fox crossed the frozen river at dawn. '.repeat(250))
+    await daemon.send(conv, await textEstimatedAt(3000))
 
     const [body] = daemon.engine.bodies()
     assert.equal(askedLength(body), MIN_TOKENS)
     assert.ok(SMALL_WINDOW - (await promptEstimate(body)) < MIN_TOKENS, 'precondition: the window minus the estimate is under the minimum')
   })
 
-  it('CHEF-C-097.3 a tool round turn asks, in its second request, for the window minus the estimate of that request, which holds the tool result (rl-012); CHEF-C-097.4 the extra pass asks for the window minus its own estimate (rl-013)', async (t) => {
+  it('CHEF-C-097.12 with a 40960 window, the second request of a tool round turn and the extra pass each ask for value:chef.reply.max_tokens (rl-012, rl-013)', async (t) => {
     const daemon = await EngineKindDaemon.boot(t, { kind: 'mlx', contextWindow: WINDOW })
     const conv = daemon.conversation()
-    daemon.engine.next({ steps: [{ call: 'web_search', args: { query: 'fox' } }] }, { steps: [{ reasoning: 40 }] }, { steps: [{ text: 'Found one.' }] })
 
-    await daemon.send(conv, 'find a fox')
+    const [, second, extraPass] = await toolTurnBodies(daemon, conv, 'find a fox')
 
-    const [first, second, extraPass] = daemon.engine.bodies()
-    assert.ok(extraPass, 'precondition: three requests')
-    assert.equal(extraPass.tool_choice, 'none', 'precondition: the third request is the extra pass')
-    assert.ok(JSON.stringify(extraPass.messages).includes(EXTRA_PASS_PROMPT), "precondition: the extra pass holds the added final-answer prompt")
-    assert.notEqual(await promptEstimate(extraPass), await promptEstimate(second), "precondition: the extra pass's own estimate tells it apart from the second request")
-    await assertContextRule(daemon, 0, WINDOW)
-    assert.ok((askedLength(second) ?? 0) < (askedLength(first) ?? 0), 'the second request asks for less than the first, by the tool result')
+    assert.deepEqual([askedLength(second), askedLength(extraPass)], [MAX_TOKENS, MAX_TOKENS])
   })
 
-  it('CHEF-C-097 continue, regenerate and edit-and-resend turns on mlx each ask for the window minus their own prompt estimate', async (t) => {
+  it('CHEF-C-097 continue, regenerate and edit-and-resend turns on mlx each ask for the context rule on their own prompt, at most value:chef.reply.max_tokens', async (t) => {
     const daemon = await EngineKindDaemon.boot(t, { kind: 'mlx', contextWindow: WINDOW })
     const conv = daemon.conversation()
     daemon.engine.next({ steps: [{ text: 'Hello' }] })
@@ -97,7 +96,7 @@ describe('flow:chef-reply-length-context', () => {
     await assertContextRule(daemon, from, WINDOW)
   })
 
-  it('CHEF-C-097 each round of a Research turn, the confidence loop search included, asks for the window minus its own prompt estimate', async (t) => {
+  it('CHEF-C-097 each round of a Research turn, the confidence loop search included, asks for the context rule on its own prompt, at most value:chef.reply.max_tokens', async (t) => {
     const daemon = await EngineKindDaemon.boot(t, { kind: 'mlx', contextWindow: WINDOW })
     const conv = daemon.conversation({ toolPolicy: 'force_web_search' })
     daemon.engine.next(
@@ -114,6 +113,23 @@ describe('flow:chef-reply-length-context', () => {
   })
 })
 
+describe('flow:chef-reply-length-vision', () => {
+  it('CHEF-C-097.13 on mlx-vlm with a 40960 window, Settings 0 and no chat value, a send with an attached 512 by 512 picture asks for value:chef.reply.max_tokens under max_tokens; the next send asks for the same (rl-028)', async (t) => {
+    const daemon = await EngineKindDaemon.boot(t, { kind: 'mlx-vlm', contextWindow: WINDOW })
+    const conv = daemon.conversation()
+    daemon.engine.next({ steps: [{ text: 'A fox.' }] }, { steps: [{ reasoning: 30 }, { text: 'Still a fox.' }] })
+
+    const seen = await daemon.send(conv, 'what is in this picture?', { images: [noisyPngDataUrl(512, 512)] })
+    const plain = await daemon.send(conv, 'and now?')
+
+    assert.equal(seen.errors.length + plain.errors.length, 0, `the turns ended without an error: ${JSON.stringify([...seen.errors, ...plain.errors])}`)
+    const [seenBody, plainBody] = daemon.engine.bodies()
+    const parts = (seenBody.messages as { role: string; content: unknown }[]).filter((m) => m.role === 'user').flatMap((m) => (Array.isArray(m.content) ? m.content : []))
+    assert.ok(parts.some((part) => (part as { type?: string }).type === 'image_url'), 'precondition: the request holds the picture as an image part')
+    assert.deepEqual([askedLength(seenBody), askedLength(plainBody)], [MAX_TOKENS, MAX_TOKENS])
+  })
+})
+
 describe('flow:chef-reply-not-cut-short', () => {
   it('CHEF-C-097.5 with a stub that ends a reply at 512 tokens when no length is asked, a model that reasons for 600 tokens then answers "Hello" gives the reply "Hello"', async (t) => {
     const daemon = await EngineKindDaemon.boot(t, { kind: 'mlx', contextWindow: WINDOW, defaultCap: 512 })
@@ -126,7 +142,7 @@ describe('flow:chef-reply-not-cut-short', () => {
     const [first] = daemon.engine.requests
     assert.notEqual(first.finish, 'length', `the stub did not end the reply at its 512 default (${first.streamedTokens} tokens streamed)`)
     assert.equal((await daemon.lastReply(conv)).content, 'Hello')
-    assert.ok((askedLength(first.body) ?? 0) >= MIN_TOKENS, 'the first request asks for at least value:chef.reply.min_tokens')
+    assert.equal(askedLength(first.body), MAX_TOKENS, 'the first request asks for value:chef.reply.max_tokens: 40960 minus a short prompt is above the ceiling')
     assert.equal(daemon.engine.requests.length, 1, 'no extra pass ran')
   })
 })

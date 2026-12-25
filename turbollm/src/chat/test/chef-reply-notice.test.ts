@@ -5,7 +5,8 @@
 // stopped, failed, waiting or still streaming reply, one with text and one with a generation part get no marker.
 // Owner's fix-now decision SB-1 (CHEF-R15-SB-1), tested under CHEF-C-098: an HTTP refusal of the extra pass is an engine
 // failure, not a reply that ended without an answer. The marker is `stats.noAnswer` (seam plan section 0.5,
-// CHEF-R15-SF-5). The page half is web/src/screens/chef-reply-notice.test.tsx.
+// CHEF-R15-SF-5). The page half is web/src/screens/chef-reply-notice.test.tsx. Revision 18 retired CHEF-C-098.3; its
+// replacements CHEF-C-098.12 and .13 are in chef-history-reply.characterisation.test.ts.
 import assert from 'node:assert/strict'
 import { describe, it, type TestContext } from 'node:test'
 import { ChatMediaRig } from '../media/test/test-support/chat-media-rig'
@@ -19,12 +20,6 @@ const NO_ANSWER = 'noAnswer'
 const NOTICE = chefString('chef.reply.empty')
 const WINDOW = 40960
 const reasoningOnly = (tokens: number): EngineReply => ({ steps: [{ reasoning: tokens }] })
-
-/** A history message's text without the reasoning the history builder folds in as `<think>` blocks, which a new chat
- *  does by default (preserveThinking) and CHEF-C-115 leaves unchanged. */
-function visibleText(content: unknown): string {
-  return typeof content === 'string' ? content.replace(/<think>[\s\S]*?<\/think>\s*/g, '') : JSON.stringify(content)
-}
 
 function isMarked(stats: Record<string, unknown> | undefined): boolean {
   return stats?.[NO_ANSWER] === true
@@ -89,23 +84,6 @@ describe('flow:chef-empty-reply-notice (daemon half)', () => {
 
     assert.equal(isMarked(again.stats), true)
     assert.deepEqual(again, first)
-  })
-
-  it('CHEF-C-098.3 the next turn\'s engine request holds that reply with empty text and no part of string:chef.reply.empty', async (t) => {
-    const { daemon, conv } = await boot(t)
-    await emptyTurn(daemon, conv)
-    const marked = await daemon.lastReply(conv)
-    assert.equal(isMarked(marked.stats), true, 'precondition: the empty reply is marked')
-    daemon.engine.next({ steps: [{ text: 'Rayleigh scattering.' }] })
-
-    await daemon.send(conv, 'Try again')
-
-    const next = daemon.engine.bodies()[2]
-    const messages = next.messages as { role: string; content: unknown }[]
-    const empty = messages.filter((m) => m.role === 'assistant')
-    assert.deepEqual(empty.map((m) => visibleText(m.content)), [''], 'the empty reply is sent as an assistant message whose visible text is ""')
-    const raw = JSON.stringify(next)
-    for (const sentence of NOTICE.split(/(?<=\.) /)) assert.equal(raw.includes(sentence), false, `the request holds no "${sentence}"`)
   })
 
   it('CHEF-C-115 the daemon log keeps the extra pass line and adds one line naming the chat and the reply only', async (t) => {

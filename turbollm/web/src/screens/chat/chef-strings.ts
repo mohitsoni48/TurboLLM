@@ -3,6 +3,5 @@
 // provided catalogue translates them with the rest (CHEF-C-098.10).
 
 export const CHEF_STRINGS: Record<string, string> = {
-  'chef.reply.empty':
-    'The model ended without an answer. It may have used its whole reply length on reasoning. Try Regenerate, or raise Max response tokens in Settings. (Assumption: wording)',
+  'chef.reply.empty': 'The model ended without an answer. It may have used its whole reply length on reasoning. Try Regenerate.',
 }

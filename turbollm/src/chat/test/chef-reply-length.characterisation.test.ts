@@ -5,10 +5,12 @@
 // engine-kind stub as `mlx` (short-default) and `llama-server` (not). Passes on the base and must pass after CHEF-C-114.
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
+import { chefValue } from './test-support/chef-vectors'
 import { EngineKindDaemon } from './test-support/engine-kind-daemon'
 import { lengthsOfToolTurn } from './test-support/reply-length-turns'
 
 const WINDOW = 40960
+const MAX_TOKENS = chefValue('chef.reply.max_tokens')
 
 describe('flow:chef-reply-length-explicit (characterisation)', () => {
   it('CHEF-C-096.1 on mlx with Settings Max response tokens 2048 and no chat value, each request of a send asks for 2048 (rl-001)', async (t) => {
@@ -76,5 +78,24 @@ describe('flow:chef-reply-length-explicit (characterisation)', () => {
     const lengths = await lengthsOfToolTurn(daemon, conv, 'short')
 
     assert.deepEqual(lengths, [100, 100, 100])
+  })
+
+  it('CHEF-C-096.5 on mlx with a 40960 window, Settings 16000 and no chat value, each request asks for 16000: value:chef.reply.max_tokens does not cap an explicit max tokens (rl-020)', async (t) => {
+    const daemon = await EngineKindDaemon.boot(t, { kind: 'mlx', contextWindow: WINDOW, settingsMax: 16000 })
+
+    const lengths = await lengthsOfToolTurn(daemon, daemon.conversation(), 'long')
+
+    assert.ok(16000 > MAX_TOKENS, 'precondition: the explicit value is above the ceiling')
+    assert.deepEqual(lengths, [16000, 16000, 16000])
+  })
+
+  it('CHEF-C-096.5 on mlx with a 40960 window, Settings 0 and a chat max tokens of 20000, each request asks for 20000 (rl-021)', async (t) => {
+    const daemon = await EngineKindDaemon.boot(t, { kind: 'mlx', contextWindow: WINDOW, settingsMax: 0 })
+    const conv = daemon.conversation()
+    await daemon.setSampling(conv, { max_tokens: 20000 })
+
+    const lengths = await lengthsOfToolTurn(daemon, conv, 'longer')
+
+    assert.deepEqual(lengths, [20000, 20000, 20000])
   })
 })

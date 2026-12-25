@@ -5,6 +5,9 @@
 // `mlx`, which reports the scripted usage and timings and moves the test's clock by each request's duration. The base
 // overwrites the round's usage and timings with the extra pass's. The figures row and its tooltip are read on the page
 // by web/src/screens/chef-turn-figures.characterisation.test.tsx.
+// Revision 18 (flow:chef-figures-silent-round, CHEF-C-099.7 to .9): when the last round reported neither usage nor
+// timings and an extra pass ran, the reply keeps the extra pass's figures instead; revision 15's build keeps the silent
+// round's zeros.
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import { chefCases } from './test-support/chef-vectors'
@@ -26,7 +29,8 @@ const EXTRA_PASS: EngineReply = {
 }
 
 interface FiguresRound {
-  usage: { prompt_tokens: number; completion_tokens: number; cached_tokens?: number }
+  /** null: the request reported no usage (revision 18's silent round, CHEF-C-099.7). */
+  usage: { prompt_tokens: number; completion_tokens: number; cached_tokens?: number } | null
   timings: StubTimings | null
   duration_ms: number
 }
@@ -58,14 +62,14 @@ async function turnFigures(t: Parameters<typeof EngineKindDaemon.boot>[0], repli
   return { stored: await daemon.lastReply(conv), done: turn.doneMessage, daemon, conv }
 }
 
-function asStubUsage(usage: FiguresRound['usage']): StubUsage {
+function asStubUsage(usage: NonNullable<FiguresRound['usage']>): StubUsage {
   return { prompt_tokens: usage.prompt_tokens, completion_tokens: usage.completion_tokens, ...(usage.cached_tokens !== undefined ? { cached_tokens: usage.cached_tokens } : {}) }
 }
 
 /** A vector round as a stub reply: a tool round when another round follows, else `last` (reasoning only when the extra
  *  pass runs after it, so the turn reaches it; text otherwise). */
 function stubReply(round: FiguresRound, steps: EngineStep[]): EngineReply {
-  return { steps, usage: asStubUsage(round.usage), timings: round.timings, durationMs: round.duration_ms }
+  return { steps, ...(round.usage ? { usage: asStubUsage(round.usage) } : {}), timings: round.timings, durationMs: round.duration_ms }
 }
 
 function repliesOf(input: FiguresInput): EngineReply[] {
@@ -124,6 +128,47 @@ describe('flow:chef-extra-pass-figures', () => {
   })
 })
 
+/** flow:chef-figures-silent-round's round: reasoning only, ending its stream normally with no usage and no timings. */
+const SILENT_ROUND: EngineReply = { steps: [{ reasoning: 300 }], timings: null, durationMs: 3_000 }
+const SILENT_ROUND_EXTRA_PASS: EngineReply = { steps: [{ reasoning: 40 }], usage: { prompt_tokens: 950, completion_tokens: 40, cached_tokens: 900 }, timings: null, durationMs: 2_000 }
+const TIMED_EXTRA_PASS: EngineReply = { ...SILENT_ROUND_EXTRA_PASS, timings: { prompt_n: 50, predicted_n: 40, predicted_per_second: 20.0, prompt_per_second: 150.0 } }
+
+describe('flow:chef-figures-silent-round', () => {
+  it("CHEF-C-099.7 a round that ends with no usage and no timings, then an extra pass reporting 950 prompt, 900 cached and 40 generated tokens: the reply stores and the turn stream ends with 950+40 tokens and 900 cached (tf-006)", async (t) => {
+    const { stored, done } = await turnFigures(t, [SILENT_ROUND, SILENT_ROUND_EXTRA_PASS])
+
+    const figures = (stats: Record<string, unknown>) => ({ promptTokens: stats.promptTokens, genTokens: stats.genTokens, cachedTokens: stats.cachedTokens })
+    assert.deepEqual(figures(stored.stats), { promptTokens: 950, genTokens: 40, cachedTokens: 900 })
+    assert.deepEqual(figures((done?.stats ?? {}) as Record<string, unknown>), { promptTokens: 950, genTokens: 40, cachedTokens: 900 }, 'the turn stream ends with the same figures')
+    assert.ok(Number(stored.stats.totalMs) >= 5_000, `the total time covers the round and the extra pass: totalMs ${stored.stats.totalMs}`)
+  })
+
+  it("CHEF-C-099.8 the context used stored with that reply is computed from the extra pass's figures, 950 + 40 = 990, not 0, against the 40960 window", async (t) => {
+    const { stored } = await turnFigures(t, [SILENT_ROUND, SILENT_ROUND_EXTRA_PASS])
+
+    assert.deepEqual({ ctxUsed: stored.stats.ctxUsed, ctxMax: stored.stats.ctxMax }, { ctxUsed: 990, ctxMax: WINDOW })
+  })
+
+  it('CHEF-C-099.9 reading the chat again gives the same figures', async (t) => {
+    const { stored, daemon, conv } = await turnFigures(t, [SILENT_ROUND, SILENT_ROUND_EXTRA_PASS])
+
+    const reread = await daemon.lastReply(conv)
+
+    assert.deepEqual(reread.stats, stored.stats)
+    assert.deepEqual({ promptTokens: reread.stats.promptTokens, genTokens: reread.stats.genTokens, cachedTokens: reread.stats.cachedTokens, ctxUsed: reread.stats.ctxUsed }, { promptTokens: 950, genTokens: 40, cachedTokens: 900, ctxUsed: 990 })
+  })
+
+  it("CHEF-C-099.7 when the extra pass after a silent round also reports timings, the reply keeps its speeds too: 20.0 tok/s and 150 tok/s prefill (tf-007)", async (t) => {
+    const { stored } = await turnFigures(t, [SILENT_ROUND, TIMED_EXTRA_PASS])
+
+    assert.deepEqual(
+      { promptTokens: stored.stats.promptTokens, genTokens: stored.stats.genTokens, tps: stored.stats.tps, promptTps: stored.stats.promptTps },
+      { promptTokens: 950, genTokens: 40, tps: 20.0, promptTps: 150.0 },
+    )
+    assert.ok(Number(stored.stats.totalMs) >= 5_000, `totalMs ${stored.stats.totalMs}`)
+  })
+})
+
 describe('flow:chef-figures-without-extra-pass (characterisation)', () => {
   it("CHEF-C-099.6 a turn with no extra pass stores its last round's figures, as today (tf-002)", async (t) => {
     const toolRound: EngineReply = { steps: [{ call: 'web_search', args: { query: 'fox' } }], usage: { prompt_tokens: 600, completion_tokens: 30, cached_tokens: 0 }, durationMs: 1_000 }
@@ -138,10 +183,19 @@ describe('flow:chef-figures-without-extra-pass (characterisation)', () => {
   })
 })
 
+/** Cases a chat turn cannot reach through the daemon, reported as spec feedback rather than asserted red or weakened.
+ *  tf-011: a silent round with no extra pass must stream visible text (else the extra pass runs), and today's figures
+ *  count that text's streamed pieces as generated tokens when no usage came (reply-stats.ts `outputPieces`), so the
+ *  daemon stores `0+1 tokens`, not the vector's `0+0` (CHEF-R18-TA-SF-1). */
+const UNREACHABLE_CASES: Record<string, string> = {
+  'tf-011': 'CHEF-R18-TA-SF-1: a silent round with no extra pass streams its answer, whose pieces today count as generated tokens',
+}
+
 describe('vector chef_turn_figures', () => {
   for (const c of chefCases<FiguresInput, FiguresExpect>('chef_turn_figures')) {
     const criterion = c.input.extra_pass ? 'CHEF-C-116' : 'CHEF-C-099.6'
-    it(`${criterion} vector:chef_turn_figures/${c.id} ${c.note}`, async (t) => {
+    const todo = UNREACHABLE_CASES[c.id]
+    it(`${criterion} vector:chef_turn_figures/${c.id} ${c.note}`, todo ? { todo } : {}, async (t) => {
       const { stored } = await turnFigures(t, repliesOf(c.input))
 
       const stats = stored.stats

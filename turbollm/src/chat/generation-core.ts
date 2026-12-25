@@ -52,7 +52,7 @@ import type { ToolDefinition } from '../tools/tool-registry'
 import { type ParkedCall, settleParkedCalls } from './tool-parking'
 import { readToolArguments } from './tool-arguments'
 import { askForContextReplyLength } from './reply-length'
-import { type EngineUsage, replyStats } from './reply-stats'
+import { type EngineUsage, type KeptRoundFigures, keptFigures, readPassFigures, replyStats } from './reply-stats'
 
 /** Said once per turn when the in-app SDK engine is sent none of the turn's tools (ADR-447 point 7). */
 const SDK_TOOLS_WITHHELD_NOTE = 'The in-app engine does not run tools, so the tools were not sent.'
@@ -448,6 +448,11 @@ export async function runGenerationCore<S = never>(d: Deps, turn: GenerationTurn
    *  the kept round's missing completion count counts only that round's output (CHEF-C-116). */
   let roundOutputFrom = 0
   let keptRoundOutput: number | undefined
+  /** Whether the current round's own stream carried usage or timings. `finalUsage` and `finalTimings` are turn-wide, so
+   *  an earlier tool round leaves them set (vector tf-009); only this says the last round itself reported nothing. */
+  let roundReported = false
+  /** The extra pass's own figures, read apart from the round's; kept only when the last round reported none (CHEF-C-099.7). */
+  let extraPassFigures: KeptRoundFigures | undefined
   /** The live round's parser state, or null once its end-of-stream flush has already run.
    *  GitHub #177: the streaming parser legitimately withholds up to 29 characters as lookahead
    *  (it cannot know yet whether they are the start of a `<|channel|>analysis…` tag), and that
@@ -572,6 +577,7 @@ export async function runGenerationCore<S = never>(d: Deps, turn: GenerationTurn
     rounds: while (roundCeiling === undefined ? toolIter <= MAX_TOOL_ITER : toolIter < roundCeiling) {
       toolIter++
       roundOutputFrom = liveOut
+      roundReported = false
       // A stop between rounds ends the turn before its next request, whether or not the round's calls heeded it
       // (LoopOptions.stopBetweenToolCalls).
       ac.signal.throwIfAborted()
@@ -657,6 +663,7 @@ export async function runGenerationCore<S = never>(d: Deps, turn: GenerationTurn
         requesting = false
         if (completion.usage) {
           finalUsage = completion.usage
+          roundReported = true
           ports.onUsage?.(completion.usage)
         }
         roundContent = completion.content
@@ -737,9 +744,13 @@ export async function runGenerationCore<S = never>(d: Deps, turn: GenerationTurn
 
             if (chunk.usage) {
               finalUsage = chunk.usage as typeof finalUsage
+              roundReported = true
               ports.onUsage?.(chunk.usage)
             }
-            if (chunk.timings) finalTimings = chunk.timings as typeof finalTimings
+            if (chunk.timings) {
+              finalTimings = chunk.timings as typeof finalTimings
+              roundReported = true
+            }
 
             const choices = chunk.choices as Array<{
               delta?: { content?: string; reasoning_content?: string; reasoning?: string; tool_calls?: Array<{ index: number; id?: string; function?: { name?: string; arguments?: string } }> }
@@ -1079,9 +1090,12 @@ export async function runGenerationCore<S = never>(d: Deps, turn: GenerationTurn
       // Streamed whatever the turn's transport: this pass reads a stream.
       const reqBody = buildEngineRequest({ ...shaping, jsonTransport: false }, iterMessages, 'none')
       askReplyLength(reqBody)
-      // The reply's figures stay the round's (CHEF-C-116): this pass's usage reaches the ledgers (onUsage, the live
-      // readout, the request log) and never the reply's stats, and its streamed pieces are not the round's output.
+      // The reply's figures stay the round's (CHEF-C-116) unless that round reported none (CHEF-C-099.7): this pass's
+      // usage reaches the ledgers (onUsage, the live readout, the request log) and its own figures, never the round's,
+      // and its streamed pieces are not the round's output.
       keptRoundOutput = liveOut - roundOutputFrom
+      const passFigures: KeptRoundFigures = { usage: {}, timings: {}, promptTotal: 0, promptCached: 0, outputPieces: 0 }
+      extraPassFigures = passFigures
 
       requesting = true
       const res = await callChatUpstream(upstream, reqBody, ac.signal, undefined, ledgers ? d : undefined)
@@ -1123,6 +1137,7 @@ export async function runGenerationCore<S = never>(d: Deps, turn: GenerationTurn
             cancelReader()
             throw new EngineStreamError(engineErrorText(d, engineKind, engineError))
           }
+          readPassFigures(passFigures, chunk)
           if (chunk.usage) ports.onUsage?.(chunk.usage)
           const choices = chunk.choices as Array<{ delta?: { content?: string; reasoning_content?: string; reasoning?: string }; finish_reason?: string }> | undefined
           if (!choices?.length) continue
@@ -1148,6 +1163,7 @@ export async function runGenerationCore<S = never>(d: Deps, turn: GenerationTurn
               fullContent += ev.text
               if (!ttftMs) ttftMs = Date.now() - requestStart
               liveOut++
+              passFigures.outputPieces++
               if (localAccounting) d.manager.setLiveGen({ phase: 'gen', pct: 0, outputTokens: liveOut })
               replyChanged('text')
               await emit({ event: 'delta', data: { delta: ev.text } })
@@ -1227,8 +1243,9 @@ export async function runGenerationCore<S = never>(d: Deps, turn: GenerationTurn
   const totalMs = Date.now() - requestStart
   const thinkMs = thinkStart && thinkEnd ? thinkEnd - thinkStart : 0
   const extraPassRan = keptRoundOutput !== undefined
+  const lastRound = { usage: finalUsage, timings: finalTimings, promptTotal: lastPromptTotal, promptCached: lastPromptCached, outputPieces: keptRoundOutput ?? liveOut }
   const stats = replyStats(
-    { usage: finalUsage, timings: finalTimings, promptTotal: lastPromptTotal, promptCached: lastPromptCached, outputPieces: keptRoundOutput ?? liveOut },
+    keptFigures({ ...lastRound, reported: roundReported }, extraPassFigures),
     {
       totalMs, ttftMs, thinkMs, ctxMax: upstream.ctxMax, model: upstream.modelName, aborted, engineFailed,
       speedFromTurnClock: !extraPassRan,

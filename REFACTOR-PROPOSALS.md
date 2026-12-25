@@ -3371,3 +3371,54 @@ Status of RTMD-IMPL-CX-RP-1 after the integration: the Code (`readCodeBody`), ex
 - **Safety net:** the LiteRT-LM prefill tests and `chef-turn-figures.test.ts`.
 - **Size and risk:** two files, small. **Blocks this feature?** No.
 
+
+## CHEF-R18-RP-1: Request-log capture lives inside the chat's outbound call
+
+- **Where:** `turbollm/src/chat/chat-upstream.ts` `callChatUpstream` (about lines 190-262); `turbollm/src/observability/request-log.ts` `drainOpenAiSseForLog` (273-320).
+- **Problem:** one function owns the transport choice, the log entry's start, a `tee()` of the body, two drain variants (stream and JSON) and three separate `finalize` calls with an inline `try {} catch {}` that drops a non-JSON body silently. Two reasons to change in one function; the abort path of the log is nobody's (it lands in a generic `drain_error`).
+- **Evidence:** CHEF-C-094.7 fails today because the drain's rejection on Stop is indistinguishable from a read failure; the stopped case needs a fourth finalize site unless capture is pulled out.
+- **Proposal:** a `RequestLogCapture` (start, observe the body as a pass-through, finish once with ok, error or stopped) that both `callChatUpstream` and the gateway use; `callChatUpstream` keeps only the transport.
+- **Safety net:** the request-log tests of chat and gateway, plus CHEF-C-094.7's tests.
+- **Size and risk:** two modules and the gateway's capture; medium (gateway live counter rides on `onChunk`).
+- **Blocks this feature?** No.
+
+## CHEF-R18-TA-RP-1: The history checks read test files with regular expressions
+
+- **Where:** `turbollm/src/chat/test/test-support/chef-history.ts` `testBlocks`, `assertionStatements`.
+- **Problem:** test titles and blocks are found by matching text (`it(` or `test(` at a line start, the quote it opens), not by parsing the file. That is hidden fragility in a check that decides which tests a commit altered.
+- **Evidence:** before revision 18, a title with an escaped quote (`'… the first round\'s …'`) was cut at the backslash, and a comment added above the next test counted as a change to the test before it. Both made CHEF-C-002.6 report commits that had listed their altered tests. Revision 18 patches both cases, but a template-literal title or a nested `it` would still be misread.
+- **Proposal:** read test files with the TypeScript compiler API (`ts.createSourceFile`), take each `it`/`test` call's first argument as its title and its node text as its block, and compare normalised node text.
+- **Safety net:** the existing CHEF-C-002.6 and CHEF-C-070.5 checks on today's history (they pass), plus a unit test of the reader on titles with escaped quotes, template literals and comments between tests.
+- **Size and risk:** one test support file; only the chef history checks depend on it.
+- **Blocks this feature?** no.
+
+## CHEF-R18-TA-RP-2: The engine-kind test daemon keeps the request log off, unlike the app
+
+- **Where:** `turbollm/src/chat/test/test-support/engine-kind-daemon.ts` (`requestLog` option, default false); `turbollm/src/observability/request-log.ts` `requestLogConfig` (a missing setting reads as off).
+- **Problem:** the app's default is on (`config.ts`), so a chat turn in the app goes through `callChatUpstream`'s `tee()` and log drain, but every engine-kind test that does not ask for the log takes the untee'd path. A test can pass on a path users never take. Revision 18 kept the old default so the revision 15 tests stay on the path they were written against.
+- **Evidence:** CHEF-C-094.7's defect (the log drain finalizing a stopped request as `drain_error`) shows only with the log on; no reply-length, notice or figures test would have noticed it.
+- **Proposal:** default the engine-kind daemon's request log to on, as the app does, and run the reply-length, notice and figures tests that way; keep `requestLog: false` only for the log-off cases.
+- **Safety net:** run every engine-kind test with the log on and off before switching the default; they should give the same results.
+- **Size and risk:** one test support file; every engine-kind test uses it.
+- **Blocks this feature?** no.
+
+
+## CHEF-R18-IMPL-RP-1: The request log's copy of a non-streamed chat request cannot be cancelled by Stop
+
+- **Where:** `turbollm/src/chat/chat-upstream.ts` `callChatUpstream`, the `stream !== true` branch (`new Response(b).text()`).
+- **Problem:** the streamed copy now takes the turn's signal and cancels itself on Stop (CHEF-C-117), but the non-streamed copy is read whole with `text()`, which has no signal; on a runtime that does not error an aborted fetch's body (Node 18 on Android, CHEF-R18-SF-1) that copy keeps the engine body open. Its JSON parse also swallows a non-JSON body in an empty `catch` (logs status and timing only), the hidden-failure pattern.
+- **Evidence:** today only callers that pass `d` with `stream: false` reach it (title, memory and compaction requests), which a chat Stop does not abort, so no user-visible case is known; a future non-streamed chat turn with the log on would hold the engine request after Stop.
+- **Proposal:** fold it into CHEF-R18-RP-1's `RequestLogCapture`: one reader-based copy for both shapes that takes the signal, and a parse result that says "not JSON" instead of an empty catch.
+- **Safety net:** a unit test of the copy with an open body and an aborted signal (the drain test of CHEF-C-117 as a model), and the request-log tests of chat.
+- **Size and risk:** one function; small.
+- **Blocks this feature?** no.
+
+## CHEF-R18-IMPL-RP-2: The extra pass fills its figures through a mutating reader
+
+- **Where:** `turbollm/src/chat/reply-stats.ts` `readPassFigures`; `turbollm/src/chat/generation-core.ts` extra pass (the `passFigures` record).
+- **Problem:** the extra pass is a second copy of the round's stream reader (CHEF-R15-RP-1), so revision 18 had to give it its own figures record, filled chunk by chunk by a function that mutates its argument, beside the round's turn-wide `let`s (`finalUsage`, `finalTimings`, `lastPromptTotal`, `lastPromptCached`, `roundReported`).
+- **Evidence:** two places read usage, timings and prompt progress from a chunk; a field added to one (CHEF-R18-SB-2's `delta.reasoning`) is easily missed in the other.
+- **Proposal:** with CHEF-R15-RP-1's single stream reader, each request returns an immutable `RequestFigures` (usage, timings, prompt progress, pieces, reported), and `keptFigures` picks between the last round's and the extra pass's.
+- **Safety net:** `chef-turn-figures.test.ts` (tf-001 to tf-010), `chat-routes.persist.test.ts` figures tests.
+- **Size and risk:** `generation-core.ts` (RP-27 area); medium.
+- **Blocks this feature?** no.

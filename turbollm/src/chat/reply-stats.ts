@@ -1,6 +1,6 @@
-// The usage figures stored with a chat reply (CHEF-C-099, CHEF-C-116): built from the figures of the round the turn
-// keeps (the last round; never the extra pass, whose own figures the loop reads but does not keep) and the turn's
-// clock. Pure: the tool loop collects the inputs, this decides what is stored.
+// The usage figures stored with a chat reply (CHEF-C-099, CHEF-C-116): built from the figures the turn keeps (the last
+// round's, or the extra pass's when that round reported neither usage nor timings) and the turn's clock. Pure apart from
+// readPassFigures, which fills the record it is given: the tool loop collects the inputs, this decides what is stored.
 import { litertLmPrefillStats } from '../engines/litert-lm'
 import type { MessageStats } from './db'
 
@@ -38,6 +38,29 @@ export interface TurnFacts {
   speedFromTurnClock: boolean
   /** LiteRT-LM on this machine, one round and no tool calls: its prefill is derived from the time to first token. */
   prefillFromTtft: boolean
+}
+
+/** The last round's figures as the turn holds them, and whether that round's own stream reported usage or timings
+ *  (the turn's figures can still hold an earlier tool round's, vector tf-009). */
+export interface LastRoundFigures extends KeptRoundFigures {
+  reported: boolean
+}
+
+/** The figures a reply keeps (vector chef_turn_figures, `kept_request`): the last round's, unless it reported neither
+ *  usage nor timings and an extra pass ran, whose own figures then stand (CHEF-C-099.7). */
+export function keptFigures(lastRound: LastRoundFigures, extraPass?: KeptRoundFigures): KeptRoundFigures {
+  return extraPass && !lastRound.reported ? extraPass : lastRound
+}
+
+/** Reads one streamed chunk's usage, timings and prompt progress into the extra pass's own figures. */
+export function readPassFigures(figures: KeptRoundFigures, chunk: Record<string, unknown>): void {
+  if (chunk.usage) figures.usage = chunk.usage as EngineUsage
+  if (chunk.timings) figures.timings = chunk.timings as Record<string, number>
+  const progress = chunk.prompt_progress as { total?: number; cache?: number } | undefined
+  if (progress?.total) {
+    figures.promptTotal = progress.total
+    figures.promptCached = progress.cache ?? 0
+  }
 }
 
 export function replyStats(kept: KeptRoundFigures, turn: TurnFacts): Partial<MessageStats> {

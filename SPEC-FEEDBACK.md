@@ -3029,3 +3029,65 @@ Raised while implementing plan section 0 on `fix/chef-web-typescript` (from f3b1
 
 - **CHEF-R15-SF-4** (a marked reply with no reasoning, tool call or text): no decision was given, so no code was written for it. Such a reply still meets today's `isEmptyFinish` and shows today's "This message is empty." card in `chat.reply.error`; the notice shows only where that card does not (every case the checks cover). Option (a) of SF-4 is a one-condition change in `MessageBubble.tsx`.
 - **CHEF-R15-SF-7** (a chat's `max_completion_tokens`): not decided; the request keeps today's handling of that key, and the context length is added under `max_tokens` beside it.
+
+## chat-engine-fixes · web-typescript · revision 18 plan (contract 21)
+
+Raised while planning revision 18 (plan section R18). No code written.
+
+### CHEF-R18-SF-1: Today's build may already close the engine connection on Stop (CHEF-C-094.1, inspect:chef-stop-abort-wiring)
+
+- **Claim in checks.md (Feasibility, revision 18):** with the request log on, Stop cancels only the turn's branch of the `tee()`, so the engine connection stays open; CHEF-C-094.1's negative control expects today's build to fail.
+- **Observed in this pass:** `callChatUpstream` passes the turn's signal to `fetch` with the log on too. Driving today's `callChatUpstream` (request log on) against a local SSE server and aborting the signal, the server saw its socket close 4 ms later (Node v26.13.1). What does fail today is the log entry: finalized as `drain_error` with no tokens and no stopped note (CHEF-C-094.7).
+- **Consequence:** CHEF-C-094.1 to .3 may pass on today's build, so a test-only commit's "fix tests fail on the parent" (CHEF-C-001.5) would not hold for them. The real-app run's engine that kept generating may be the engine still in prefill (the spec's own Assumption) or another runtime.
+- **Options:** (a) mark CHEF-C-094.1 to .3 as characterisation, keep CHEF-C-094.7 as the fix; (b) have the test author confirm on the daemon's shipped Node version first, then decide. **Recommendation:** (b), then (a) if it closes there too.
+
+### CHEF-R18-SF-2: How a stopped request is marked in the request log (CHEF-C-094.7, CHEF-C-117)
+
+- "Finished … and a note that the request was stopped" leaves open the entry's shape and the text a developer reads: the Requests panel row shows `error.message` when an error is set, else the status.
+- **Options:** (a) `status` as received (200) with `error: {code: 'stopped', message: 'Stopped.'}`: the row shows "Stopped." in the error colour; (b) `status` 200, no error, `finishReason: 'stopped'`: the row shows "200" in green, the note only in the detail view; (c) a new `stopped: true` field and a panel change. A Stop before the headers has no status, so (b) cannot apply to it and it would read "pending" today (CHEF-R18-SB-1).
+- **Recommendation:** (a), with the owner's wording.
+- **Owner's answer (2026-12-25):** (a). A stopped request's log entry ends as an error with code `stopped` (status as received; none before the headers). Tested by `src/chat/test/chef-stop-closes-engine.test.ts` (CHEF-C-094.7), which asserts the code and leaves the message's wording to the implementer.
+
+### CHEF-R18-SF-3: "Completion tokens up to Stop" when the engine sends usage only at the end (CHEF-C-094.7)
+
+- mlx-lm and llama-server send `usage` in the last chunk, which a stopped request never gets, so today's drain records 0.
+- **Options:** (a) count streamed content and reasoning deltas as tokens (one per chunk on mlx-lm and llama-server; approximate elsewhere), as the chat's own `outputPieces` fallback does; (b) record 0 and only the stopped note.
+- **Recommendation:** (a).
+- **Owner's answer (2026-12-25):** (a). Tokens up to Stop are counted from the streamed chunks. Tested by `src/chat/test/chef-stop-closes-engine.test.ts`: 3 text chunks give 3 completion tokens, 20 mlx-lm `delta.reasoning` chunks of the extra pass give 20, and the drain given an aborted signal counts the chunks it read.
+
+## chat-engine-fixes · web-typescript · revision 18 test author (contract 21)
+
+Raised while writing revision 18's failing tests.
+
+### CHEF-R18-SF-1 result: the close already happens on Node v26.13.1
+
+- `src/chat/test/chef-stop-close-timing.characterisation.test.ts` runs CHEF-C-094.1 to .5 five times per case on the base (5b5da651): every Stop closed the stub's connection well within `value:chef.stop.close_ms` with the request log on and off, before the first token, before the headers and during the extra pass, and no request followed. They are therefore marked characterisation. Only Node v26.13.1 is installed here; Node 22.13 (the daemon's minimum) was not checked. CHEF-C-094.7 (the log entry) fails on the base as the plan said.
+
+### CHEF-R18-TA-SF-1: vector chef_turn_figures tf-011 cannot be reached by a chat turn (CHEF-C-099.6)
+
+- **Vector:** a silent round with no extra pass gives `0+0 tokens` and context 0 ("today's zero figures").
+- **Code path:** a chat round with no visible text always runs the extra pass, so a round with no extra pass has streamed its answer; with no usage reported, `src/chat/reply-stats.ts` takes generated tokens from the streamed pieces (`completion_tokens || outputPieces`), so today's build stores `0+1 tokens` and context 1 for a one-chunk answer. The reference `round_figures` has no streamed-piece fallback.
+- **Options:** (a) correct the vector to today's fallback (generated = the answer's streamed pieces, context = that count); (b) drop tf-011, which no chat turn can reach as written.
+- **Test meanwhile:** the tf-011 case of `src/chat/test/chef-turn-figures.test.ts` is marked `todo` with this ID, so it runs and is reported but does not fail the suite.
+
+### CHEF-R18-TA-SF-2: revision 15's test commit is not test-only (CHEF-C-001.5)
+
+- **Rule:** a test-only commit changes only test files and test support; revision 15's change must descend from a test-only commit of revision 15 naming it.
+- **History (fixed, not rewritten):** f3b1734e, the only commit saying "Revision 15 (contract 16)", also changes `REFACTOR-PROPOSALS.md`, so it is not test-only. The other revision 15 test commit, b37d5829, is a test-only commit but comes after the change commits.
+- **Options:** (a) the owner accepts the repository's proposal and feedback documents in a test-only commit (the history checks then read f3b1734e as test-only); (b) revision 15's CHEF-C-001.5 is accepted as failing on fixed history.
+- **Test meanwhile:** the revision 15 CHEF-C-001.5 tests of `src/chat/test/chef-history.test.ts` are marked `todo` with this ID. Revision 18 keeps its documents in a separate docs commit after its test-only commit.
+
+
+## chat-engine-fixes · web-typescript · revision 18 implementer (contract 21)
+
+Raised while building revision 18 (change commits for CHEF-C-114 to CHEF-C-117).
+
+### CHEF-R18-IMPL-SF-1: the revision 15 persistence test of CHEF-C-099.1 contradicts revision 18's CHEF-C-116 (block)
+
+- **Test:** `turbollm/src/chat/chat-routes.persist.test.ts`, "CHEF-C-099.1 a final-answer pass stopped mid-reply keeps the prompt and cache figures of the round before it". Its round streams `prompt_progress` {total 100, cache 0}, reasoning and `finish_reason: stop`, with no `usage` and no `timings`; the extra pass streams `prompt_progress` {total 150, cache 120} and text, then the turn is stopped. It expects `promptTokens` 100 and `cachedTokens` 0 (the round's).
+- **Spec at contract 21:** CHEF-C-116: "unless the kept round reported neither usage nor timings, in which case the extra pass's usage, timings and prompt-progress figures are kept instead"; the reference `chef_turn_figures.py` `kept_request` tests only `usage` and `timings`. That round reported neither, so the spec keeps the extra pass's figures: 150 and 120. The test was written for revision 15 and was not updated with revision 18's tests (98b374b5); it passes at 31ab3667 and fails at 18569e21 (`150 !== 100`), the only failure in the chef suites after the change.
+- **Options:**
+  - (a) The spec stands: the test author updates the test to the extra pass's 150 and 120 (or to a round that reports usage), in a commit whose notes list it with CHEF-C-099.7. No code change.
+  - (b) The owner revises CHEF-C-116 so a round's `prompt_progress` counts as reporting figures: the round is kept here (100, 0) and a silent round with prompt progress but no usage never takes the extra pass's figures. One line in `generation-core.ts` (set `roundReported` on a `prompt_progress` chunk); the reference and vectors gain a prompt-progress input.
+- **Recommendation:** (a). A round that reported only its prompt progress has no generated-token or speed figures of its own, which is the case revision 18 meant to fix.
+- **Meanwhile:** the code follows the spec as written (option a); the test is read-only for the implementer and still fails.
