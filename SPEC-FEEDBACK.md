@@ -3046,9 +3046,34 @@ Raised while planning revision 18 (plan section R18). No code written.
 - "Finished … and a note that the request was stopped" leaves open the entry's shape and the text a developer reads: the Requests panel row shows `error.message` when an error is set, else the status.
 - **Options:** (a) `status` as received (200) with `error: {code: 'stopped', message: 'Stopped.'}`: the row shows "Stopped." in the error colour; (b) `status` 200, no error, `finishReason: 'stopped'`: the row shows "200" in green, the note only in the detail view; (c) a new `stopped: true` field and a panel change. A Stop before the headers has no status, so (b) cannot apply to it and it would read "pending" today (CHEF-R18-SB-1).
 - **Recommendation:** (a), with the owner's wording.
+- **Owner's answer (2026-12-25):** (a). A stopped request's log entry ends as an error with code `stopped` (status as received; none before the headers). Tested by `src/chat/test/chef-stop-closes-engine.test.ts` (CHEF-C-094.7), which asserts the code and leaves the message's wording to the implementer.
 
 ### CHEF-R18-SF-3: "Completion tokens up to Stop" when the engine sends usage only at the end (CHEF-C-094.7)
 
 - mlx-lm and llama-server send `usage` in the last chunk, which a stopped request never gets, so today's drain records 0.
 - **Options:** (a) count streamed content and reasoning deltas as tokens (one per chunk on mlx-lm and llama-server; approximate elsewhere), as the chat's own `outputPieces` fallback does; (b) record 0 and only the stopped note.
 - **Recommendation:** (a).
+- **Owner's answer (2026-12-25):** (a). Tokens up to Stop are counted from the streamed chunks. Tested by `src/chat/test/chef-stop-closes-engine.test.ts`: 3 text chunks give 3 completion tokens, 20 mlx-lm `delta.reasoning` chunks of the extra pass give 20, and the drain given an aborted signal counts the chunks it read.
+
+## chat-engine-fixes · web-typescript · revision 18 test author (contract 21)
+
+Raised while writing revision 18's failing tests.
+
+### CHEF-R18-SF-1 result: the close already happens on Node v26.13.1
+
+- `src/chat/test/chef-stop-close-timing.characterisation.test.ts` runs CHEF-C-094.1 to .5 five times per case on the base (5b5da651): every Stop closed the stub's connection well within `value:chef.stop.close_ms` with the request log on and off, before the first token, before the headers and during the extra pass, and no request followed. They are therefore marked characterisation. Only Node v26.13.1 is installed here; Node 22.13 (the daemon's minimum) was not checked. CHEF-C-094.7 (the log entry) fails on the base as the plan said.
+
+### CHEF-R18-TA-SF-1: vector chef_turn_figures tf-011 cannot be reached by a chat turn (CHEF-C-099.6)
+
+- **Vector:** a silent round with no extra pass gives `0+0 tokens` and context 0 ("today's zero figures").
+- **Code path:** a chat round with no visible text always runs the extra pass, so a round with no extra pass has streamed its answer; with no usage reported, `src/chat/reply-stats.ts` takes generated tokens from the streamed pieces (`completion_tokens || outputPieces`), so today's build stores `0+1 tokens` and context 1 for a one-chunk answer. The reference `round_figures` has no streamed-piece fallback.
+- **Options:** (a) correct the vector to today's fallback (generated = the answer's streamed pieces, context = that count); (b) drop tf-011, which no chat turn can reach as written.
+- **Test meanwhile:** the tf-011 case of `src/chat/test/chef-turn-figures.test.ts` is marked `todo` with this ID, so it runs and is reported but does not fail the suite.
+
+### CHEF-R18-TA-SF-2: revision 15's test commit is not test-only (CHEF-C-001.5)
+
+- **Rule:** a test-only commit changes only test files and test support; revision 15's change must descend from a test-only commit of revision 15 naming it.
+- **History (fixed, not rewritten):** f3b1734e, the only commit saying "Revision 15 (contract 16)", also changes `REFACTOR-PROPOSALS.md`, so it is not test-only. The other revision 15 test commit, b37d5829, is a test-only commit but comes after the change commits.
+- **Options:** (a) the owner accepts the repository's proposal and feedback documents in a test-only commit (the history checks then read f3b1734e as test-only); (b) revision 15's CHEF-C-001.5 is accepted as failing on fixed history.
+- **Test meanwhile:** the revision 15 CHEF-C-001.5 tests of `src/chat/test/chef-history.test.ts` are marked `todo` with this ID. Revision 18 keeps its documents in a separate docs commit after its test-only commit.
+

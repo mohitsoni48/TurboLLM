@@ -3381,3 +3381,24 @@ Status of RTMD-IMPL-CX-RP-1 after the integration: the Code (`readCodeBody`), ex
 - **Safety net:** the request-log tests of chat and gateway, plus CHEF-C-094.7's tests.
 - **Size and risk:** two modules and the gateway's capture; medium (gateway live counter rides on `onChunk`).
 - **Blocks this feature?** No.
+
+## CHEF-R18-TA-RP-1: The history checks read test files with regular expressions
+
+- **Where:** `turbollm/src/chat/test/test-support/chef-history.ts` `testBlocks`, `assertionStatements`.
+- **Problem:** test titles and blocks are found by matching text (`it(` or `test(` at a line start, the quote it opens), not by parsing the file. That is hidden fragility in a check that decides which tests a commit altered.
+- **Evidence:** before revision 18, a title with an escaped quote (`'… the first round\'s …'`) was cut at the backslash, and a comment added above the next test counted as a change to the test before it. Both made CHEF-C-002.6 report commits that had listed their altered tests. Revision 18 patches both cases, but a template-literal title or a nested `it` would still be misread.
+- **Proposal:** read test files with the TypeScript compiler API (`ts.createSourceFile`), take each `it`/`test` call's first argument as its title and its node text as its block, and compare normalised node text.
+- **Safety net:** the existing CHEF-C-002.6 and CHEF-C-070.5 checks on today's history (they pass), plus a unit test of the reader on titles with escaped quotes, template literals and comments between tests.
+- **Size and risk:** one test support file; only the chef history checks depend on it.
+- **Blocks this feature?** no.
+
+## CHEF-R18-TA-RP-2: The engine-kind test daemon keeps the request log off, unlike the app
+
+- **Where:** `turbollm/src/chat/test/test-support/engine-kind-daemon.ts` (`requestLog` option, default false); `turbollm/src/observability/request-log.ts` `requestLogConfig` (a missing setting reads as off).
+- **Problem:** the app's default is on (`config.ts`), so a chat turn in the app goes through `callChatUpstream`'s `tee()` and log drain, but every engine-kind test that does not ask for the log takes the untee'd path. A test can pass on a path users never take. Revision 18 kept the old default so the revision 15 tests stay on the path they were written against.
+- **Evidence:** CHEF-C-094.7's defect (the log drain finalizing a stopped request as `drain_error`) shows only with the log on; no reply-length, notice or figures test would have noticed it.
+- **Proposal:** default the engine-kind daemon's request log to on, as the app does, and run the reply-length, notice and figures tests that way; keep `requestLog: false` only for the log-off cases.
+- **Safety net:** run every engine-kind test with the log on and off before switching the default; they should give the same results.
+- **Size and risk:** one test support file; every engine-kind test uses it.
+- **Blocks this feature?** no.
+
