@@ -25,6 +25,31 @@ published version on npm has a matching `vX.Y.Z` tag in git.
 
 _Nothing yet._
 
+## [1.16.8] - 2026-12-24
+
+### Changed
+- An empty chat on a machine with no models now has a **Download a model** button, or says that your model is still
+  downloading. It used to say only "Select a model above to begin".
+- When an engine install fails, the banner now offers **Retry** where the install can be repeated, and **Open Engines**
+  where it can't. After a failed first-run setup, Retry starts again with the engine recommended for your hardware.
+- If usage stats are on: a message now counts once however you send it (Enter, the button or voice), a model load you
+  stop no longer counts as a failed load, and quitting waits up to 1.5 seconds to send what is still queued (except
+  with `turbollm --stop` on Windows).
+
+### Fixed
+- In the setup wizard, leaving the auto-tune step with Back or Skip, or with Continue while auto-tune is still running,
+  now stops auto-tune and loads your model again. It could leave you with no model loaded.
+- The auto-tune step no longer says you can chat while it runs, and no longer shows the result of an earlier run for
+  another model.
+- The download dialog no longer preselects a speculative-decoding companion file, which can't chat on its own. These
+  files are labelled "Not a chat model", and you can still pick them.
+
+### Discord
+- New to TurboLLM? An empty chat now has a "Download a model" button instead of leaving you to find it yourself.
+- If an engine install fails, you can often retry it right from the message.
+- Leaving auto-tune early during setup now loads your model again.
+- The download window no longer picks helper files that can't chat on their own.
+
 ## [1.16.7] - 2026-12-23
 
 ### Changed
