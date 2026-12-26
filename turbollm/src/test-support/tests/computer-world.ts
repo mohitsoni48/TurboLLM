@@ -31,6 +31,8 @@ export function machinesNamed(others: Record<string, string[]>) {
 
 export interface PageWorldOptions {
   names?: Record<string, string[]>
+  /** Added to the browser's arguments. */
+  args?: string[]
 }
 
 export async function pageWorld(t: TestContext, options: PageWorldOptions = {}) {
@@ -45,11 +47,15 @@ export async function pageWorld(t: TestContext, options: PageWorldOptions = {}) 
 
   const { hostRules, resolver } = machinesNamed(options.names ?? {})
   // The one resolver goes to both places a rule about names can live: the service's port and the launcher.
-  const real: BrowserLauncher = createBrowserLauncher({ extraArgs: [...windowArgs(), `--host-resolver-rules=${hostRules}`], resolver })
+  const real: BrowserLauncher = createBrowserLauncher({
+    extraArgs: [...windowArgs(), `--host-resolver-rules=${hostRules}`, ...(options.args ?? [])], resolver,
+  })
   const seen: PageObservation[] = []
+  let opened: ControlledBrowser | null = null
   const launcher: BrowserLauncher = {
     launch: async (o) => {
       const browser: ControlledBrowser = await real.launch(o)
+      opened = browser
       const observe = browser.observe.bind(browser)
       browser.observe = async () => {
         const observation = await observe()
@@ -121,7 +127,13 @@ export async function pageWorld(t: TestContext, options: PageWorldOptions = {}) 
     }
   }
 
-  return { h, fixtures, named, field, open, firstStop, pressFocused, answerAll }
+  /** The elements of the latest page outline the model was given. */
+  const listed = (): PageElement[] => seen.at(-1)!.elements
+  /** The agent's tab over its own protocol session: what the user does with the browser's own controls, which no
+   *  script of a page can do, is done through it. */
+  const agentSession = (): any => (opened as any).tabs.agent.session
+
+  return { h, fixtures, listed, agentSession, named, field, open, firstStop, pressFocused, answerAll }
 }
 
 export type World = NonNullable<Awaited<ReturnType<typeof pageWorld>>>

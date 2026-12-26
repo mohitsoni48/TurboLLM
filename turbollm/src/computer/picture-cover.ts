@@ -11,6 +11,8 @@ const COVER_ATTEMPTS = 3
 /** Around a covered field, for its edge. */
 const COVER_MARGIN_PX = 2
 const FRAME_TAGS = ['iframe', 'frame', 'object']
+/** The browser's answer for an element that is not drawn: nothing of it is in a picture. */
+const NOT_DRAWN = 'Could not compute box model.'
 
 export interface PicturedTab {
   page: Page
@@ -18,11 +20,19 @@ export interface PicturedTab {
 }
 
 export class PictureCover {
-  /** Fields once seen to hold secrets: a page that renames one afterwards does not uncover it. */
-  private readonly secrets = new Set<number>()
+  /** Fields once seen to hold secrets: a page that renames one afterwards does not uncover it. Kept by the session
+   *  they were read over, as each process of a page numbers its own elements. */
+  private readonly secrets = new WeakMap<CDPSession, Set<number>>()
 
-  remember(nodeId: number): void {
-    this.secrets.add(nodeId)
+  remember(session: CDPSession, nodeId: number): void {
+    const known = this.secrets.get(session) ?? new Set<number>()
+    this.secrets.set(session, known.add(nodeId))
+  }
+
+  /** The fields of the tree that are or were sensitive. */
+  private secretsIn(session: CDPSession, tree: DomTree): number[] {
+    for (const field of sensitiveFields(tree)) this.remember(session, field.id)
+    return [...this.secrets.get(session) ?? []].filter((id) => tree.node(id))
   }
 
   /** The picture with every sensitive field black. Where they are is read before and after it is taken: a page whose
@@ -41,17 +51,24 @@ export class PictureCover {
   /** Where the sensitive fields are, in the picture's pixels. A cross-origin frame holding one is covered whole. */
   private async areas(tab: PicturedTab, world: PageWorld): Promise<Area[]> {
     const tree = await readTree(tab.session)
-    for (const field of sensitiveFields(tree)) this.secrets.add(field.id)
-    const covered = [...this.secrets].filter((id) => tree.node(id))
+    const covered = this.secretsIn(tab.session, tree)
     covered.push(...await this.secretFrames(tab, tree, tab.session))
     if (covered.length === 0) return []
     const boxes: number[][] = []
-    for (const backendNodeId of covered) {
-      // An element that is not drawn has no box, and nothing of it is in the picture.
-      const reply = await tab.session.send('DOM.getBoxModel', { backendNodeId }).catch(() => null)
-      if (reply) boxes.push(reply.model.border)
+    for (const id of covered) {
+      const box = await this.boxOf(tab.session, id)
+      if (box) boxes.push(box)
     }
     return this.inPixels(tab, world, boxes)
+  }
+
+  private async boxOf(session: CDPSession, backendNodeId: number): Promise<number[] | null> {
+    try {
+      return (await session.send('DOM.getBoxModel', { backendNodeId })).model.border
+    } catch (error) {
+      if ((error as Error).message.includes(NOT_DRAWN)) return null
+      throw error
+    }
   }
 
   private async inPixels(tab: PicturedTab, world: PageWorld, quads: number[][]): Promise<Area[]> {
@@ -71,7 +88,7 @@ export class PictureCover {
     })
   }
 
-  /** The cross-origin frame elements with a sensitive field somewhere inside, or inside that cannot be read. */
+  /** The cross-origin frame elements with a sensitive field somewhere inside. */
   private async secretFrames(tab: PicturedTab, tree: DomTree, session: CDPSession): Promise<number[]> {
     const found: number[] = []
     for (const element of tree.elements()) {
@@ -83,9 +100,8 @@ export class PictureCover {
 
   private async holdsSecrets(tab: PicturedTab, frameId: string, parent: CDPSession): Promise<boolean> {
     const side = sideOfFrame(tab.page, frameId, parent)
-    if (!side) return true
-    const tree = await readTree(side.session).catch(() => null)
-    if (!tree) return true
-    return sensitiveFields(tree).length > 0 || (await this.secretFrames(tab, tree, side.session)).length > 0
+    if (!side) throw new Error('A frame of the page cannot be read.')
+    const tree = await readTree(side.session)
+    return this.secretsIn(side.session, tree).length > 0 || (await this.secretFrames(tab, tree, side.session)).length > 0
   }
 }

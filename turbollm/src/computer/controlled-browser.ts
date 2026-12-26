@@ -159,7 +159,7 @@ export class PuppeteerBrowser implements ControlledBrowser {
 
   private async coverLater(tab: Tab, ref: string): Promise<void> {
     const found = await findRef(this.inspected(tab), ref)
-    if (found) this.cover.remember(await nodeOfObject(tab.session, found.objectId))
+    if (found) this.cover.remember(tab.session, await nodeOfObject(tab.session, found.objectId))
   }
 
   private async stillAsJudged(tab: Tab, action: PageAction): Promise<boolean> {
