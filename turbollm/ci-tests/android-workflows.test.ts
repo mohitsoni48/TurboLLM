@@ -280,6 +280,7 @@ test('release-rehearsal runs on a release branch push and by hand, and builds wh
   const { core: coreJob, 'android-app': app } = rehearsal.workflow.jobs
   assert.equal(coreJob.uses, './.github/workflows/core-build.yml')
   assert.equal(coreJob.with?.pr_checks, undefined, 'the rehearsal builds every core target')
+  assert.equal(coreJob.with?.macos_only, undefined, 'the rehearsal builds every core target')
   assert.equal(coreJob.with?.release, undefined, 'the rehearsal may use the PR caches: it publishes nothing')
   assert.equal(app.uses, './.github/workflows/android-build.yml')
   assert.equal(app.with?.smoke, true)
