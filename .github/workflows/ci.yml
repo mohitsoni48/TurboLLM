@@ -24,13 +24,23 @@ concurrency:
 jobs:
   # The Rust core (turbollm/core): lint, tests and the binaries the test jobs load (rust-core arch 2.7; the other
   # targets build in the release rehearsal and at the tag). The jobs that run daemon code from
-  # source (unit, unit-windows, tether, android-bundle) need it and download their own runner's core-node-<target>
-  # artifact into turbollm/core/bindings/node/, where src/native/load.ts looks for a source build. They install no Rust.
+  # source (unit, unit-windows, web-e2e, tether-*, android-bundle) need it and download their own runner's
+  # core-node-<target> artifact into turbollm/core/bindings/node/, where src/native/load.ts looks for a source build.
+  # They install no Rust.
   core:
     name: Core
     uses: ./.github/workflows/core-build.yml
     with:
       pr_checks: true
+
+  # The macOS binary has its own job because GitHub can be out of macOS runners for hours: only tether-macos waits for
+  # it, so every other test still runs. The name must not contain "macos": see workflows.test.ts.
+  core-macos:
+    name: Core for Mac
+    uses: ./.github/workflows/core-build.yml
+    with:
+      pr_checks: true
+      macos_only: true
 
   # Fast gate: the checks that need no test run.
   test:
@@ -423,24 +433,13 @@ jobs:
   # job cannot show: /bin/sh's own fd and job handling, SIP stripping DYLD_* from /bin/sh, libuv's posix_spawn PATH
   # walk (the resolver must name the program it runs), and the `ps` group counts that replace /proc. These run the
   # wrapper for real there and kill stand-in daemons. On Windows it rests on the job sentinel (PowerShell, Add-Type,
-  # kernel32 jobs), the Git Bash gate and ConPTY, which only a Windows runner has.
-  tether:
-    name: Process tether (${{ matrix.os }})
-    needs: core
-    runs-on: ${{ matrix.os }}
-    # A few minutes of tests on each OS.
+  # kernel32 jobs), the Git Bash gate and ConPTY, which only a Windows runner has. Each OS is a job of its
+  # own, so that only the macOS one waits for the macOS build.
+  tether-macos:
+    name: Process tether (macos-latest)
+    needs: core-macos
+    runs-on: macos-latest
     timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-latest, windows-latest]
-        # The core binary each runner loads (macos-latest is Apple silicon). Adds a key, not a combination, so the
-        # check names stay "Process tether (<os>)".
-        include:
-          - os: macos-latest
-            core-target: darwin-arm64
-          - os: windows-latest
-            core-target: win32-x64-msvc
     steps:
       - uses: actions/checkout@v7
 
@@ -457,31 +456,14 @@ jobs:
       - name: Download the core binary
         uses: actions/download-artifact@v8
         with:
-          name: core-node-${{ matrix.core-target }}
+          name: core-node-darwin-arm64
           path: turbollm/core/bindings/node
 
       - name: Install ripgrep and fd
-        if: runner.os == 'macOS'
         run: brew install ripgrep fd
 
       - name: Tether tests
-        if: runner.os == 'macOS'
         run: npx tsx --test --test-timeout=600000 src/util/tether.test.ts src/util/tether-lookup.test.ts src/engines/manager.tether.test.ts src/engines/manager.reap.test.ts src/remote/child-process.tether.test.ts src/routines/cli-process.tether.test.ts src/code/robust-bash.tether.test.ts src/code/code-routes.release.test.ts src/code/git.tether.test.ts src/code/agent-availability.tether.test.ts src/code/search-tools.test.ts src/tools/mcp-client.tether.test.ts src/code/lsp-client.tether.test.ts src/engines/build-runner.tether.test.ts src/engines/provision.tether.test.ts src/sysinfo/usage.tether.test.ts src/artifacts/screenshot.test.ts src/terminal/pty-session.tether.test.ts src/cli.keeper.test.ts src/util/boot-env.test.ts src/util/win-job-sentinel.test.ts
-        working-directory: turbollm
-
-      # The job sentinel for real (its jobs, its pid-reuse guard, its death, a failed end, its start time over 5 starts,
-      # and the fallback with PowerShell hidden from PATH), a Git Bash `nohup … &` and a `cmd //c start //b` through
-      # the gate, a ConPTY shell's job, node and PowerShell trees in a job and a breakaway that stays in it (refused
-      # from the sentinel's own job, kept in it from Node's job nested inside it; a control case shows it leaving
-      # without the sentinel), the protocol tests, and the restart keeper under ConPTY Ctrl+C on the real cli.ts.
-      # Also the Code agent's rg/fd lookup against
-      # libuv's own Windows spawn search (a copy of node.exe stands in for rg; the grep and find equivalence cases skip
-      # without rg and fd, which this job does not install: the file passes without them, and its Windows lookup cases
-      # are what it runs here for), and the export browser's Windows launch: the runner's
-      # Chrome (Program Files\Google\Chrome\Application) spawned with its CDP pipe on fds 3 and 4.
-      - name: Windows job sentinel and keeper tests
-        if: runner.os == 'Windows'
-        run: npx tsx --test --test-timeout=600000 src/util/win-job-sentinel.test.ts src/util/tether.test.ts src/util/boot-env.test.ts src/cli.keeper.test.ts src/code/search-tools.test.ts src/artifacts/screenshot.test.ts
         working-directory: turbollm
 
       # npmGlobalRoot builds cmd.exe's `npm root -g` line itself, as tetheredExecFile takes no `shell`. Every run holds
@@ -497,14 +479,62 @@ jobs:
         working-directory: turbollm
 
       - name: A routine run's end releases its session's held jobs
-        if: runner.os != 'Windows'
         run: npx tsx --test --test-timeout=600000 --test-name-pattern="left running|background jobs" src/routines/code-runner.test.ts
         working-directory: turbollm
 
       # The MLX engines provision on macOS only, so the ubuntu job skips their cases.
       - name: The MLX engines redo only an unfinished install
-        if: runner.os == 'macOS'
         run: npx tsx --test --test-timeout=600000 src/engines/py-env-marker.test.ts
+        working-directory: turbollm
+
+  tether-windows:
+    name: Process tether (windows-latest)
+    needs: core
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: turbollm/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+        working-directory: turbollm
+
+      - name: Download the core binary
+        uses: actions/download-artifact@v8
+        with:
+          name: core-node-win32-x64-msvc
+          path: turbollm/core/bindings/node
+
+      # The job sentinel for real (its jobs, its pid-reuse guard, its death, a failed end, its start time over 5 starts,
+      # and the fallback with PowerShell hidden from PATH), a Git Bash `nohup … &` and a `cmd //c start //b` through
+      # the gate, a ConPTY shell's job, node and PowerShell trees in a job and a breakaway that stays in it (refused
+      # from the sentinel's own job, kept in it from Node's job nested inside it; a control case shows it leaving
+      # without the sentinel), the protocol tests, and the restart keeper under ConPTY Ctrl+C on the real cli.ts.
+      # Also the Code agent's rg/fd lookup against
+      # libuv's own Windows spawn search (a copy of node.exe stands in for rg; the grep and find equivalence cases skip
+      # without rg and fd, which this job does not install: the file passes without them, and its Windows lookup cases
+      # are what it runs here for), and the export browser's Windows launch: the runner's
+      # Chrome (Program Files\Google\Chrome\Application) spawned with its CDP pipe on fds 3 and 4.
+      - name: Windows job sentinel and keeper tests
+        run: npx tsx --test --test-timeout=600000 src/util/win-job-sentinel.test.ts src/util/tether.test.ts src/util/boot-env.test.ts src/cli.keeper.test.ts src/code/search-tools.test.ts src/artifacts/screenshot.test.ts
+        working-directory: turbollm
+
+      # npmGlobalRoot builds cmd.exe's `npm root -g` line itself, as tetheredExecFile takes no `shell`. Every run holds
+      # it to the line Node's own `shell: true` builds; on a Windows runner the real `npm root -g` runs through it.
+      - name: npm root -g through the tether
+        run: npx tsx --test --test-timeout=600000 --test-name-pattern="npm root -g" src/app-update-apply.test.ts
+        working-directory: turbollm
+
+      # A build step's Cancel and the daemon's exit send no taskkill once Node has seen the step exit: its pid may name
+      # another process tree by then. Faked on every OS; on a Windows runner the step and what it leaves are real ones.
+      - name: A build step that has exited gets no taskkill
+        run: npx tsx --test --test-timeout=600000 --test-name-pattern="once the step has exited" src/engines/build-runner.test.ts
         working-directory: turbollm
 
   wrapper:

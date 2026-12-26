@@ -8,7 +8,7 @@ import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { parse } from 'yaml'
 import { spawnSync } from 'node:child_process'
-import { GLIBC_FLOOR, NPM_TARGETS, PR_CHECK_TARGETS, nodeAddonMatrix } from './targets.mjs'
+import { GLIBC_FLOOR, MACOS_PR_CHECK_TARGETS, NPM_TARGETS, PR_CHECK_TARGETS, nodeAddonMatrix } from './targets.mjs'
 
 const CORE_DIR = join(dirname(fileURLToPath(import.meta.url)), '..')
 const CORE_BUILD = join(CORE_DIR, '..', '..', '.github', 'workflows', 'core-build.yml')
@@ -45,10 +45,11 @@ interface Workflow {
 const workflow = parse(readFileSync(CORE_BUILD, 'utf8')) as Workflow
 const jobs = workflow.jobs
 
-test('core-build is only a reusable workflow, with boolean release and pr_checks inputs', () => {
+test('core-build is only a reusable workflow, with boolean release, pr_checks and macos_only inputs', () => {
   assert.deepEqual(Object.keys(workflow.on), ['workflow_call'])
   assert.equal(workflow.on.workflow_call.inputs?.release?.type, 'boolean')
   assert.equal(workflow.on.workflow_call.inputs?.pr_checks?.type, 'boolean')
+  assert.equal(workflow.on.workflow_call.inputs?.macos_only?.type, 'boolean')
 })
 
 // A PR builds only the binaries its test jobs load; the release build and the rehearsal build all nine.
@@ -59,29 +60,47 @@ test('the PR checks build only the core binaries that ci.yml downloads', () => {
     ),
   )
 
-  assert.deepEqual([...PR_CHECK_TARGETS].map((suffix) => `core-node-${suffix}`).sort(), [...downloaded].sort())
+  const built = [...PR_CHECK_TARGETS, ...MACOS_PR_CHECK_TARGETS].map((suffix) => `core-node-${suffix}`)
+  assert.deepEqual(built.sort(), [...downloaded].sort())
+})
+
+test('the PR check targets are split by whether they need a macOS runner', () => {
+  const runnersOf = (suffixes: readonly string[]) =>
+    NPM_TARGETS.filter((target) => suffixes.includes(target.suffix)).map((target) => target.runner)
+
+  assert.ok(runnersOf(PR_CHECK_TARGETS).every((runner) => !runner.startsWith('macos')))
+  assert.ok(runnersOf(MACOS_PR_CHECK_TARGETS).every((runner) => runner.startsWith('macos')))
 })
 
 test('the node-addon matrix comes from targets.mjs through the plan job, narrowed for PR checks', () => {
   const plan = jobs.plan
   const planRun = stepRunning(plan, 'core/scripts/ci-matrix.mjs')
 
-  assert.match(String(planRun.run), /\$\{\{ inputs\.pr_checks && '--pr-checks' \|\| '' \}\}/)
+  assert.match(
+    String(planRun.run),
+    /\$\{\{ inputs\.macos_only && '--pr-checks-macos' \|\| inputs\.pr_checks && '--pr-checks' \|\| '' \}\}/,
+  )
   assert.match(String(planRun.run), />> "\$GITHUB_OUTPUT"/)
   assert.equal((plan as Job & { outputs?: Record<string, string> }).outputs?.matrix, `\${{ steps.${planRun.id}.outputs.matrix }}`)
   assert.equal((jobs['node-addon'] as Job & { needs?: string }).needs, 'plan')
   assert.equal(jobs['node-addon'].strategy?.matrix.include, '${{ fromJSON(needs.plan.outputs.matrix) }}')
 })
 
-test('ci-matrix.mjs prints every target, or with --pr-checks only the PR check targets', () => {
+test('ci-matrix.mjs prints every target, or only the PR check targets on or off macOS', () => {
   const print = (...args: string[]) =>
     spawnSync(process.execPath, [join(CORE_DIR, 'scripts', 'ci-matrix.mjs'), ...args], { encoding: 'utf8' })
+  const matrixOf = (suffixes: readonly string[]) =>
+    `matrix=${JSON.stringify(nodeAddonMatrix(NPM_TARGETS.filter((t) => suffixes.includes(t.suffix))))}\n`
   const full = print()
-  const pr = print('--pr-checks')
 
   assert.equal(full.status, 0, full.stderr)
   assert.equal(full.stdout, `matrix=${JSON.stringify(nodeAddonMatrix(NPM_TARGETS))}\n`)
-  assert.equal(pr.stdout, `matrix=${JSON.stringify(nodeAddonMatrix(NPM_TARGETS.filter((t) => PR_CHECK_TARGETS.includes(t.suffix))))}\n`)
+  assert.equal(print('--pr-checks').stdout, matrixOf(PR_CHECK_TARGETS))
+  assert.equal(print('--pr-checks-macos').stdout, matrixOf(MACOS_PR_CHECK_TARGETS))
+})
+
+test('the Rust checks run once per PR: the macOS build skips them', () => {
+  assert.equal((jobs['rust-checks'] as Job & { if?: string }).if, '${{ !inputs.macos_only }}')
 })
 
 test('the jobs that only feed the release skip in the PR checks', () => {
@@ -455,7 +474,7 @@ function allRuns(job: Job): string {
 // T19: ci.yml calls core-build.yml on every PR, and the jobs that run daemon code from source load the binary it built.
 const CI = join(CORE_DIR, '..', '..', '.github', 'workflows', 'ci.yml')
 const BINDINGS_DIR = 'turbollm/core/bindings/node'
-const JOBS_THAT_LOAD_THE_CORE = ['android-bundle', 'tether', 'unit', 'unit-windows', 'web-e2e']
+const JOBS_THAT_LOAD_THE_CORE = ['android-bundle', 'tether-macos', 'tether-windows', 'unit', 'unit-windows', 'web-e2e']
 const HOST_TARGET_OF_RUNNER: Record<string, string> = {
   'ubuntu-latest': 'linux-x64-gnu',
   'windows-latest': 'win32-x64-msvc',
@@ -476,9 +495,10 @@ const ciJobs = (parse(readFileSync(CI, 'utf8')) as { jobs: Record<string, CiJob>
 
 test('ci.yml keeps the job names branch protection requires', () => {
   const names = Object.fromEntries(
-    ['test', 'unit', 'unit-windows', 'web', 'android-bundle', 'release-script', 'ts-client', 'tether', 'wrapper'].map(
-      (id) => [id, ciJobs[id]?.name],
-    ),
+    [
+      'test', 'unit', 'unit-windows', 'web', 'android-bundle', 'release-script', 'ts-client', 'tether-macos',
+      'tether-windows', 'wrapper',
+    ].map((id) => [id, ciJobs[id]?.name]),
   )
 
   assert.deepEqual(names, {
@@ -489,7 +509,8 @@ test('ci.yml keeps the job names branch protection requires', () => {
     'android-bundle': 'Android bundle build',
     'release-script': 'Release script tests',
     'ts-client': 'TS client typecheck & tests',
-    tether: 'Process tether (${{ matrix.os }})',
+    'tether-macos': 'Process tether (macos-latest)',
+    'tether-windows': 'Process tether (windows-latest)',
     wrapper: 'Desktop wrapper unit tests',
   })
 })
@@ -501,13 +522,39 @@ test('ci.yml has a core job that calls core-build.yml as a PR checks build, not 
   assert.equal(core.uses, './.github/workflows/core-build.yml')
   assert.notEqual(core.with?.release, true)
   assert.equal(core.with?.pr_checks, true)
+  assert.notEqual(core.with?.macos_only, true)
 })
 
-test('exactly the jobs that run daemon code from source need core; web does not', () => {
-  const needingCore = Object.keys(ciJobs).filter((id) => needsOf(ciJobs[id]).includes('core'))
+// release.mjs excuses a job whose name says macos or darwin when it got no runner. The build's own jobs name their
+// target, so the caller's name must not: its ubuntu plan job would be excused too.
+test('ci.yml builds the macOS core in its own job, whose name release.mjs does not read as a macOS runner', () => {
+  const core = ciJobs['core-macos']
 
-  assert.deepEqual(needingCore.sort(), JOBS_THAT_LOAD_THE_CORE)
-  assert.ok(!needsOf(ciJobs.web).includes('core'))
+  assert.ok(core, 'ci.yml has no core-macos job')
+  assert.equal(core.name, 'Core for Mac')
+  assert.equal(core.uses, './.github/workflows/core-build.yml')
+  assert.deepEqual(core.with, { pr_checks: true, macos_only: true })
+  assert.deepEqual(needsOf(core), [])
+})
+
+// GitHub had no macOS runner for hours (v1.16.8, 2026-12-24), and every test job waited for the macOS build.
+test('only the macOS tether job waits for the macOS build; the other jobs that load the core need only core', () => {
+  const needs = Object.fromEntries(JOBS_THAT_LOAD_THE_CORE.map((id) => [id, needsOf(ciJobs[id] ?? {})]))
+
+  assert.deepEqual(needs, {
+    'android-bundle': ['core'],
+    'tether-macos': ['core-macos'],
+    'tether-windows': ['core'],
+    unit: ['core'],
+    'unit-windows': ['core'],
+    'web-e2e': ['core'],
+  })
+})
+
+test('no other job waits for a core build', () => {
+  const waiting = Object.keys(ciJobs).filter((id) => needsOf(ciJobs[id]).some((need) => need.startsWith('core')))
+
+  assert.deepEqual(waiting.sort(), JOBS_THAT_LOAD_THE_CORE)
 })
 
 test("each core-loading job downloads its own runner's core-node artifact into the loader's source-build dir", () => {

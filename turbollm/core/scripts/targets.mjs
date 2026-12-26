@@ -28,10 +28,13 @@ export const NPM_TARGETS = Object.freeze([
 ])
 
 /**
- * The targets a PR builds: the binaries ci.yml's test jobs load on their runners (ubuntu, windows and macos-latest).
- * Every other target is built only by the release and the release rehearsal (workflows.test.ts checks the list).
+ * The targets a PR builds off macOS: the binaries ci.yml's test jobs load on ubuntu-latest and windows-latest.
+ * Every other target is built only by the release and the release rehearsal (workflows.test.ts checks the lists).
  */
-export const PR_CHECK_TARGETS = Object.freeze(['win32-x64-msvc', 'darwin-arm64', 'linux-x64-gnu'])
+export const PR_CHECK_TARGETS = Object.freeze(['win32-x64-msvc', 'linux-x64-gnu'])
+
+/** The one a PR builds on macOS, in its own job, so that a missing macOS runner holds up only the macOS tests. */
+export const MACOS_PR_CHECK_TARGETS = Object.freeze(['darwin-arm64'])
 
 /** core-build.yml's node-addon matrix `include` for these targets, in the key names its steps read. */
 export function nodeAddonMatrix(targets) {
