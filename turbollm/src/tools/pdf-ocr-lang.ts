@@ -28,6 +28,12 @@ export function ocrCacheDir(dataDir?: string): string {
 
 let inflight: Promise<Uint8Array | null> | null = null
 
+/** After a failed download, how long to wait before the next try. Without this, each scanned PDF on a network that
+ *  drops the download waits out the full timeout again. A model that appears in the cache is still read at once. */
+const OCR_LANG_RETRY_AFTER_MS = 5 * 60_000
+/** When the last download for each cache folder failed. */
+const failedAt = new Map<string, number>()
+
 /** The English model bytes, from the cache when it verifies, else downloaded and cached once.
  *  A cached file that fails the hash is dropped and re-downloaded once. Never throws; null when
  *  the model is unavailable. Concurrent callers share one download. */
@@ -43,16 +49,21 @@ export function loadOcrLangData(opts?: { cacheDir?: string; fetchImpl?: typeof f
     } catch {
       /* no cache yet */
     }
+    if (Date.now() - (failedAt.get(dir) ?? -Infinity) < OCR_LANG_RETRY_AFTER_MS) return null
+    const failed = () => {
+      failedAt.set(dir, Date.now())
+      return null
+    }
     try {
       const res = await (opts?.fetchImpl ?? fetch)(OCR_LANG_URL, {
         signal: AbortSignal.timeout(OCR_LANG_DOWNLOAD_TIMEOUT_MS),
       })
-      if (!res.ok) return null
+      if (!res.ok) return failed()
       // Refuse an oversized body before reading it all.
       const declared = Number(res.headers.get('content-length'))
-      if (Number.isFinite(declared) && declared > OCR_LANG_MAX_BYTES) return null
+      if (Number.isFinite(declared) && declared > OCR_LANG_MAX_BYTES) return failed()
       const bytes = new Uint8Array(await res.arrayBuffer())
-      if (bytes.length === 0 || bytes.length > OCR_LANG_MAX_BYTES || sha256(bytes) !== OCR_LANG_SHA256) return null
+      if (bytes.length === 0 || bytes.length > OCR_LANG_MAX_BYTES || sha256(bytes) !== OCR_LANG_SHA256) return failed()
       try {
         await mkdir(dir, { recursive: true })
         const tmp = `${file}.${process.pid}.tmp`
@@ -63,7 +74,7 @@ export function loadOcrLangData(opts?: { cacheDir?: string; fetchImpl?: typeof f
       }
       return bytes
     } catch {
-      return null
+      return failed()
     }
   })()
   inflight = run

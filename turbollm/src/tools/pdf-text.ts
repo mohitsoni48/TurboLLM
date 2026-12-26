@@ -195,9 +195,11 @@ export async function extractPdfText(
 ): Promise<PdfParseOutcome> {
   const timeoutMs = opts?.timeoutMs ?? PDF_PARSE_TIMEOUT_MS
   const workerPath = opts?.workerPath ?? WORKER_PATH
-  if (!(await acquirePdfSlot(opts?.queueTimeoutMs ?? PDF_PARSE_QUEUE_TIMEOUT_MS))) {
+  const queueTimeoutMs = opts?.queueTimeoutMs ?? PDF_PARSE_QUEUE_TIMEOUT_MS
+  if (!(await acquirePdfSlot(queueTimeoutMs))) {
     return { kind: 'busy' }
   }
+  let holdsSlot = true
   try {
     // The bytes are TRANSFERRED to the worker rather than structured-cloned (a clone of a 10 MB
     // PDF is a second 10 MB copy plus the parse). A view that does not own its whole buffer
@@ -210,13 +212,17 @@ export async function extractPdfText(
     const keepText = (fallback: PdfParseOutcome): PdfParseOutcome =>
       first.scanned!.text ? { kind: 'text', text: first.scanned!.text, skippedPages: first.scanned!.blankPages } : fallback
     if (opts?.ocr === false) return keepText(first.outcome)
-    // The second pass needs the OCR model. Fetch it WITHOUT holding the worker
-    // slot's CPU budget (it is network, bounded by its own timeout in the loader).
+    // The second pass needs the OCR model. Give the slot back while it is fetched: a download that the network drops
+    // runs for its full 60 s, and two of those left every other PDF reporting busy.
+    releasePdfSlot()
+    holdsSlot = false
     const langData = await (opts?.loadLangData ?? (() => loadOcrLangData({ cacheDir: ocrCacheDir(opts?.dataDir) })))()
     if (!langData) return keepText({ kind: 'scanned_offline' })
+    if (!(await acquirePdfSlot(queueTimeoutMs))) return keepText({ kind: 'busy' })
+    holdsSlot = true
     const second = await runPdfWorker(first.scanned.data, langData, timeoutMs, workerPath)
     return second.outcome.kind === 'text' ? second.outcome : keepText(second.outcome)
   } finally {
-    releasePdfSlot()
+    if (holdsSlot) releasePdfSlot()
   }
 }
