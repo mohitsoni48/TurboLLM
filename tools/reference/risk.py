@@ -18,6 +18,10 @@ RISKY_NAME = re.compile(r"(?i)(?<![^\W_])(" + "|".join(NAME_FORMS) + r")(?![^\W_
 # The only keys that ask because their target cannot be classified (CU-C-016.14).
 PRESSING_KEYS = {"Enter", "Space"}
 
+# What has the focus when a key names no element, where it cannot be classified (CU-C-016.16). Nothing
+# focused and a control the page outline does not list are not among them (CU-C-016.15, .17).
+UNCLASSIFIABLE_FOCUS = {"frame-other-site", "control-without-role", "untold"}
+
 SENSITIVE_AUTOCOMPLETE = {"current-password", "new-password", "cc-number", "cc-csc", "cc-exp", "one-time-code"}
 SENSITIVE_LABEL = re.compile(
     r"(?i)\b(password|card number|security code|cvv|cvc|one-time code|passport number|social security number)\b")
@@ -56,13 +60,17 @@ def _is_sensitive(field):
             or bool(SENSITIVE_LABEL.search(field.get("label") or "")))
 
 
+def _is_unclassified(request):
+    return bool(request.get("unclassified")) or request.get("focus") in UNCLASSIFIABLE_FOCUS
+
+
 def evaluate(request):
     control = request.get("control")
     signals = []
     pressed_risky = _activates(request) and control and _has_risky_name(control)
     if pressed_risky or _would_choose_risky_name(request):
         signals.append("name")
-    if request.get("unclassified") and _presses(request):
+    if _is_unclassified(request) and _presses(request):
         signals.append("unclassified")
     if _activates(request) and control and _is_unnamed_button(control):
         signals.append("unnamed-button")

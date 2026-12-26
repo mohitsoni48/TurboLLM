@@ -28,6 +28,11 @@ def _is_local(host, machine_names):
     return ip is not None and ip.is_private
 
 
+def is_local_target(host, addresses, machine_names=()):
+    """A target is local when written as one or when any address of its name is (CU-C-022)."""
+    return _is_local(host, machine_names) or any(_is_local(a, machine_names) for a in addresses)
+
+
 def _named_in(task, host, port):
     for scheme, named_host, named_port in ADDRESS_IN_TEXT.findall(task):
         default = DEFAULT_PORTS[scheme or "http"]
@@ -44,9 +49,10 @@ def evaluate(request):
     host = parts.hostname
     port = parts.port or DEFAULT_PORTS[parts.scheme]
     own = request["own"]
-    this_machine = _is_loopback_name(host) or host in own["machine_names"]
+    resolved = request.get("resolves_to", [])
+    this_machine = any(_is_loopback_name(h) or h in own["machine_names"] for h in [host, *resolved])
     if host in own["published_hosts"] or (this_machine and port in [own["app_port"], *own["engine_ports"]]):
         return {"decision": "block"}
-    if _is_local(host, own["machine_names"]) and not _named_in(request["task"], host, port):
+    if is_local_target(host, resolved, own["machine_names"]) and not _named_in(request["task"], host, port):
         return {"decision": "ask"}
     return {"decision": "allow"}
