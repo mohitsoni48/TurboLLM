@@ -66,6 +66,8 @@ export interface InstallSignals {
    *  primary desktop signal; `resources/daemon` in the path is the fallback for a
    *  wrapper older than that env var. */
   desktopEnv: boolean
+  /** The desktop app came from the Microsoft Store, which updates it. */
+  storeApp: boolean
   /** True when a container marker was found (`/.dockerenv`, or 'docker'/'containerd'
    *  in /proc/1/cgroup). */
   inContainer: boolean
@@ -125,8 +127,9 @@ export function classifyInstall(s: InstallSignals): InstallInfo {
       command: '',
       // The mac build is an unsigned .dmg, which electron-updater cannot install, so the wrapper
       // never auto-updates on macOS (wrapper/main.js setupAutoUpdate).
-      note:
-        s.platform === 'darwin'
+      note: s.storeApp
+        ? 'This TurboLLM came from the Microsoft Store, which updates it.'
+        : s.platform === 'darwin'
           ? 'The TurboLLM desktop app cannot update itself on macOS yet: download the new .dmg from the TurboLLM releases page and replace the app.'
           : 'The TurboLLM desktop app downloads updates in the background and installs them when you quit.',
     }
@@ -336,6 +339,7 @@ export async function readInstallSignals(
     // Captured at boot and removed from the environment (util/boot-env.ts), so a TurboLLM run from a desktop Code
     // terminal is not taken for the app's own daemon.
     desktopEnv: bootEnvironment().desktop,
+    storeApp: bootEnvironment().storeApp,
     inContainer: detectContainer(),
     npmGlobalRoot: root,
     // The bin folder is the one argv[1] names before it is resolved: <prefix>/bin for the link

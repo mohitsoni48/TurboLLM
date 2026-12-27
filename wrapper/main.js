@@ -13,6 +13,7 @@ const { contextMenuTemplate } = require('./context-menu')
 const {
   createDaemonSupervisor, daemonSpawnSpec, dataDirInUseNotice, configAccessNotice, coreUnavailableNotice
 } = require('./daemon-supervisor')
+const { engineDeclined, storeDaemonEnv } = require('./store-app')
 const { allowPermission, appOriginFor, daemonPortFor, decodeConfigText, isAppUrl, isWebUrl, launchPortFor, recordedPortFor } = require('./window-guards')
 const {
   MINIMIZED_NOTICE, TRAY_ICON, TRAY_NOTICE, TRAY_NOTICE_FILE, closeAction, createTrayNotice, openAction,
@@ -34,6 +35,10 @@ function readDataFile (name) {
 // TURBOLLM_PORT, else the port saved in Settings, else 6996 (window-guards.js launchPortFor).
 const PORT = launchPortFor(process.env.TURBOLLM_PORT, readDataFile('config.json'))
 const APP_ORIGIN = appOriginFor(PORT)
+
+// Installed from the Microsoft Store (store-app.js): the Store updates the app, and the first engine needs a yes.
+const isStoreApp = process.windowsStore === true
+let declinedEngine = false
 
 // ── Locate daemon files ───────────────────────────────────────────────────────
 // The daemon depends on node-pty (native addon, used by the terminal-agent PTY
@@ -101,6 +106,7 @@ function setupAutoUpdate () {
   // would just fail. The daemon tells mac desktop users to download the new .dmg instead
   // (classifyInstall in turbollm/src/app-update-apply.ts).
   if (process.platform === 'darwin') return
+  if (isStoreApp) return
 
   let autoUpdater
   try {
@@ -189,7 +195,8 @@ function daemonLaunchSpec (port) {
   // an entirely different copy of TurboLLM. It is also what tells the daemon this app will respawn it
   // after a restart (daemon-supervisor.js). The daemon reads both once and removes them from its
   // environment, so nothing it starts inherits them (turbollm/src/util/boot-env.ts).
-  return daemonSpawnSpec({ platform: process.platform, node: daemon.node, args: daemon.args, cwd: daemonDir, env: process.env, appPid: process.pid })
+  const env = isStoreApp ? { ...process.env, ...storeDaemonEnv(declinedEngine) } : process.env
+  return daemonSpawnSpec({ platform: process.platform, node: daemon.node, args: daemon.args, cwd: daemonDir, env, appPid: process.pid })
 }
 
 // The last of each daemon's stderr, for the dialog onDaemonLost shows when the daemon was refused. Bounded: a
@@ -419,7 +426,7 @@ if (!isPrimaryInstance) app.quit()
 
 app.on('second-instance', () => openMainWindow())
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   // Quitting already (see requestSingleInstanceLock above): start no daemon and open no window.
   if (!isPrimaryInstance) return
 
@@ -431,6 +438,8 @@ app.whenReady().then(() => {
   })
   session.defaultSession.setPermissionCheckHandler((_webContents, permission, requestingOrigin, details) =>
     allowPermission(permission, requestingOrigin, APP_ORIGIN, details && details.mediaType))
+
+  if (isStoreApp) declinedEngine = await engineDeclined({ configText: readDataFile('config.json'), ask: (question) => dialog.showMessageBox(question) })
 
   try {
     supervisor = createDaemonSupervisor({ spawnDaemon: () => spawnDaemonFrom(daemonLaunchSpec(daemonPort())), onDaemonLost })

@@ -123,6 +123,13 @@ export class ProvisionState {
     this.settle(false, trigger, classifyProvisionFailure(error))
   }
 
+  /** Leaves the first-run engine to the user, who declined its download (Microsoft Store app): the web shows `message`
+   *  with the actions it has for a failed seed. No run took place, so `onSettled` hears nothing. */
+  offer(message: string): void {
+    this.s = { ...IDLE, phase: 'error', error: message, startedAt: Date.now(), runKind: 'seed' }
+    this.announceSettled()
+  }
+
   /** Forgets a failed install of `backend`, or a failed first-run seed, once that backend turned out to be installed
    *  already: no run starts then, so the failure stayed on /status over a working engine. */
   clearFailureOf(backend: string): void {

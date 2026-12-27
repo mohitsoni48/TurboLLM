@@ -77,6 +77,20 @@ test('an engine that turns out to be installed clears the failure it answers, an
 
 // A backend download runs for minutes with nothing else telling an open page it moved: the state announces the
 // run's start, its end, and each progress milestone (a phase, an archive, a tenth of the download), not every chunk.
+test('an offered engine reads as a seed the user can retry, and is no failed run', () => {
+  const state = new ProvisionState()
+  let settled = 0
+  state.onSettled = () => { settled++ }
+
+  state.offer('No engine yet')
+
+  const { active, phase, runKind, error } = state.get()
+  assert.deepEqual({ active, phase, runKind, error }, { active: false, phase: 'error', runKind: 'seed', error: 'No engine yet' })
+  assert.equal(settled, 0, 'declining is not an install that failed')
+  state.clearFailureOf('cpu')
+  assert.equal(state.get().phase, 'idle')
+})
+
 test('announces status at start, at each progress milestone, and when the run settles', () => {
   const heard: string[] = []
   const state = new ProvisionState((key) => heard.push(key))

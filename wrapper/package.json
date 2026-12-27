@@ -8,6 +8,7 @@
     "start": "electron .",
     "prepare-daemon": "node prepare-daemon.js",
     "package": "npm run prepare-daemon && electron-builder --config electron-builder.config.cjs --publish never",
+    "package:store": "npm run prepare-daemon && electron-builder --config electron-builder.store.cjs --win appx --publish never",
     "test": "node --test \"*.test.js\""
   },
   "dependencies": {
