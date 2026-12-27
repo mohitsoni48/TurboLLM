@@ -145,7 +145,7 @@ export function openAiRequestView(body: Record<string, unknown>): AnthropicReque
         continue
       }
       const blocks: Array<{ type: 'tool_use'; id: string; name: string; input: unknown }> = []
-      for (const call of calls) {
+      for (const call of calls.filter(Boolean)) {
         const fn = (call.function ?? {}) as { name?: unknown; arguments?: unknown }
         const args = typeof fn.arguments === 'string' ? fn.arguments : ''
         let input: unknown
