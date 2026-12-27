@@ -1850,7 +1850,7 @@ function HelpSection() {
       <h2 className="mb-3 text-[13px] font-semibold uppercase tracking-wide text-faint">Help</h2>
       <div className="flex flex-col gap-2">
         <a
-          href="https://github.com/bramha-dev/turbollm/issues/new"
+          href="https://github.com/mohitsoni48/TurboLLM/issues/new"
           target="_blank"
           rel="noopener noreferrer"
           className="flex items-center gap-2 text-[13px] text-muted hover:text-ink transition-colors"
@@ -1859,7 +1859,7 @@ function HelpSection() {
           Report a bug
         </a>
         <a
-          href="https://github.com/bramha-dev/turbollm/discussions"
+          href="https://github.com/mohitsoni48/TurboLLM/discussions"
           target="_blank"
           rel="noopener noreferrer"
           className="flex items-center gap-2 text-[13px] text-muted hover:text-ink transition-colors"
