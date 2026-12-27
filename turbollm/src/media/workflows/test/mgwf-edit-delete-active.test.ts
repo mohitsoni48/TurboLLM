@@ -225,7 +225,8 @@ test('MGWF-C-012.2 with ComfyUI stopped the default reads not_checked and a subm
   assert.equal(workflowIn(read, T2I, DEFAULT_T2I.id).readiness.state, 'not_checked', 'precondition: not_checked')
   const accepted = await w.client.submit({ mode: T2I, prompt: 'fox', origin: apiOrigin('not checked') })
   assert.ok(accepted.status < 300, `vector rs-013: accepted, got ${accepted.status} ${JSON.stringify(accepted.body).slice(0, 300)}`)
-  const queue = await readQueue(w.client, 'MGWF-C-012.2')
-  assert.ok(queue.jobs.some((job) => job.id === accepted.body.id) || queue.running?.id === accepted.body.id, 'the job appears in the queue')
+  // The queue starts it at once and it fails on the stopped ComfyUI, often before the queue can be read, so the job's
+  // own record is what shows it was queued.
+  assert.ok((await jobRecord(w, accepted.body.id)).timestamps.queued, 'the job was queued')
   assert.deepEqual(ranWorkflow(await jobRecord(w, accepted.body.id)), DEFAULT_T2I, 'resolved against the default workflow')
 })

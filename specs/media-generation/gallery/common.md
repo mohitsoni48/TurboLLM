@@ -119,6 +119,13 @@ Cited as `string:<key>`. English text until the project has a shared localisatio
 | `string:mggl.import.retry` | Try again |
 | `string:mggl.import.cancel` | Cancel |
 | `string:mggl.sidebar.more` | More actions |
+| `string:mggl.tile.menu_label` | More actions for {title} |
+| `string:mggl.viewer.previous` | Previous |
+| `string:mggl.viewer.next` | Next |
+| `string:mggl.viewer.play` | Play |
+| `string:mggl.viewer.pause` | Pause |
+| `string:mggl.viewer.seek` | Position |
+| `string:mggl.viewer.volume` | Volume |
 
 ## Product requirements
 

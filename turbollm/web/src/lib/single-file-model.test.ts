@@ -25,19 +25,19 @@ describe('SINGLE_FILE_MODEL_RE — behaviour', () => {
 })
 
 describe('SINGLE_FILE_MODEL_RE — parity with the daemon', () => {
-  it('is byte-identical to src/downloads/downloads.ts SINGLE_FILE_MODEL_RE', () => {
-    // web/src/lib → ../../../src/downloads/downloads.ts is the daemon file, one package
+  it('is byte-identical to src/downloads/download-types.ts SINGLE_FILE_MODEL_RE', () => {
+    // web/src/lib → ../../../src/downloads/download-types.ts is the daemon file, one package
     // up. jsdom rewrites `import.meta.url` to an http:// origin (useless for fs), so the
     // daemon source is located from the working directory instead: `npm test` in web/
     // (the canonical entry) or the daemon root both resolve. Extract its
     // `export const SINGLE_FILE_MODEL_RE = /…/flags` literal and compare source + flags,
     // so neither side can add/remove a format silently.
     const candidates = [
-      resolve(process.cwd(), '../src/downloads/downloads.ts'), // cwd = turbollm/web
-      resolve(process.cwd(), 'src/downloads/downloads.ts'), // cwd = turbollm (daemon root)
+      resolve(process.cwd(), '../src/downloads/download-types.ts'), // cwd = turbollm/web
+      resolve(process.cwd(), 'src/downloads/download-types.ts'), // cwd = turbollm (daemon root)
     ]
     const daemonPath = candidates.find((p) => existsSync(p))
-    expect(daemonPath, 'daemon downloads.ts not found — run tests via npm test in web/').toBeTruthy()
+    expect(daemonPath, 'daemon download-types.ts not found — run tests via npm test in web/').toBeTruthy()
 
     const daemonSrc = readFileSync(daemonPath!, 'utf8')
     const m = daemonSrc.match(/SINGLE_FILE_MODEL_RE\s*=\s*\/(.+)\/([a-z]*)\s*(?:\n|$)/)

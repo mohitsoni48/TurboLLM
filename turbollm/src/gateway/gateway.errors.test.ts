@@ -960,6 +960,7 @@ for (const path of ['/v1/messages', '/v1/chat/completions'] as const) {
         stopAndWait: async () => { state = 'stopped' },
         start: reloadsAfterSpawn,
         restart: reloadsAfterSpawn,
+        onStateChange: () => () => {},
       }
       // The engine the opts name is the selected one: release() reloads a model only on the selected engine.
       const comfyStore = {

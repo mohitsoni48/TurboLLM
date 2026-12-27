@@ -119,7 +119,7 @@ Cited as `string:<key>`. English text is given here until the project has a shar
 | `string:mgen.error.reload_failed` | {model} could not be loaded again after media generation. |
 | `string:mgen.reload.load_again` | Load {model} again |
 | `string:mgen.reload.dismiss` | Dismiss |
-| `string:mgen.engine.reload_pending` | Unloaded for media generation |
+| `string:mgen.engine.reload_pending` | Paused for media |
 | `string:mgen.media.deleted` | This media was deleted |
 | `string:mgen.media.host_unreachable` | Stored on {machine}, which cannot be reached now |
 | `string:mgen.settings.title` | Media generation |

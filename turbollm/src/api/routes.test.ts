@@ -558,6 +558,7 @@ test('POST /api/v1/comfyui/release answers once loads are unblocked, before the 
     currentOpts: () => (state === 'running' || state === 'starting' ? { engine: { id: 'e' }, model: { key: 'llama-8b' } } : null),
     target: () => null,
     stopAndWait: async () => { state = 'stopped' },
+    onStateChange: () => () => {},
     start: async (opts: unknown, hooks?: { beforeStart?: () => Promise<void> }) => {
       await hooks?.beforeStart?.()
       starts.push(opts)

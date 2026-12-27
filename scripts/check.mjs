@@ -17,7 +17,7 @@ import { parseArgs } from 'node:util';
 
 const REPO = join(fileURLToPath(new URL('.', import.meta.url)), '..');
 const HOOK_MARKER = '# turbollm: scripts/check.mjs pre-push hook';
-const SLOW_DAEMON_TESTS = /^src\/(cli\.keeper|native\/gguf\.parity)\.test\.ts$/;
+const SLOW_DAEMON_TESTS = /^src\/(cli\.keeper|native\/gguf\.parity|media\/api\/test\/held-streams|media\/test\/gpu-reload-never-dropped|media\/test\/integrity\/msti-delete-vectors)\.test\.ts$/;
 const NULL_SHA = /^0+$/;
 // The variables git sets for a hook that point every git command at the repository being pushed; a test that runs git
 // in a temp folder must not inherit them.
