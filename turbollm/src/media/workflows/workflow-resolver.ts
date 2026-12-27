@@ -1,6 +1,7 @@
 // The port the parent's intake calls (MGWF-C-106): a checked submission resolved against the named or active
 // workflow, its readiness (MGWF-C-012), ranges, size, length, seed and steps, with the graph copy fixed on the job.
 // The local backend runs only the graph fixed here on the job (CHEF-C-071.1, CHEF-C-071.3).
+import { withoutTargets } from './domain/proposal'
 import type { FieldFailure } from '../domain/submission'
 import type { Mode } from '../domain/values'
 import { fillString } from '../strings'
@@ -37,7 +38,7 @@ export class CatalogResolver implements WorkflowResolver {
     const chosen = this.resolvable(mode).find((workflow) => workflow.id === resolution.workflow)
     const record = chosen ?? null
     const resolved: Record<string, unknown> = { prompt: requested.prompt }
-    if (record && (record.mapping.negative_prompt ?? []).length > 0) resolved.negative_prompt = requested.negative_prompt ?? ''
+    if (record && withoutTargets(record.mapping.negative_prompt ?? [], record.mapping.prompt ?? []).length > 0) resolved.negative_prompt = requested.negative_prompt ?? ''
     const size = resolution.size ?? (image ? { width: image.width, height: image.height } : null)
     if (size) Object.assign(resolved, size)
     if (resolution.lengthS !== undefined) resolved.length_s = resolution.lengthS

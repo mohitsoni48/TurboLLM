@@ -6,7 +6,7 @@
 import type { Mode } from '../../domain/values'
 import { copyGraph, type Graph, type Target } from './graph'
 import { resolveFrames } from './frames'
-import type { Mapping } from './proposal'
+import { type Mapping, withoutTargets } from './proposal'
 import type { FrameRule } from './ranges'
 import { OUT_OF_WORKFLOW_RANGE, resolveSize } from './size'
 import { parentBounds, type RangedField, type Size, WORKFLOW_FIELDS, type WorkflowField } from './values'
@@ -83,7 +83,8 @@ export interface ResolveRequest {
 }
 
 export function resolveSubmission({ workflows, active, request, randomSeed }: ResolveRequest): Resolution {
-  const workflow = pickWorkflow(workflows, active, request)
+  const picked = pickWorkflow(workflows, active, request)
+  const workflow = picked && withPromptKept(picked)
   if (!workflow) return refusal('workflow', 'mgwf.rule.workflow_unknown', { mode: request.mode })
   if (NOT_RUNNABLE.has(workflow.readiness)) return refusal('workflow', 'mgwf.rule.workflow_not_ready', { readiness: workflow.readiness })
   const size = sizeOf(workflow, request)
@@ -91,6 +92,13 @@ export function resolveSubmission({ workflows, active, request, randomSeed }: Re
   const problems = [...rangeProblems(workflow, request, 'seed'), ...rangeProblems(workflow, request, 'steps'), ...size.problems, ...length.problems]
   if (problems.length > 0) return { refused: problems }
   return resolved(workflow, request, randomSeed, { size: size.value, length: length.value })
+}
+
+/** The workflow with no negative prompt target that the prompt also writes, so it can never overwrite the prompt. */
+function withPromptKept(workflow: ResolvableWorkflow): ResolvableWorkflow {
+  const negative = workflow.mapping.negative_prompt
+  if (!negative) return workflow
+  return { ...workflow, mapping: { ...workflow.mapping, negative_prompt: withoutTargets(negative, workflow.mapping.prompt ?? []) } }
 }
 
 /** The named workflow of the request's mode, else the active one, else the mode's default; null for an unknown name. */

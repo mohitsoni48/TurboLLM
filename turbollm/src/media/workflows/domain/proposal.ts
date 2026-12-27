@@ -26,10 +26,17 @@ export function proposeMapping(graph: Graph, mode: Mode): Record<WorkflowField, 
       found.length.push(...literalTargets(graph, sizeNode, LENGTH_INPUTS))
     }
   }
+  // A node feeding both conditioning inputs (negative through ConditioningZeroOut) holds the prompt alone.
+  found.negative_prompt = withoutTargets(found.negative_prompt, found.prompt)
   if (isImageMode(mode)) {
     found.input_image = Object.keys(graph).filter((id) => typeof inputsOf(graph, id).image === 'string').map((id) => [id, 'image'] as Target)
   }
   return Object.fromEntries(WORKFLOW_FIELDS.map((field) => [field, sortedTargets(found[field])])) as Record<WorkflowField, Target[]>
+}
+
+/** `targets` less any that is also in \`taken\`. */
+export function withoutTargets(targets: readonly Target[], taken: readonly Target[]): Target[] {
+  return targets.filter(([node, input]) => !taken.some(([otherNode, otherInput]) => node === otherNode && input === otherInput))
 }
 
 function samplers(graph: Graph): string[] {
