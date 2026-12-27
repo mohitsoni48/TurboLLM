@@ -3,6 +3,7 @@
 // (`deps.remote`) sits behind a recording property that counts each replacement and each restore; teardown is the
 // daemon's own stop. Keys are read from the owner's key list (GET /api/v1/keys on loopback); a caller authenticates when
 // its read of a stored item is answered with the item, and is refused with 401.
+import { fixtureFile } from './test-support/store-fixture'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test, type TestContext } from 'node:test'
@@ -14,7 +15,8 @@ import { IngressCaller } from './test-support/store-access'
 import { bootStoreWorld, type StoreWorld } from './test-support/store-world'
 import { TestBackend } from './test-support/test-backend'
 
-const MEDIA_READ = ['media:generate']
+// The item read is one a chat shows, which a remote credential reaches with `models:use`.
+const MEDIA_READ = ['media:generate', 'models:use']
 
 interface IngressExpectation {
   patches: number
@@ -136,7 +138,7 @@ class CallerSet {
 /** Plays a vector's events on a fresh daemon and answers what the vector expects to observe. */
 async function observedAfter(t: TestContext, vector: IngressCase): Promise<IngressExpectation> {
   const world = await bootStoreWorld(t, vector.id)
-  const item = await world.barrier()
+  const item = (await world.fixture.registerUnder(world.fixture.answer(await world.fixture.chat('C1')), fixtureFile('input-4x4.png'))).id
   const ingress = recordIngress(t, world.daemon)
   const callers = new CallerSet(world)
   let keysAtTeardown: string[] | null = null

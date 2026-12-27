@@ -1,8 +1,9 @@
 // Capability and visibility per credential kind (MGEN-C-070, MGEN-C-071, MGEN-C-111, MSTI-C-105). An owner key (no
 // grant) may do everything; a scoped credential needs `media:generate` for job, media, summary and notice actions; a
 // Turbo Link token sees only records that carry its identity, and so does a remote-access credential where the caller
-// asks for its own records only (the API's videos, MGAP-C-046); the ComfyUI start settings change only from this
-// computer.
+// asks for its own records only (the API's videos, MGAP-C-046). Media items are narrower (`itemView`): a
+// remote-access credential reaches the ones it made and, with `models:use`, the ones chats show. The ComfyUI start
+// settings change only from this computer.
 
 export const MEDIA_CAPABILITY = 'media:generate'
 export const CONFIG_WRITE = 'config:write'
@@ -52,6 +53,28 @@ export function maySee(credential: MediaCredential, recordIdentity: string | und
   if (recordIdentity === undefined || recordIdentity === credential.identity) return true
   if (credential.kind === 'link') return false
   return !(scope === 'own_records' && credential.kind === 'remote')
+}
+
+/** Which media items a narrowed credential reaches: those it made and, with `orChatItems`, those a
+ *  chat shows. */
+export interface ItemView {
+  identity: string
+  orChatItems: boolean
+}
+
+export const CHAT_READ = 'models:use'
+
+/** The credential's view of media items; undefined when it reaches every one. A link token reaches only its own; a
+ *  remote-access credential also the items chats show, when it may read chats. */
+export function itemView(credential: MediaCredential): ItemView | undefined {
+  if (credential.kind === 'owner') return undefined
+  return { identity: credential.identity, orChatItems: credential.kind === 'remote' && holds(credential, CHAT_READ) }
+}
+
+/** Whether the credential may reach the media item. */
+export function maySeeItem(credential: MediaCredential, item: { credential: string; inChat: boolean }): boolean {
+  const view = itemView(credential)
+  return !view || view.identity === item.credential || (view.orChatItems && item.inChat)
 }
 
 function holds(credential: MediaCredential, capability: string): boolean {

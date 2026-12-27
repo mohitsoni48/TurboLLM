@@ -7,7 +7,7 @@
 // behind that even the notices pass a hard bound is closed, and reconnects to a snapshot.
 import { errorText, stderrWarn, type WarnLine } from '../../observability/warn-line'
 import type { MediaClock } from '../clock'
-import { maySee, type MediaCredential } from '../domain/access'
+import { maySee, maySeeItem, type MediaCredential } from '../domain/access'
 import { PreviewThrottle } from '../domain/preview-throttle'
 import { MGEN_LIMITS } from '../domain/values'
 import type { MediaEvent, MediaEventListener, PreviewFrame } from './media-event-hub'
@@ -57,6 +57,8 @@ export class MediaRelay implements MediaEventListener {
     /** Events sent right after every `mgen.snapshot`, such as `mgwf.capabilities { change: 'snapshot' }`. */
     private readonly afterSnapshot: () => Promise<{ event: string; data: Record<string, unknown> }[]> = async () => [],
     private readonly warn: WarnLine = stderrWarn,
+    /** Whether a chat shows the media item, for a viewer narrowed to its own items and chat items. */
+    private readonly isInChat: (mediaId: string) => boolean = () => false,
   ) {
     this.throttle = new PreviewThrottle({ maxPerSecond: MGEN_LIMITS.previewMaxPerSecond, clock, deliver: (frame) => this.slot(frame) })
   }
@@ -67,7 +69,7 @@ export class MediaRelay implements MediaEventListener {
   }
 
   event(event: MediaEvent): void {
-    if (this.closed || !this.visible(event.credential)) return
+    if (this.closed || !this.hears(event)) return
     if (event.name === 'mgen.job' && event.data.end !== undefined) this.dropPreviewOf(String(event.data.id))
     if (this.unsentEvents() >= MAX_PENDING_EVENTS) this.resync()
     if (NOTICES.has(event.name) && ++this.notices > MAX_PENDING_NOTICES) {
@@ -108,6 +110,14 @@ export class MediaRelay implements MediaEventListener {
     this.pending = [...kept, { kind: 'snapshot' }]
     // The dropped preview slot goes too, so the next frame is queued again.
     this.latestPreview = null
+  }
+
+  /** A media notice is about an item (`maySeeItem`); any other event about a record (`maySee`). */
+  private hears(event: MediaEvent): boolean {
+    const { name, credential, data } = event
+    if (!NOTICES.has(name) || credential === null) return this.visible(credential)
+    const isInChat = () => (data.origin as { kind?: unknown } | undefined)?.kind === 'chat' || this.isInChat(String(data.id))
+    return maySeeItem(this.viewer, { credential, get inChat() { return isInChat() } })
   }
 
   private visible(credential: string | null): boolean {

@@ -3,6 +3,7 @@
 // items once the orphan grace has passed. An item exists only with both its record and its file (MSTI-C-101): every
 // store goes through the record-then-file placement, and every change is announced after it is committed
 // (MGEN-C-057). Registration and staging, the placement, the orphan sweep and the file layout are parts of their own.
+import { itemView, maySeeItem } from '../domain/access'
 import type { Readable } from 'node:stream'
 import type { ConversationStore } from '../../chat/db'
 import type { MediaClock } from '../clock'
@@ -169,9 +170,15 @@ export class MediaStore {
     return { items: page, nextCursor: items.length > limit && last ? encodeCursor(last) : null }
   }
 
+  /** Whether `viewer` may reach the item (`itemView`). */
+  reaches(viewer: MediaCredential, item: { id: string; credential: string }): boolean {
+    const isInChat = () => this.repo.isInChat(item.id)
+    return maySeeItem(viewer, { credential: item.credential, get inChat() { return isInChat() } })
+  }
+
   summary(viewer: MediaCredential): StorageSummary {
     const summary = emptySummary()
-    for (const row of this.repo.summary(viewer.kind === 'link' ? viewer.identity : undefined)) {
+    for (const row of this.repo.summary(itemView(viewer))) {
       const kind = row.kind === 'video' ? summary.video : summary.image
       kind.count += Number(row.count)
       kind.bytes += Number(row.bytes)

@@ -76,17 +76,18 @@ test('MGAP-C-046.1 MGAP-C-046.2 MGAP-C-046.3 MGAP-C-046.4 characterisation an un
   assert.equal((await jobStatus(world, va)).state, 'done', 'MGAP-C-046.3 VA kept rendering to done')
 })
 
-test('MSTI-C-006.4 characterisation contract:msti-parent-read-remote a remote credential with media:generate reads another credential’s video item through the parent media read (vis-008)', LONG, async (t) => {
+test('MSTI-C-006.4 contract:msti-parent-read-remote a remote credential with media:generate cannot read another credential’s video item through the parent media read, while its creator can (vis-008)', LONG, async (t) => {
   const world = await bootApiWorld(t)
   const a = world.remote(['media:generate'])
-  const b = world.remote(['media:generate'])
+  const b = world.remote(['media:generate', 'models:use'])
   const va = await completedVideo(world, a.client)
-  const record = await b.client.get(`/api/v1/media/${va.mediaId}`)
-  assert.deepEqual({ status: record.status, id: record.body.id }, { status: 200, id: va.mediaId }, `B’s record read answered ${record.status} ${record.text.slice(0, 200)}`)
-  assert.deepEqual(record.body, (await world.daemon.client.mediaRead(va.mediaId)).body, 'the same record the owner reads')
-  const file = await b.client.download(`/api/v1/media/${va.mediaId}/file`)
-  assert.equal(file.status, 200, `B’s file read answered ${file.status}`)
-  assert.ok(file.bytes.equals(Buffer.from(FIXTURE_FILES.apiVideo().bytes)), 'B reads MA’s bytes')
+  for (const path of [`/api/v1/media/${va.mediaId}`, `/api/v1/media/${va.mediaId}/file`]) {
+    const answer = await b.client.get(path)
+    assert.equal(answer.status, 404, `B’s ${path} answered ${answer.status} ${answer.text.slice(0, 200)}`)
+  }
+  const file = await a.client.download(`/api/v1/media/${va.mediaId}/file`)
+  assert.equal(file.status, 200, `A’s file read answered ${file.status}`)
+  assert.ok(file.bytes.equals(Buffer.from(FIXTURE_FILES.apiVideo().bytes)), 'A reads MA’s bytes')
 })
 
 test('MSTI-C-006.5 characterisation contract:msti-api-permission a remote credential without media:generate is refused create, retrieve, list, content and delete with 403 naming media:generate, and nothing changes', LONG, async (t) => {

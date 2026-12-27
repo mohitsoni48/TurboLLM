@@ -1,7 +1,7 @@
 // The media store routes (MGEN-C-052-058, MGEN-C-108): read, file, list, summary, register and delete, mounted on the
 // daemon's API and on the Turbo Link façade with the same handlers. A Turbo Link token reaches only its own items.
 import type { Context, Hono } from 'hono'
-import type { MediaCredential } from '../domain/access'
+import { itemView, type MediaCredential } from '../domain/access'
 import type { MediaModule } from '../media-module'
 import { MediaRejectedError } from '../store/media-store'
 import type { MediaItem } from '../store/media-repository'
@@ -27,7 +27,7 @@ export function registerMediaRoutes(app: Hono, media: MediaModule, mount: MediaM
       type: type === 'image' || type === 'video' ? type : undefined,
       originKind: c.req.query('origin') || undefined,
       chat: c.req.query('chat') || undefined,
-      credential: credential.kind === 'link' ? credential.identity : undefined,
+      view: itemView(credential),
       cursor: c.req.query('cursor') || undefined,
       limit,
     })
@@ -81,7 +81,7 @@ function visibleItem(c: Context, media: MediaModule, credential: MediaCredential
   if (refusal) return refusal
   const item = media.store.get(c.req.param('id') ?? '')
   if (!item) return notFound(c)
-  return denied(c, credential, action, item.credential) ?? item
+  return media.store.reaches(credential, item) ? item : notFound(c)
 }
 
 async function register(c: Context, media: MediaModule, credential: MediaCredential, mount: MediaMount): Promise<Response> {

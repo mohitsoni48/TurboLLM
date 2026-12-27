@@ -3,6 +3,7 @@
 // item is listed while any message references it; an item of another origin while it is not deleted. A record a store
 // has written but not yet made visible (MSTI-C-101) is not read, listed, counted or deleted by anything but the store
 // that wrote it, and it keeps its file from the orphan sweep.
+import type { ItemView } from '../domain/access'
 import type { SqlDb, SqlValue } from '../../chat/store/sqlite-adapter.js'
 import { type StoredVerdict, verdictFromFields } from '../nsfw/domain/verdict'
 
@@ -32,8 +33,8 @@ export interface ListQuery {
   type?: 'image' | 'video'
   originKind?: string
   chat?: string
-  /** Only items of this credential identity (a link token's view, MGEN-C-071). */
-  credential?: string
+  /** Only the items a narrowed credential reaches (MGEN-C-071). */
+  view?: ItemView
   after?: { createdAt: number; id: string }
   limit: number
 }
@@ -42,6 +43,15 @@ export type RefKind = 'media' | 'job'
 
 /** An item still counts while it is not deleted and, when it came from a chat, while a message references it. */
 const LIVE = `i.visible = 1 AND i.deleted_at IS NULL AND (i.origin_kind <> 'chat' OR EXISTS (SELECT 1 FROM media_refs r WHERE r.kind = 'media' AND r.target_id = i.id))`
+
+/** Whether a chat shows the item: it came from a chat, or a message references it. */
+const IN_CHAT = `(i.origin_kind = 'chat' OR EXISTS (SELECT 1 FROM media_refs r WHERE r.kind = 'media' AND r.target_id = i.id))`
+
+/** The SQL narrowing a listing to `view`, and its parameters. */
+function viewFilter(view: ItemView | undefined): { sql: string | null; params: SqlValue[] } {
+  if (!view) return { sql: null, params: [] }
+  return { sql: view.orChatItems ? `(i.credential = ? OR ${IN_CHAT})` : 'i.credential = ?', params: [view.identity] }
+}
 
 type Row = Record<string, unknown>
 
@@ -97,6 +107,11 @@ export class MediaRepository {
     return this.db.prepare(`SELECT 1 FROM media_items i WHERE i.id = ? AND ${LIVE}`).get(id) !== undefined
   }
 
+  /** Whether a chat shows the item, deleted or not. */
+  isInChat(id: string): boolean {
+    return this.db.prepare(`SELECT 1 FROM media_items i WHERE i.id = ? AND ${IN_CHAT}`).get(id) !== undefined
+  }
+
   /** Marks the item deleted; false when it already was. */
   markDeleted(id: string, at: number): boolean {
     return this.db.prepare('UPDATE media_items SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL').run(at, id).changes > 0
@@ -124,9 +139,10 @@ export class MediaRepository {
       where.push('i.origin_kind = ?')
       params.push(query.originKind)
     }
-    if (query.credential !== undefined) {
-      where.push('i.credential = ?')
-      params.push(query.credential)
+    const view = viewFilter(query.view)
+    if (view.sql) {
+      where.push(view.sql)
+      params.push(...view.params)
     }
     if (query.chat) {
       where.push(`EXISTS (SELECT 1 FROM media_refs r JOIN messages m ON m.id = r.message_id WHERE r.kind = 'media' AND r.target_id = i.id AND m.conv_id = ?)`)
@@ -142,9 +158,9 @@ export class MediaRepository {
   }
 
   /** Count and byte sum of listed items, split by image and video (MGEN-C-058). */
-  summary(credential?: string): { kind: string; count: number; bytes: number }[] {
-    const filter = credential === undefined ? '' : 'AND i.credential = ?'
-    const params: SqlValue[] = credential === undefined ? [] : [credential]
+  summary(view?: ItemView): { kind: string; count: number; bytes: number }[] {
+    const { sql: narrowed, params } = viewFilter(view)
+    const filter = narrowed ? `AND ${narrowed}` : ''
     const sql = `SELECT CASE WHEN i.media_type LIKE 'video/%' THEN 'video' ELSE 'image' END AS kind, COUNT(*) AS count, COALESCE(SUM(i.bytes), 0) AS bytes
                  FROM media_items i WHERE ${LIVE} ${filter} GROUP BY kind`
     return this.db.prepare(sql).all(...params) as { kind: string; count: number; bytes: number }[]

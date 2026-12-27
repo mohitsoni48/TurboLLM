@@ -402,7 +402,7 @@ Cited as `string:<key>`. English text is given here until the project has a shar
 - **MGEN-C-071** A linked device sees only its own forwarded work. Assumption. Given a Turbo Link token, When it reads, cancels or deletes jobs or media, Then only jobs it submitted and their media are visible or changeable; everything else answers as not found.
   - **MGEN-C-071.1** `MGEN-C-111` A Turbo Link token reading a media item made by the host's own chat gets not found.
   - **MGEN-C-071.2** `MGEN-C-111` A Turbo Link token cancelling a job from the host's own chat gets not found, and the job continues.
-- **MGEN-C-072** A remote or LAN browser gets the same stream and media as a local one. Given a browser connected through remote or LAN access with a permitted credential, When it follows a job, Then it receives the same events and previews and reads the same media as a local browser.
+- **MGEN-C-072** A remote or LAN browser gets the same stream and media as a local one. Given a browser connected through remote or LAN access with a permitted credential, When it follows a job, Then it receives the same events and previews and reads the same media as a local browser, for the media it may reach: a remote-access credential reaches the items it made and, with `models:use`, the items chats show; any other item answers as not found on every media route and is left out of listings, the summary and media notices.
   - **MGEN-C-072.1** `MGEN-C-105` A remote browser receives stage, step and preview events for a running job.
   - **MGEN-C-072.2** `MGEN-C-108` A remote browser's media read returns bytes identical to a local read.
 

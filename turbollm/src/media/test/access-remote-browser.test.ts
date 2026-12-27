@@ -38,9 +38,10 @@ test('MGEN-C-072.1 a remote client receives stage, step and preview events for a
 
 test('MGEN-C-072.2 a remote client’s media read returns bytes identical to a local read', async (t) => {
   const w = await bootStoreWorld(t, 'MGEN-C-072.2')
-  const remote = IngressCaller.open(w.daemon, MEDIA)
+  const remote = IngressCaller.open(w.daemon, [...MEDIA, 'models:use'])
   t.after(() => remote.close())
-  const job = await w.fixture.generate(w.events, textToImage('a shared fox'))
+  const reply = w.fixture.answer(await w.fixture.chat('C1'))
+  const job = await w.fixture.generate(w.events, textToImage('a shared fox', { origin: { kind: 'chat', ...reply } }))
   const local = await w.daemon.client.mediaFile(job.mediaIds[0])
   const remoteRead = await remote.mediaFile(job.mediaIds[0])
   assert.equal(local.status, 200, `the local read answered ${local.status}`)

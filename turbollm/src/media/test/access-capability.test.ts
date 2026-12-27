@@ -51,9 +51,11 @@ test('MGEN-C-070.2 a remote credential without media:generate is refused a media
   assertPermissionDenied(await caller.call('GET', `/api/v1/media/${item.id}`), 'media:generate', 'ac-003 the media read')
   assertPermissionDenied(await caller.call('GET', '/api/v1/media'), 'media:generate', 'ac-004 the media list')
   assertPermissionDenied(await caller.call('POST', '/api/v1/media', { details: { origin: { kind: 'api', request: 'r' } } }), 'media:generate', 'ac-021 the media registration')
-  const allowed = remote(w, 'ac-006', t)
+  // A chat item: a remote credential reaches it when it also reads chats.
+  const allowed = IngressCaller.open(w.daemon, ['media:generate', 'models:use'])
+  t.after(() => allowed.close())
   const read = await allowed.call('GET', `/api/v1/media/${item.id}`)
-  assert.equal(read.status, 200, 'control ac-006: a remote credential with media:generate reads the owner’s item')
+  assert.equal(read.status, 200, 'control: a remote credential with media:generate and models:use reads a chat item')
 })
 
 test('MGEN-C-070.3 a credential without config write is refused a change of the selected backend, and the setting is unchanged', async (t) => {

@@ -119,7 +119,7 @@ function visible(c: Context, store: MediaStore, mount: MediaMount, action: strin
   if (refusal) return refusal
   const item = store.get(c.req.param('id') ?? '')
   if (!item) return notFound(c)
-  return denied(c, credential, action, item.credential) ?? item
+  return store.reaches(credential, item) ? item : notFound(c)
 }
 
 async function addressRequest(c: Context): Promise<AddressRequest | null> {
