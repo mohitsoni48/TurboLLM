@@ -262,8 +262,9 @@ export class RunSession {
         this.history.push({ action: 'note', result: why })
         return this.end('failed', 'screen-failed')
       }
-      const hotkey = await this.live(desktop.watchStop(() => this.end('stopped')))
+      // Before the wait: a stop during registration must still release it.
       this.release.push(() => desktop.release())
+      const hotkey = await this.live(desktop.watchStop(() => this.end('stopped')))
       if (hotkey === 'unsupported') {
         this.history.push({ action: 'note', result: 'the system-wide stop hotkey is not available here; use Stop' })
       }

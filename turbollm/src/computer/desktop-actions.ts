@@ -85,8 +85,11 @@ export function normalizeKey(key: string): string | null {
   return [...modifiers, named].join('+')
 }
 
-/** A press that submits or activates what has the focus: Return, with or without modifiers. */
-export const isActivatingKey = (key: string): boolean => normalizeKey(key)?.split('+').at(-1) === 'Return'
+/** A press that submits or activates what has the focus: Return or Space, with or without modifiers. */
+export const isActivatingKey = (key: string): boolean => ['Return', 'space'].includes(normalizeKey(key)?.split('+').at(-1) ?? '')
+
+/** Control characters other than tab and line breaks: a keyboard would take them as shortcuts, such as paste. */
+const SHORTCUT_CHARACTER = /[^\P{Cc}\t\n\r]/u
 
 function argumentsOf(text: string): Record<string, unknown> | null {
   try {
@@ -134,7 +137,7 @@ export function parseScreenReply(reply: ModelReply): { action: ScreenAction | nu
     }
     case 'screen_type': {
       const text = params.text
-      if (typeof text !== 'string' || text.length === 0 || text.length > MAX_TYPED) return { action: null, ignored: 0 }
+      if (typeof text !== 'string' || text.length === 0 || text.length > MAX_TYPED || SHORTCUT_CHARACTER.test(text)) return { action: null, ignored: 0 }
       return { action: { ...common, tool: 'screen_type', text }, ignored }
     }
     case 'screen_key': {

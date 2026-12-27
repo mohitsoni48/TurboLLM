@@ -3,7 +3,7 @@
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { type CommandResult, execCommand, onPath } from './desktop-commands'
+import { type CommandResult, execCommand, onPath, type RunOptions } from './desktop-commands'
 import type { Desktop, DesktopAction, DesktopObservation, DesktopResult, DesktopWindow } from './desktop'
 import { createStopHotkey } from './desktop-hotkey'
 
@@ -13,7 +13,7 @@ export interface X11DesktopOptions {
   /** Whether a program is on the PATH. */
   has?: (file: string) => boolean
   /** Runs a program and answers what it wrote. */
-  run?: (file: string, args: readonly string[]) => Promise<CommandResult>
+  run?: (file: string, args: readonly string[], options?: RunOptions) => Promise<CommandResult>
 }
 
 /** `xdotool getdisplaygeometry` writes the size as two numbers. */
@@ -55,6 +55,8 @@ export function createX11Desktop(options: X11DesktopOptions = {}): Desktop {
   const has = options.has ?? ((file: string) => onPath(file, env))
   const run = options.run ?? execCommand
   const hotkey = createStopHotkey({ platform, env, has })
+  // Replaced on release, so that ending a run stops whatever is still typing and the next run starts afresh.
+  let ending = new AbortController()
   const capture = () => (has('scrot') ? 'scrot' : has('import') ? 'import' : null)
 
   const unsupported = (): string | null => {
@@ -92,13 +94,14 @@ export function createX11Desktop(options: X11DesktopOptions = {}): Desktop {
     },
 
     async act(action: DesktopAction): Promise<DesktopResult> {
+      const { signal } = ending
       try {
         if (action.type === 'click') {
           await run('xdotool', ['mousemove', String(action.x), String(action.y), 'click', action.button === 'right' ? '3' : '1'])
         } else if (action.type === 'double_click') {
           await run('xdotool', ['mousemove', String(action.x), String(action.y), 'click', '--repeat', '2', '--delay', '120', '1'])
         } else if (action.type === 'type') {
-          await run('xdotool', ['type', '--clearmodifiers', '--delay', '12', '--', action.text])
+          await run('xdotool', ['type', '--clearmodifiers', '--delay', '12', '--', action.text], { signal })
         } else if (action.type === 'key') {
           await run('xdotool', ['key', '--clearmodifiers', xdotoolKey(action.key)])
         } else {
@@ -126,6 +129,10 @@ export function createX11Desktop(options: X11DesktopOptions = {}): Desktop {
 
     watchStop: (onPress: () => void) => hotkey.register(onPress),
 
-    release: () => hotkey.release(),
+    release: () => {
+      ending.abort()
+      ending = new AbortController()
+      hotkey.release()
+    },
   }
 }

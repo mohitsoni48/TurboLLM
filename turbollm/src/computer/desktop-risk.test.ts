@@ -54,3 +54,15 @@ test('with no window to read, only the action itself and the model can ask', () 
   assert.equal(assessDesktopRisk({ tool: 'screen_click', window: null, modelMarks: false }).asks, false)
   assert.equal(assessDesktopRisk({ tool: 'screen_key', key: 'Return', window: null, modelMarks: false }).asks, true)
 })
+
+test('typed text that presses Enter or Tab asks: it can submit, or move to a button and press it', () => {
+  for (const text of ['rm notes.txt\n', 'a\r\nb', '\t ']) {
+    const verdict = assessDesktopRisk({ tool: 'screen_type', text, window: notes, modelMarks: false })
+    assert.deepEqual(verdict, { asks: true, signals: ['form'] }, JSON.stringify(text))
+  }
+  assert.equal(assessDesktopRisk({ tool: 'screen_type', text: 'plain words', window: notes, modelMarks: false }).asks, false)
+})
+
+test('Space presses the focused button, so it asks as Return does', () => {
+  assert.equal(assessDesktopRisk({ tool: 'screen_key', key: 'space', window: notes, modelMarks: false }).asks, true)
+})

@@ -81,3 +81,10 @@ test('what the desktop is told to do carries no reasoning', () => {
   assert.deepEqual(desktopAction(action), { type: 'scroll', direction: 'down', amount: 3 })
   assert.equal(desktopAction({ tool: 'finish', answer: 'x', reason: '', risky: false }), null)
 })
+
+test('a control character is a keyboard shortcut, not text: the reply is refused', () => {
+  for (const text of ['\u0013', 'a\u0016', '\u001b', '\u0000', 'x\u007f']) {
+    assert.equal(parseScreenReply(reply('screen_type', { text })).action, null, JSON.stringify(text))
+  }
+  assert.ok(parseScreenReply(reply('screen_type', { text: 'two\nlines\tand a tab' })).action)
+})

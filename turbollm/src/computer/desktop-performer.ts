@@ -53,7 +53,7 @@ export class DesktopPerformer {
     const target = screenTarget(action, observation)
     const secret = action.tool === 'screen_type' && typesIntoSecret(observation.window)
     const { asks, signals } = assessDesktopRisk({
-      tool: action.tool, key: 'key' in action ? action.key : undefined, window: observation.window, modelMarks: action.risky,
+      tool: action.tool, key: 'key' in action ? action.key : undefined, text: 'text' in action ? action.text : undefined, window: observation.window, modelMarks: action.risky,
     })
     if (!asks) return this.record(action, { target, result: await this.act(action, secret) })
     const answer = await this.run.ask(this.approval(action, observation, target, signals, secret, picture))

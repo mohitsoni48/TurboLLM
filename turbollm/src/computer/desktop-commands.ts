@@ -27,9 +27,19 @@ export function onPath(file: string, env: NodeJS.ProcessEnv = process.env): bool
   return false
 }
 
-export function execCommand(file: string, args: readonly string[]): Promise<CommandResult> {
+export interface RunOptions {
+  env?: NodeJS.ProcessEnv
+  timeoutMs?: number
+  /** Ends the program, so that a stopped run does not go on typing. */
+  signal?: AbortSignal
+}
+
+export function execCommand(file: string, args: readonly string[], options: RunOptions = {}): Promise<CommandResult> {
   return new Promise((resolve, reject) => {
-    execFile(file, [...args], { timeout: COMMAND_TIMEOUT_MS, maxBuffer: 1024 * 1024 }, (error, stdout, stderr) => {
+    execFile(file, [...args], {
+      timeout: options.timeoutMs ?? COMMAND_TIMEOUT_MS, maxBuffer: 1024 * 1024, windowsHide: true,
+      env: options.env, signal: options.signal,
+    }, (error, stdout, stderr) => {
       if (error) reject(Object.assign(error, { stdout, stderr }))
       else resolve({ stdout, stderr })
     })

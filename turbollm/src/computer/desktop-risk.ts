@@ -3,7 +3,7 @@
 //
 // Accepted limit: a click on an ordinary window does not ask, because every pixel of every program is
 // unclassifiable and asking on each would make the feature useless. What asks is what can be told apart: a window
-// whose name means a risky action, a press of Return (which submits what has the focus), typing into a window that
+// whose name means a risky action, a press of Return or Space, or typed text with a line break or tab (which submit what has the focus), typing into a window that
 // holds credentials or payment details, and anything the model marks risky. The run shows every step with its picture
 // so the user can watch, and Stop is on screen and on the system-wide hotkey.
 import type { RiskSignal } from '../contract/computer'
@@ -22,6 +22,8 @@ export interface DesktopRiskInput {
   tool: string
   /** The key a key press carries, as normalizeKey writes it. */
   key?: string
+  /** The text a typing action carries. */
+  text?: string
   /** The window the action lands in, when the desktop could say. */
   window: DesktopWindow | null
   /** The model marked the action risky. */
@@ -39,10 +41,13 @@ export const typesIntoSecret = (window: DesktopWindow | null): boolean =>
   namesOf(window).some((name) => looksSensitive(name) || SECRET_WINDOW.test(readable(name)))
 
 export function assessDesktopRisk(input: DesktopRiskInput): { asks: boolean; signals: RiskSignal[] } {
-  const { tool, key, window, modelMarks } = input
+  const { tool, key, text, window, modelMarks } = input
   const signals: RiskSignal[] = []
   if (riskyWindow(window)) signals.push('name')
-  if (tool === 'screen_key' && key !== undefined && isActivatingKey(key)) signals.push('form')
+  // A line break in typed text is a press of Enter, and a tab can move to a button that the next character presses.
+  const submits = (tool === 'screen_key' && key !== undefined && isActivatingKey(key))
+    || (tool === 'screen_type' && /[\r\n\t]/.test(text ?? ''))
+  if (submits) signals.push('form')
   if (tool === 'screen_type' && typesIntoSecret(window)) signals.push('sensitive-field')
   if (modelMarks) signals.push('model-marked')
   return { asks: signals.length > 0, signals }

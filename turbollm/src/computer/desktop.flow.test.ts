@@ -152,3 +152,29 @@ test('CU-B-011 only the first tool call of a reply is performed, and a browser t
   const run = await h.run(id)
   assert.equal(run.steps.length, 1)
 })
+
+test('CU-B-012 typed text with a line break asks first, and Deny types nothing', async () => {
+  const h = await createHarness()
+  h.model.script = [call('screen_type', { text: 'send it\n' }), finish()]
+  const id = await startScreen(h)
+  const request = await h.pending(id)
+  assert.deepEqual(request.risks, ['form'])
+  await h.answer(id, request.id, 'deny')
+  await h.state(id, 'finished')
+  assert.deepEqual(h.desktop.acts, [])
+})
+
+test('CU-B-013 a stop while the hotkey is still being registered releases it', async () => {
+  class Slow extends FakeDesktop {
+    override watchStop(): Promise<never> {
+      return new Promise<never>(() => {})
+    }
+  }
+  const desktop = new Slow()
+  const h = await createHarness({ desktop })
+  const id = await startScreen(h)
+  await sleep(30)
+  await h.api('POST', `/runs/${id}/stop`)
+  await h.state(id, 'stopped')
+  assert.ok(desktop.released > 0, 'the hotkey was left registered')
+})
