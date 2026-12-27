@@ -19,6 +19,8 @@ import { isLocalGatewayHost, isLocalWebSocketOrigin, readLocalConnectPrelude } f
 export interface GatewayTargets {
   ownAddresses: () => OwnAddressList
   resolver: (host: string) => Promise<string[]>
+  /** The address dialled for a checked one. Tests only: made-up public names must not reach the real internet. */
+  dial?: (address: string) => string
 }
 
 export interface GatewayAccess {
@@ -156,7 +158,7 @@ export class BrowserGateway {
     if (isTurboLlmAddress(name, port, own, addresses)) return 403
     if (addresses.length === 0 || addresses.some((address) => !isIP(address))) return 502
     return {
-      host: name, port, own, lookup: pinned(addresses),
+      host: name, port, own, lookup: pinned(this.targets.dial ? addresses.map(this.targets.dial) : addresses),
       local: isLocalGatewayHost(name, own) || addresses.some((address) => isLocalGatewayHost(address, own)),
     }
   }
