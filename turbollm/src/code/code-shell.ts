@@ -9,6 +9,7 @@
 // injection surface: the user's command is handed to the shell verbatim as the command to run (the
 // intended behavior of a shell escape — the user IS the author), never concatenated into a larger
 // script we build. A hard output cap and wall-clock timeout bound a runaway command.
+import { StringDecoder } from 'node:string_decoder'
 import { createRobustBashOperations } from './robust-bash'
 import type { ShellLaunchSpec } from './shells/types'
 
@@ -47,25 +48,32 @@ export async function runShellCommand(
 
   let output = ''
   let truncated = false
-  const onData = (chunk: Buffer | string) => {
+  // A pipe chunk can end inside a character: the decoder holds those bytes for the next one.
+  const decoder = new StringDecoder('utf8')
+  const append = (text: string) => {
     if (truncated) return
-    output += typeof chunk === 'string' ? chunk : chunk.toString('utf8')
+    output += text
     if (output.length > maxOutput) {
       output = output.slice(0, maxOutput)
       truncated = true
     }
   }
+  const onData = (chunk: Buffer | string) => append(typeof chunk === 'string' ? chunk : decoder.write(chunk))
 
   const signal = opts?.signal ?? new AbortController().signal
   try {
     const { exitCode } = await ops.exec(command, repoRoot, { onData, signal, timeout: timeoutSec, env: process.env })
+    append(decoder.end())
     return { command, output, exitCode, timedOut: false, truncated }
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e)
     // robust-bash throws `timeout:<sec>` when it kills a command for exceeding the wall clock —
     // report that as a normal (timed-out) result with whatever output was captured before the kill,
     // rather than a 500. An abort (the caller cancelled) rethrows.
-    if (msg.startsWith('timeout:')) return { command, output, exitCode: null, timedOut: true, truncated }
+    if (msg.startsWith('timeout:')) {
+      append(decoder.end())
+      return { command, output, exitCode: null, timedOut: true, truncated }
+    }
     throw e
   }
 }
