@@ -10,6 +10,7 @@ import { hasDesktopSession } from './availability'
 import { BrowserGateway, pinnedResolver, resolveHost } from './browser-gateway'
 import { createBrowserLauncher } from './browser-launcher'
 import { createBrowserLocator } from './browser-locator'
+import { createWin32Desktop } from './desktop-win32'
 import { createX11Desktop } from './desktop-x11'
 import { type ComputerService, createComputerService } from './computer-service'
 import { ownAddresses } from './own-addresses'
@@ -46,11 +47,13 @@ export function createDaemonComputer(
   // One resolver for the proxy, the guard and the run, so that all three see the same answer.
   const resolver = pinnedResolver(overrides.resolver ?? resolveHost)
   const gateway = new BrowserGateway({ ownAddresses: addresses, resolver }, appPort)
+  // Screen control is the host's own: Windows through PowerShell, X11 on Linux. Elsewhere it says why it cannot.
+  const desktop = process.platform === 'win32' ? createWin32Desktop() : createX11Desktop()
   const service = createComputerService({
     store: deps.store,
     model: createAgentModel(deps),
     desktopAvailable: hasDesktopSession,
-    desktop: createX11Desktop(),
+    desktop,
     locator: createBrowserLocator(),
     launcher: createBrowserLauncher({ extraArgs: [], gateway, resolver }),
     clock: systemClock,
