@@ -1580,153 +1580,157 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
             "extra padding at the top", once the inset's own value got fixed to its correct,
             smaller size — this double-count was always there, just masked by that bug's much
             larger error). */}
-        <div className="flex h-12 shrink-0 items-center gap-1.5 border-b border-border px-3 md:gap-2 md:px-4" style={{ paddingBottom: 'var(--tllm-safe-bottom)' }}>
-          {/* Mobile: open the conversation drawer (the sidebar is off-canvas below md). Not
-              rendered when embedded — there is no drawer of this component's own to open. */}
-          {!embedded && (
-          <Button
-            size="icon"
-            variant="ghost"
-            className="h-8 w-8 shrink-0 md:hidden"
-            onClick={() => { track('chat', 'toggle_sidebar_collapsed'); setMobileSidebarOpen(true) }}
-            title="Conversations"
-            aria-label="Open conversations"
-          >
-            <PanelLeft size={16} />
-          </Button>
-          )}
-          <ModelLoadMenu
-            models={allModels}
-            hidden={modelsHidden}
-            loadedKey={activeRemoteId ?? loadedChatModel?.key ?? null}
-            loadedName={remoteChoice ? `${remoteChoice.name} — ${remoteChoice.machine}` : (loadedChatModel?.name ?? null)}
-            pending={modelBusy}
-            ejecting={modelActions.eject.isPending}
-            onLoad={handleLoadModel}
-            onEject={handleEject}
-            onSettings={(key) => setSettingsKey(key)}
-            screen="chat"
-            links={linksQ.data ?? []}
-            remoteModels={remoteModelsQ.data ?? []}
-            // Load and Eject post /api/v1/engine/start and /stop, which no remote-access token may
-            // reach whatever its capabilities (auth.ts requiredCapability maps neither).
-            blockedReason={scopedTokenLimited ? 'This access token can chat with the model loaded on the host, but cannot load or eject one. Do that on the host.' : undefined}
-          />
-          {/* Load settings are a LOCAL engine concern — there is nothing on this machine to
-              configure for a model running on another one. */}
-          {model && !activeRemoteId && (
+        {/* The chat column can be far narrower than the window (the folder files panel beside it): wrap on its width,
+            so the controls never run under the panel. */}
+        <div className="@container shrink-0">
+          <div className="flex h-12 shrink-0 items-center gap-1.5 @max-[560px]:h-auto @max-[560px]:min-h-12 @max-[560px]:flex-wrap @max-[560px]:pt-1 border-b border-border px-3 md:gap-2 md:px-4" style={{ paddingBottom: 'var(--tllm-safe-bottom)' }}>
+            {/* Mobile: open the conversation drawer (the sidebar is off-canvas below md). Not
+                rendered when embedded — there is no drawer of this component's own to open. */}
+            {!embedded && (
             <Button
               size="icon"
               variant="ghost"
-              className="h-8 w-8"
-              onClick={() => { track('chat', 'open_model_settings'); setSettingsKey(model.key) }}
-              title="Model settings — change on the fly"
+              className="h-8 w-8 shrink-0 md:hidden"
+              onClick={() => { track('chat', 'toggle_sidebar_collapsed'); setMobileSidebarOpen(true) }}
+              title="Conversations"
+              aria-label="Open conversations"
             >
-              <SlidersHorizontal size={15} />
+              <PanelLeft size={16} />
             </Button>
-          )}
-          <ConversationSettingsDialog
-            conv={conv} draft={draft} modelSampling={modelSampling} litertLm={loadedOnLitertLm}
-            noPastReasoning={loadedOnLitertLm && loadedEntry?.reasoningHistory === false}
-          />
-          {loadedModelSupportsReasoningEffort ? (
-            <ReasoningEffortSelect value={reasoningEffort} onChange={setReasoningEffort} levels={reasoningLevels} />
-          ) : (
-            <ThinkingBudgetSlider value={thinkingBudget} onChange={setThinkingBudget} automatic={loadedOnLitertLm} />
-          )}
-          {activeId && (
-            <AgentSwitcher
-              agents={allAgents}
-              selectedId={chatAgentId}
-              onSwitch={requestSwitchAgent}
-              disabledReason={switchAgentBlocked}
+            )}
+            <ModelLoadMenu
+              models={allModels}
+              hidden={modelsHidden}
+              loadedKey={activeRemoteId ?? loadedChatModel?.key ?? null}
+              loadedName={remoteChoice ? `${remoteChoice.name} — ${remoteChoice.machine}` : (loadedChatModel?.name ?? null)}
+              pending={modelBusy}
+              ejecting={modelActions.eject.isPending}
+              onLoad={handleLoadModel}
+              onEject={handleEject}
+              onSettings={(key) => setSettingsKey(key)}
+              screen="chat"
+              links={linksQ.data ?? []}
+              remoteModels={remoteModelsQ.data ?? []}
+              // Load and Eject post /api/v1/engine/start and /stop, which no remote-access token may
+              // reach whatever its capabilities (auth.ts requiredCapability maps neither).
+              blockedReason={scopedTokenLimited ? 'This access token can chat with the model loaded on the host, but cannot load or eject one. Do that on the host.' : undefined}
             />
-          )}
-          {conv?.folderId && <FolderFilesChip folderId={conv.folderId} />}
-          {engineState === 'starting' && (
-            <span className="text-[12px] text-muted">
-              Loading model…{model?.loadElapsedMs != null && ` (${Math.round(model.loadElapsedMs / 1000)}s)`}
-            </span>
-          )}
-          {engineState === 'stopping' && !activeRemoteId && <span className="text-[12px] text-muted">Ejecting…</span>}
-          {remoteChoice && remoteHostState && (
-            <span
-              className="hidden text-[12px] text-muted sm:inline"
-              title={`Live state of ${remoteChoice.machine}, read over the link`}
-            >
-              {remoteChoice.machine}: {remoteHostState}
-            </span>
-          )}
-          {ready && (
-            <div className="ml-auto hidden sm:flex">
-              <ContextMeter ctxUsed={ctxUsed} ctxMax={ctxMax} />
-            </div>
-          )}
-          {/* Wrapped in the SAME `hidden sm:flex` as the ContextMeter above it, deliberately:
-              below `sm` the meter is display:none, so its `ml-auto` never applies — an
-              unwrapped button here would render flush against the left-hand header content
-              (Share's own `ml-auto` becoming the first auto margin and flying to the right),
-              leaving an unlabelled icon marooned mid-header with no context percentage
-              anywhere on screen to explain it and no tooltip on touch. No `ml-auto` of its
-              own is needed: at `sm` and up the meter's own `ml-auto` already absorbs the free
-              space, and this packs in directly beside it. */}
-          {ready && !readonly && activeId && ctxMax > 0 && ctxUsed / ctxMax > 0.5 && !live?.compacting && (
-            <div className="hidden sm:flex">
+            {/* Load settings are a LOCAL engine concern — there is nothing on this machine to
+                configure for a model running on another one. */}
+            {model && !activeRemoteId && (
               <Button
                 size="icon"
                 variant="ghost"
                 className="h-8 w-8"
-                title="Compact this conversation now"
-                // The manual path has no SSE stream, so `live.compacting` never covers it —
-                // without this the button stays clickable for the whole call and a second
-                // click fires a second concurrent summarization.
-                disabled={mut.compact.isPending}
-                onClick={runCompact}
+                onClick={() => { track('chat', 'open_model_settings'); setSettingsKey(model.key) }}
+                title="Model settings — change on the fly"
               >
-                <Shrink size={15} />
+                <SlidersHorizontal size={15} />
               </Button>
-            </div>
-          )}
-
-          {/* Share / Export menu (F-023, F-024) — only when a conversation is active */}
-          {activeId && (
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
+            )}
+            <ConversationSettingsDialog
+              conv={conv} draft={draft} modelSampling={modelSampling} litertLm={loadedOnLitertLm}
+              noPastReasoning={loadedOnLitertLm && loadedEntry?.reasoningHistory === false}
+            />
+            {loadedModelSupportsReasoningEffort ? (
+              <ReasoningEffortSelect value={reasoningEffort} onChange={setReasoningEffort} levels={reasoningLevels} />
+            ) : (
+              <ThinkingBudgetSlider value={thinkingBudget} onChange={setThinkingBudget} automatic={loadedOnLitertLm} />
+            )}
+            {activeId && (
+              <AgentSwitcher
+                agents={allAgents}
+                selectedId={chatAgentId}
+                onSwitch={requestSwitchAgent}
+                disabledReason={switchAgentBlocked}
+              />
+            )}
+            {conv?.folderId && <FolderFilesChip folderId={conv.folderId} />}
+            {engineState === 'starting' && (
+              <span className="text-[12px] text-muted">
+                Loading model…{model?.loadElapsedMs != null && ` (${Math.round(model.loadElapsedMs / 1000)}s)`}
+              </span>
+            )}
+            {engineState === 'stopping' && !activeRemoteId && <span className="text-[12px] text-muted">Ejecting…</span>}
+            {remoteChoice && remoteHostState && (
+              <span
+                className="hidden text-[12px] text-muted sm:inline"
+                title={`Live state of ${remoteChoice.machine}, read over the link`}
+              >
+                {remoteChoice.machine}: {remoteHostState}
+              </span>
+            )}
+            {ready && (
+              <div className="ml-auto hidden sm:flex">
+                <ContextMeter ctxUsed={ctxUsed} ctxMax={ctxMax} />
+              </div>
+            )}
+            {/* Wrapped in the SAME `hidden sm:flex` as the ContextMeter above it, deliberately:
+                below `sm` the meter is display:none, so its `ml-auto` never applies — an
+                unwrapped button here would render flush against the left-hand header content
+                (Share's own `ml-auto` becoming the first auto margin and flying to the right),
+                leaving an unlabelled icon marooned mid-header with no context percentage
+                anywhere on screen to explain it and no tooltip on touch. No `ml-auto` of its
+                own is needed: at `sm` and up the meter's own `ml-auto` already absorbs the free
+                space, and this packs in directly beside it. */}
+            {ready && !readonly && activeId && ctxMax > 0 && ctxUsed / ctxMax > 0.5 && !live?.compacting && (
+              <div className="hidden sm:flex">
                 <Button
                   size="icon"
                   variant="ghost"
-                  className="ml-auto h-8 w-8"
-                  title="Share or export this chat"
+                  className="h-8 w-8"
+                  title="Compact this conversation now"
+                  // The manual path has no SSE stream, so `live.compacting` never covers it —
+                  // without this the button stays clickable for the whole call and a second
+                  // click fires a second concurrent summarization.
+                  disabled={mut.compact.isPending}
+                  onClick={runCompact}
                 >
-                  <Share2 size={15} />
+                  <Shrink size={15} />
                 </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="min-w-[180px]">
-                <DropdownMenuItem className="text-[13px]" onSelect={() => { track('chat', 'copy_chat_link'); void handleCopyLink() }}>
-                  <Copy size={13} className="text-muted" />
-                  Copy link (LAN)
-                </DropdownMenuItem>
-                <DropdownMenuItem className="text-[13px]" onSelect={() => { track('chat', 'copy_chat_debug_info'); void handleCopyDebugInfo() }}>
-                  <Copy size={13} className="text-muted" />
-                  Copy debug info
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem className="text-[13px]" onSelect={() => { track('chat', 'export_chat'); handleExportChat() }}>
-                  <Download size={13} className="text-muted" />
-                  {/* The export carries the messages only (chat-export.ts files_included). */}
-                  <span className="flex flex-col">
-                    Export chat
-                    <span className="text-[11px] text-muted">Images and files are not included</span>
-                  </span>
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          )}
-          {activeId && (
-            <Button size="icon" variant="ghost" className="h-8 w-8" title={`Find in chat (${onMac() ? '⌘F' : 'Ctrl+F'})`} aria-label="Find in chat" onClick={openFind}>
-              <Search size={15} />
-            </Button>
-          )}
+              </div>
+            )}
+
+            {/* Share / Export menu (F-023, F-024) — only when a conversation is active */}
+            {activeId && (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    className="ml-auto h-8 w-8"
+                    title="Share or export this chat"
+                  >
+                    <Share2 size={15} />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="min-w-[180px]">
+                  <DropdownMenuItem className="text-[13px]" onSelect={() => { track('chat', 'copy_chat_link'); void handleCopyLink() }}>
+                    <Copy size={13} className="text-muted" />
+                    Copy link (LAN)
+                  </DropdownMenuItem>
+                  <DropdownMenuItem className="text-[13px]" onSelect={() => { track('chat', 'copy_chat_debug_info'); void handleCopyDebugInfo() }}>
+                    <Copy size={13} className="text-muted" />
+                    Copy debug info
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem className="text-[13px]" onSelect={() => { track('chat', 'export_chat'); handleExportChat() }}>
+                    <Download size={13} className="text-muted" />
+                    {/* The export carries the messages only (chat-export.ts files_included). */}
+                    <span className="flex flex-col">
+                      Export chat
+                      <span className="text-[11px] text-muted">Images and files are not included</span>
+                    </span>
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
+            {activeId && (
+              <Button size="icon" variant="ghost" className="h-8 w-8" title={`Find in chat (${onMac() ? '⌘F' : 'Ctrl+F'})`} aria-label="Find in chat" onClick={openFind}>
+                <Search size={15} />
+              </Button>
+            )}
+          </div>
         </div>
 
         {findOpen && (
