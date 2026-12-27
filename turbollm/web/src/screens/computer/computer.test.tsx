@@ -298,6 +298,13 @@ describe('the approval request', () => {
     await waitFor(() => expect(request.getByTestId('computer-approval-picture')).toHaveAttribute('src', 'blob:picture'), WAIT)
   })
 
+  it('CU-C-017.1 says TurboLLM cannot tell what an unclassified action would do', async () => {
+    daemon.runs = [waiting(approval({ target: 'Unknown control', risks: ['unclassified'] }))]
+    open()
+    const request = within(await find('computer-approval'))
+    expect(request.getByTestId('computer-approval-risk')).toHaveTextContent('TurboLLM cannot tell what this would do')
+  })
+
   it('CU-C-017.2 masks the text for a sensitive field until the user reveals it', async () => {
     daemon.runs = [waiting(approval({ text: 'pw-7Qx!fixture', sensitive: true, risks: ['sensitive-field'] }))]
     const user = userEvent.setup()
