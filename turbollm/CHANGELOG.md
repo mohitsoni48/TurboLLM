@@ -23,7 +23,9 @@ published version on npm has a matching `vX.Y.Z` tag in git.
 
 ## [Unreleased]
 
-_Nothing yet._
+### Fixed
+- **Report a bug** and **Send feedback** in Settings opened a page that does not exist. They now open TurboLLM's GitHub
+  issues and discussions.
 
 ## [1.16.8] - 2026-12-24
 
