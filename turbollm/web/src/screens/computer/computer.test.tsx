@@ -111,6 +111,36 @@ const find = (id: string) => screen.findByTestId(id, undefined, WAIT)
 const gone = (id: string) => expect(screen.queryByTestId(id)).toBeNull()
 const wrote = (method: string, path: string) => daemon.writes.filter((w) => w.method === method && w.path === path)
 
+/** A past-run list row, by the run's id. */
+async function row(runId: string): Promise<HTMLElement> {
+  const rows = await screen.findAllByTestId('computer-history-item', undefined, WAIT)
+  const found = rows.find((r) => r.getAttribute('data-run') === runId)
+  expect(found).toBeDefined()
+  return found!
+}
+
+/** Opens a run from the list, as a user reading it would. */
+async function showRun(user: UserEvent, runId: string, task: string): Promise<void> {
+  await user.click(within(await row(runId)).getByText(task))
+  await waitFor(() => expect(screen.getByTestId('computer-run')).toHaveTextContent(task), WAIT)
+}
+
+const openOptions = async (user: UserEvent) => user.click(await find('computer-options'))
+const openRunMenu = async (user: UserEvent, runId: string) => user.click(within(await row(runId)).getByTestId('computer-run-menu'))
+
+/** A menu item says it is unavailable with aria-disabled, a button with disabled. */
+const unavailable = (control: HTMLElement) => control.matches(':disabled') || control.getAttribute('aria-disabled') === 'true'
+
+const stepRows = () => screen.queryAllByTestId('computer-step')
+const stepNumbers = () => stepRows().map((s) => s.getAttribute('data-step'))
+const stepToggle = (n: number) => within(stepRows()[n - 1]).getByTestId('computer-step-toggle')
+const openStepNumbers = () =>
+  stepRows().filter((s) => within(s).getByTestId('computer-step-toggle').getAttribute('aria-expanded') === 'true')
+    .map((s) => s.getAttribute('data-step'))
+
+/** Whether `first` comes before `second` in reading and keyboard order. */
+const before = (first: Node, second: Node) => (first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
+
 /** Tabs until `element` has focus: what a keyboard user can reach. */
 async function tabTo(user: UserEvent, element: HTMLElement): Promise<void> {
   for (let i = 0; i < 80 && document.activeElement !== element; i++) await user.tab()
@@ -196,11 +226,13 @@ describe('browser data', () => {
   it('CU-C-007.3 Clear browser data removes nothing until the user confirms', async () => {
     const user = userEvent.setup()
     open()
+    await openOptions(user)
     await user.click(await find('computer-clear-browser-data'))
     await find('computer-clear-confirm')
     await user.keyboard('{Escape}')
     await waitFor(() => gone('computer-clear-confirm'))
     expect(wrote('DELETE', '/browser-data')).toHaveLength(0)
+    await openOptions(user)
     await user.click(await find('computer-clear-browser-data'))
     await user.click(await find('computer-clear-confirm'))
     await waitFor(() => expect(wrote('DELETE', '/browser-data')).toHaveLength(1))
@@ -208,9 +240,11 @@ describe('browser data', () => {
 
   it('CU-C-007.4 Clear browser data is unavailable while a run is active', async () => {
     daemon.runs = [run()]
+    const user = userEvent.setup()
     open()
     await find('computer-run')
-    await waitFor(async () => expect(await find('computer-clear-browser-data')).toBeDisabled(), WAIT)
+    await openOptions(user)
+    expect(unavailable(await find('computer-clear-browser-data'))).toBe(true)
   })
 })
 
@@ -225,13 +259,18 @@ describe('the current run', () => {
     expect(await find('computer-step')).toHaveTextContent('Target 1')
   })
 
-  it('CU-C-009.2 a step shows the action, its target, its result, the reason and the picture', async () => {
-    daemon.runs = [run({ steps: [step(1)] })]
+  it('CU-C-009.2 a step shows the action, its target and its result; opening it shows the reason and the picture', async () => {
+    daemon.runs = [run({ state: 'failed', reason: 'step-limit', steps: [step(1)] })]
+    const user = userEvent.setup()
     open()
     const shown = within(await find('computer-step'))
     expect(shown.getByTestId('computer-step-action')).not.toBeEmptyDOMElement()
     expect(shown.getByTestId('computer-step-target')).toHaveTextContent('Target 1')
     expect(shown.getByTestId('computer-step-result')).not.toBeEmptyDOMElement()
+    expect(shown.getByTestId('computer-step-toggle')).toHaveAttribute('aria-expanded', 'false')
+    expect(shown.queryByTestId('computer-step-reason')).toBeNull()
+    expect(shown.queryByTestId('computer-step-picture')).toBeNull()
+    await user.click(shown.getByTestId('computer-step-toggle'))
     expect(shown.getByTestId('computer-step-reason')).toHaveTextContent('Reason 1')
     await waitFor(() => expect(shown.getByTestId('computer-step-picture').closest('img') ?? shown.getByTestId('computer-step-picture').querySelector('img')).toHaveAttribute('src', 'blob:picture'), WAIT)
   })
@@ -275,6 +314,121 @@ describe('the current run', () => {
     expect(await find('computer-run-reason')).toHaveTextContent('This model did not give usable actions.')
   })
 
+  const noPicture = (n: number) => step(n, { picture: undefined })
+  /** The active run now has these steps, and the screen has drawn them. */
+  async function arrive(...steps: ReturnType<typeof step>[]): Promise<void> {
+    daemon.runs = [run({ steps })]
+    await announceChange()
+    await waitFor(() => expect(stepNumbers()).toEqual(steps.map((s) => String(s.n))), WAIT)
+  }
+
+  it('CU-C-009.7 untouched, only the newest step of an active run that has a picture is open', async () => {
+    daemon.runs = [run()]
+    open()
+    await find('computer-run')
+    await arrive(noPicture(1))
+    expect(openStepNumbers()).toEqual([])
+    await arrive(noPicture(1), step(2))
+    expect(openStepNumbers()).toEqual(['2'])
+    await arrive(noPicture(1), step(2), noPicture(3))
+    expect(openStepNumbers()).toEqual(['2'])
+    await arrive(noPicture(1), step(2), noPicture(3), step(4))
+    expect(openStepNumbers()).toEqual(['4'])
+  })
+
+  it('CU-C-009.8 after the user opens an earlier step, later steps do not change which steps are open', async () => {
+    daemon.runs = [run()]
+    const user = userEvent.setup()
+    open()
+    await find('computer-run')
+    await arrive(step(1), step(2))
+    await user.click(stepToggle(1))
+    expect(openStepNumbers()).toEqual(['1', '2'])
+    await arrive(step(1), step(2), step(3))
+    await arrive(step(1), step(2), step(3), step(4))
+    expect(openStepNumbers()).toEqual(['1', '2'])
+  })
+
+  it('CU-C-009.8 after the user closes the newest open step, no later step opens', async () => {
+    daemon.runs = [run()]
+    const user = userEvent.setup()
+    open()
+    await find('computer-run')
+    await arrive(step(1), step(2))
+    await user.click(stepToggle(2))
+    expect(openStepNumbers()).toEqual([])
+    await arrive(step(1), step(2), step(3))
+    expect(openStepNumbers()).toEqual([])
+  })
+
+  // Today's screen already shows the answer as text; the chat-shaped reply must not start rendering it.
+  it('characterisation: CU-C-011.4 markup in the final answer is shown as written and makes no link or picture', async () => {
+    const answer = '[read](https://evil.example/a) ![p](https://evil.example/p.png) **bold** '
+      + '<a href="https://evil.example/b">b</a><img src="https://evil.example/i.png"><script>window.pwned=1</script>'
+    daemon.runs = [run({ state: 'finished', answer })]
+    open()
+    const shown = await find('computer-run-answer')
+    expect(shown.textContent).toBe(answer)
+    expect(shown.querySelector('a, img, script, strong')).toBeNull()
+    expect(fakeFetch.mock.calls.map(([input]) => String(input)).filter((url) => url.includes('evil.example'))).toEqual([])
+    expect((window as { pwned?: number }).pwned).toBeUndefined()
+  })
+
+  const RUN_ENDED = 'This run has ended. A new task starts fresh: the agent does not remember this one. The browser stays as you left it.'
+  it.each(['finished', 'failed', 'stopped', 'interrupted'])('CU-C-011.5 a %s run shows the text run-ended', async (state) => {
+    daemon.runs = [run({ state, reason: state === 'failed' ? 'no-action' : null })]
+    open()
+    expect(await find('computer-run-ended')).toHaveTextContent(RUN_ENDED)
+  })
+
+  it('CU-C-011.5 an active run does not show run-ended, and shows it once it ends', async () => {
+    daemon.runs = [run()]
+    open()
+    await find('computer-run')
+    gone('computer-run-ended')
+    daemon.runs = [run({ state: 'stopped' })]
+    await announceChange()
+    expect(await find('computer-run-ended')).toHaveTextContent(RUN_ENDED)
+  })
+
+  it('CU-C-026.5 a finished run opens with its steps closed and its answer shown', async () => {
+    daemon.runs = [run({ state: 'finished', answer: 'Rain.', steps: [step(1), step(2)] })]
+    open()
+    expect(await find('computer-steps-toggle')).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.getByTestId('computer-run-answer')).toHaveTextContent('Rain.')
+    expect(stepRows()).toEqual([])
+  })
+
+  it('CU-C-026.5 a run that finishes while watched closes its steps and shows its answer', async () => {
+    daemon.runs = [run({ steps: [step(1)] })]
+    open()
+    await find('computer-step')
+    daemon.runs = [run({ state: 'finished', answer: 'Rain.', steps: [step(1)] })]
+    await announceChange()
+    expect(await find('computer-run-answer')).toHaveTextContent('Rain.')
+    expect(screen.getByTestId('computer-steps-toggle')).toHaveAttribute('aria-expanded', 'false')
+    expect(stepRows()).toEqual([])
+  })
+
+  it.each(['failed', 'stopped', 'interrupted'])('CU-C-026.6 a %s run opens with its steps listed', async (state) => {
+    daemon.runs = [run({ state, reason: state === 'failed' ? 'step-limit' : null, steps: [step(1), step(2)] })]
+    open()
+    expect(await find('computer-steps-toggle')).toHaveAttribute('aria-expanded', 'true')
+    expect(stepNumbers()).toEqual(['1', '2'])
+  })
+
+  it('CU-C-031.1 a shown run reads as the task, then the steps, then the outcome', async () => {
+    daemon.runs = [run({ state: 'failed', reason: 'no-action', answer: 'Partly read.', steps: [step(1)] })]
+    open()
+    const shown = within(await find('computer-run'))
+    const task = shown.getByTestId('computer-run-task')
+    expect(task).toHaveTextContent('Read the news')
+    const only = await waitFor(() => shown.getByTestId('computer-step'), WAIT)
+    expect(before(task, only)).toBe(true)
+    expect(before(only, shown.getByTestId('computer-run-answer'))).toBe(true)
+    expect(before(only, shown.getByTestId('computer-run-reason'))).toBe(true)
+  })
+
   it('CU-C-024.5 leaving the Computer tab does not stop the run', async () => {
     daemon.runs = [run()]
     const user = userEvent.setup()
@@ -313,6 +467,34 @@ describe('the approval request', () => {
     expect(request).not.toHaveTextContent('pw-7Qx!fixture')
     await user.click(within(request).getByTestId('computer-approval-reveal'))
     expect(within(request).getByTestId('computer-approval-text')).toHaveTextContent('pw-7Qx!fixture')
+  })
+
+  it('CU-C-015.6 Deny comes before Allow, by reading and by keyboard order', async () => {
+    daemon.runs = [waiting()]
+    const user = userEvent.setup()
+    open()
+    const request = within(await find('computer-approval'))
+    const deny = request.getByTestId('computer-deny')
+    const allow = request.getByTestId('computer-allow')
+    expect(before(deny, allow)).toBe(true)
+    await tabTo(user, deny)
+    await user.tab()
+    expect(document.activeElement).toBe(allow)
+  })
+
+  it('CU-C-017.5 the page picture in a request can be enlarged, and closing it answers nothing', async () => {
+    daemon.runs = [waiting()]
+    const user = userEvent.setup()
+    open()
+    const enlarge = within(await find('computer-approval')).getByTestId('computer-picture-enlarge')
+    expect(enlarge).toHaveAccessibleName()
+    await user.click(enlarge)
+    const dialog = await find('computer-picture-dialog')
+    await waitFor(() => expect(dialog.querySelector('img') ?? dialog.closest('img')).toHaveAttribute('src', 'blob:picture'), WAIT)
+    await user.keyboard('{Escape}')
+    await waitFor(() => gone('computer-picture-dialog'))
+    expect(screen.getByTestId('computer-approval')).toBeInTheDocument()
+    expect(daemon.writes).toEqual([])
   })
 
   it('CU-C-017.3 flags invisible and direction-changing characters in the shown values', async () => {
@@ -371,26 +553,65 @@ describe('past runs', () => {
     expect(rows[1]).toHaveTextContent(/2025|May/)
   })
 
-  it('CU-C-026.2 opening a past run shows every step, decision and picture in order', async () => {
+  it.each([
+    ['failed', 'step-limit', false],
+    ['finished', null, true],
+  ])('CU-C-026.2 a past %s run offers every step, decision and picture in order', async (state, reason, closed) => {
     daemon.runs = past()
+    Object.assign(daemon.runs[1], { state, reason })
     const user = userEvent.setup()
     open()
-    await user.click(within((await items())[1]).getByText('Older task'))
-    await waitFor(() => expect(screen.getAllByTestId('computer-step').map((s) => s.getAttribute('data-step'))).toEqual(['1', '2']), WAIT)
-    const second = screen.getAllByTestId('computer-step')[1]
-    expect(second).toHaveTextContent(/den(y|ied)/i)
-    expect(screen.getAllByTestId('computer-step-picture')).toHaveLength(2)
+    await showRun(user, 'r1', 'Older task')
+    if (closed) await user.click(await find('computer-steps-toggle'))
+    await waitFor(() => expect(stepNumbers()).toEqual(['1', '2']), WAIT)
+    expect(stepRows()[1]).toHaveTextContent(/den(y|ied)/i)
+    for (const n of [1, 2]) await user.click(stepToggle(n))
+    await waitFor(() => expect(screen.getAllByTestId('computer-step-picture')).toHaveLength(2), WAIT)
+  })
+
+  it('CU-C-026.7 while a run is active the user can open and read a past run', async () => {
+    daemon.runs = [run({ id: 'live', task: 'Live task' }), ...past()]
+    const user = userEvent.setup()
+    open()
+    await showRun(user, 'r1', 'Older task')
+    expect(screen.getByTestId('computer-run')).not.toHaveTextContent('Live task')
+    expect(stepNumbers()).toEqual(['1', '2'])
+    expect(daemon.writes).toEqual([])
+  })
+
+  it.each(['finished', 'failed', 'stopped', 'interrupted'])(
+    'CU-C-026.8 "Run again" on a %s run puts its task in the task box and starts nothing', async (state) => {
+      daemon.runs = [run({ state, task: 'Read the weather', reason: state === 'failed' ? 'no-action' : null })]
+      const user = userEvent.setup()
+      open()
+      await user.click(await find('computer-run-again'))
+      await waitFor(() => expect(screen.getByTestId('computer-task')).toHaveValue('Read the weather'), WAIT)
+      expect(daemon.writes).toEqual([])
+    })
+
+  it('CU-C-026.8 "Run again" is unavailable while a run is active', async () => {
+    daemon.runs = [run({ id: 'live', task: 'Live task' }), ...past()]
+    const user = userEvent.setup()
+    open()
+    await showRun(user, 'r1', 'Older task')
+    const again = await find('computer-run-again')
+    expect(unavailable(again)).toBe(true)
+    await user.click(again)
+    expect(daemon.writes).toEqual([])
   })
 
   it('CU-C-027.1 deleting one run asks first', async () => {
     daemon.runs = past()
     const user = userEvent.setup()
     open()
-    await user.click(within((await items())[1]).getByTestId('computer-delete-run'))
+    await openRunMenu(user, 'r1')
+    await user.click(await find('computer-delete-run'))
     await find('computer-delete-confirm')
     await user.keyboard('{Escape}')
+    await waitFor(() => gone('computer-delete-confirm'))
     expect(daemon.writes).toEqual([])
-    await user.click(within((await items())[1]).getByTestId('computer-delete-run'))
+    await openRunMenu(user, 'r1')
+    await user.click(await find('computer-delete-run'))
     await user.click(await find('computer-delete-confirm'))
     await waitFor(() => expect(wrote('DELETE', '/runs/r1')).toHaveLength(1))
   })
@@ -400,6 +621,7 @@ describe('past runs', () => {
     const user = userEvent.setup()
     open()
     await items()
+    await openOptions(user)
     await user.click(await find('computer-delete-all'))
     expect(daemon.writes).toEqual([])
     await user.click(await find('computer-delete-confirm'))
@@ -408,13 +630,130 @@ describe('past runs', () => {
 
   it('CU-C-027.3 an active run cannot be deleted', async () => {
     daemon.runs = [run({ id: 'live' }), ...past()]
+    const user = userEvent.setup()
     open()
-    await waitFor(async () => expect((await items()).length).toBeGreaterThanOrEqual(2), WAIT)
-    for (const row of await items()) {
-      if (row.getAttribute('data-run') !== 'live') continue
-      const button = within(row).queryByTestId('computer-delete-run')
-      if (button) expect(button).toBeDisabled()
-    }
+    await openRunMenu(user, 'live')
+    const remove = await find('computer-delete-run')
+    expect(unavailable(remove)).toBe(true)
+  })
+})
+
+describe('the active run behind a past one', () => {
+  const past = () => run({ id: 'r0', task: 'Older task', state: 'finished', answer: 'Old answer.' })
+  const live = (pending?: Record<string, unknown>) => ({ ...(pending ? waiting(pending) : run()), id: 'live', task: 'Live task' })
+  const question = { id: 'q1', kind: 'question', question: 'Which account?' }
+  const signIn = { id: 'q1', kind: 'continue', question: 'Sign in, then continue.' }
+  const ANSWERING = ['computer-approval', 'computer-question', 'computer-allow', 'computer-deny', 'computer-continue', 'computer-answer']
+
+  /** The past run is on screen while the live one runs. */
+  async function reading(): Promise<UserEvent> {
+    daemon.runs = [live(), past()]
+    const user = userEvent.setup()
+    open()
+    await showRun(user, 'r0', 'Older task')
+    return user
+  }
+
+  async function becomes(pending: Record<string, unknown>, state: RegExp): Promise<void> {
+    daemon.runs = [live(pending), past()]
+    await announceChange()
+    await waitFor(() => expect(screen.getByTestId('computer-active-state')).toHaveTextContent(state), WAIT)
+  }
+
+  it.each([
+    ['an approval', approval(), /approval/i],
+    ['a question', question, /waiting for you/i],
+    ['a request to continue', signIn, /waiting for you/i],
+  ])('CU-C-031.4 %s arriving in the active run does not change which run is shown', async (_, pending, state) => {
+    await reading()
+    await becomes(pending, state)
+    expect(screen.getByTestId('computer-run')).toHaveTextContent('Older task')
+    expect(screen.getByTestId('computer-run')).not.toHaveTextContent('Live task')
+  })
+
+  it.each([
+    ['approval', approval(), /approval/i, ['computer-approval', 'computer-allow', 'computer-deny']],
+    ['question', question, /waiting for you/i, ['computer-question', 'computer-answer']],
+    ['continue', signIn, /waiting for you/i, ['computer-question', 'computer-continue']],
+  ])('CU-C-031.5 a pending %s can be answered only while its own run is shown', async (_, pending, state, controls) => {
+    const user = await reading()
+    await becomes(pending, state)
+    for (const id of ANSWERING) gone(id)
+    await user.keyboard('{Enter}')
+    expect(daemon.writes).toEqual([])
+    await user.click(screen.getByTestId('computer-view-active'))
+    for (const id of controls) await find(id)
+    expect(daemon.writes).toEqual([])
+  })
+
+  it('CU-C-031.3 a past run shows the active run\'s state and a View control that shows the active run', async () => {
+    const user = await reading()
+    expect(screen.getByTestId('computer-active-state')).toHaveTextContent(/working/i)
+    const view = screen.getByTestId('computer-view-active')
+    expect(view).toHaveTextContent('View')
+    await user.click(view)
+    await waitFor(() => expect(screen.getByTestId('computer-run')).toHaveTextContent('Live task'), WAIT)
+    gone('computer-view-active')
+  })
+
+  it('CU-C-024.6 Stop stays on screen while a past run is shown and stops the active one', async () => {
+    const user = await reading()
+    await user.click(screen.getByTestId('computer-stop'))
+    await waitFor(() => expect(wrote('POST', '/runs/live/stop')).toHaveLength(1))
+    expect(screen.getByTestId('computer-run')).toHaveTextContent('Older task')
+  })
+
+  it('CU-C-030.2 a request in the active run is announced while a past run is shown', async () => {
+    await reading()
+    daemon.runs = [live(approval()), past()]
+    await announceChange()
+    await waitFor(() => expect(screen.getAllByRole('status').map((n) => n.textContent).join(' ')).toMatch(/Place order/), WAIT)
+  })
+
+  it('CU-C-030.5 going to the active run works by keyboard and has a name', async () => {
+    const user = await reading()
+    const view = screen.getByTestId('computer-view-active')
+    expect(view).toHaveAccessibleName()
+    await tabTo(user, view)
+    await user.keyboard('{Enter}')
+    await waitFor(() => expect(screen.getByTestId('computer-run')).toHaveTextContent('Live task'), WAIT)
+  })
+})
+
+describe('what the page stores', () => {
+  const stored = () => JSON.stringify([{ ...localStorage }, { ...sessionStorage }, document.cookie, history.state, location.href])
+
+  // Held in component state today; the composer must keep it that way.
+  it('characterisation: CU-C-028.6 text typed in the task box is not stored', async () => {
+    const writes = vi.spyOn(Storage.prototype, 'setItem')
+    const user = userEvent.setup()
+    open()
+    await user.type(await find('computer-task'), 'marker-task-unsent')
+    expect(stored()).not.toContain('marker-task-unsent')
+    cleanup()
+    open()
+    expect(await find('computer-task')).toHaveValue('')
+    await user.type(screen.getByTestId('computer-task'), 'marker-task-sent')
+    await user.click(screen.getByTestId('computer-start'))
+    await waitFor(() => expect(wrote('POST', '/runs')).toHaveLength(1))
+    expect(stored() + JSON.stringify(writes.mock.calls)).not.toContain('marker-task')
+    writes.mockRestore()
+  })
+
+  it('characterisation: CU-C-028.6 text typed in the answer box is not stored, sent or not', async () => {
+    daemon.runs = [waiting({ id: 'q1', kind: 'question', question: 'Which account?' })]
+    const writes = vi.spyOn(Storage.prototype, 'setItem')
+    const user = userEvent.setup()
+    open()
+    await user.type(await find('computer-answer'), 'marker-answer')
+    expect(stored()).not.toContain('marker-answer')
+    cleanup()
+    open()
+    expect(await find('computer-answer')).toHaveValue('')
+    await user.type(screen.getByTestId('computer-answer'), 'marker-answer{Enter}')
+    await waitFor(() => expect(wrote('POST', '/runs/r1/requests/q1')).toHaveLength(1))
+    expect(stored() + JSON.stringify(writes.mock.calls)).not.toContain('marker-answer')
+    writes.mockRestore()
   })
 })
 
@@ -448,6 +787,50 @@ describe('keyboard and screen reader', () => {
     await activate(user, id)
     await waitFor(() => expect(wrote('POST', path)).toHaveLength(1))
     if (action) expect(wrote('POST', path)[0].body).toMatchObject({ action })
+  })
+
+  it('CU-C-030.5 a step opens and closes by keyboard and its control has a name', async () => {
+    daemon.runs = [run({ state: 'failed', reason: 'step-limit', steps: [step(1)] })]
+    const user = userEvent.setup()
+    open()
+    await find('computer-step')
+    const toggle = stepToggle(1)
+    expect(toggle).toHaveAccessibleName()
+    await tabTo(user, toggle)
+    await user.keyboard('{Enter}')
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    await user.keyboard(' ')
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  it('CU-C-030.5 the list of past runs opens by keyboard with a button named Open runs, and a run is chosen', async () => {
+    daemon.runs = [run({ id: 'r2', task: 'Newer task', state: 'finished' }), run({ id: 'r1', task: 'Older task', state: 'finished' })]
+    const user = userEvent.setup()
+    open()
+    const opener = await find('computer-runs-open')
+    expect(opener).toHaveAccessibleName('Open runs')
+    await tabTo(user, opener)
+    await user.keyboard('{Enter}')
+    const choose = within(await row('r1')).getByRole('button', { name: /Older task/ })
+    await tabTo(user, choose)
+    await user.keyboard('{Enter}')
+    await waitFor(() => expect(screen.getByTestId('computer-run')).toHaveTextContent('Older task'), WAIT)
+  })
+
+  it('CU-C-030.3 a repeating Enter in the answer box sends nothing, and the box takes no focus by itself', async () => {
+    daemon.runs = [run()]
+    const user = userEvent.setup()
+    open()
+    await find('computer-run')
+    daemon.runs = [waiting({ id: 'q1', kind: 'question', question: 'Which account?' })]
+    await announceChange()
+    const box = await find('computer-answer')
+    expect(document.activeElement).not.toBe(box)
+    await user.type(box, 'the work one')
+    expect(fireEvent.keyDown(box, { key: 'Enter', repeat: true })).toBe(false)
+    expect(daemon.writes).toEqual([])
+    await user.keyboard('{Enter}')
+    await waitFor(() => expect(wrote('POST', '/runs/r1/requests/q1').map((w) => w.body)).toEqual([{ action: 'answer', text: 'the work one' }]))
   })
 
   /** Text a screen reader speaks without being asked. */

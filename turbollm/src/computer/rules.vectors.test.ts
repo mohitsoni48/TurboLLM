@@ -1,7 +1,7 @@
 // The pure rules against every approved vector file.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { FakeClock } from '../test-support/tests/computer-fakes'
+import { call, FakeClock } from '../test-support/tests/computer-fakes'
 import { loadComputer, vectors, vectorsMissing, type VectorCase } from '../test-support/tests/computer-load'
 
 function each(file: string, fallbackId: string, check: (c: VectorCase) => Promise<void>): void {
@@ -35,6 +35,12 @@ each('browser', 'CU-W-001.1', async ({ input, expect }) => {
   assert.equal(got.browser ?? null, expect.browser)
   assert.equal(got.text ?? null, expect.text)
   if (expect.missing) assert.equal(got.missing, expect.missing)
+})
+
+each('elements', 'CU-C-008.3', async ({ input, expect }) => {
+  const { parseReply } = await loadComputer('actions')
+  const { action } = parseReply(call('click', { ref: input.written }))
+  assert.equal(input.page.includes(action?.ref) ? action.ref : null, expect.acts_on)
 })
 
 each('limits', 'CU-C-012.1', async ({ input, expect }) => {
