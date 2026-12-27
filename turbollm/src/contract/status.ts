@@ -89,7 +89,8 @@ export type LoadedModel = {
 /** Default-engine provisioning progress (ADR-024), from GET /api/v1/status. */
 export type EngineProvision = {
   active: boolean
-  phase: 'idle' | 'downloading' | 'extracting' | 'error'
+  /** 'declined': the user did not want the first engine downloaded (Microsoft Store app); nothing ran or failed. */
+  phase: 'idle' | 'downloading' | 'extracting' | 'error' | 'declined'
   backend: string
   pct: number // 0..1 while downloading; -1 = indeterminate (extracting)
   part?: number // 1-based current archive (multi-asset backends like CUDA)

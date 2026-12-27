@@ -1,6 +1,8 @@
 import { Check, Cpu, HardDrive, Loader2, MonitorSmartphone } from 'lucide-react'
+import { track } from '../../../lib/api'
 import { engineGroupKey, groupLabel } from '../../../lib/engine-groups'
 import { useEngineBackends, useEngines, useStatus } from '../../../lib/queries'
+import { useRecommendedEngineInstall } from '../../../lib/useRecommendedEngineInstall'
 import { primaryVendorSummary } from '../../../lib/vram'
 import type { StepComponentProps } from '../OnboardingScreen'
 
@@ -20,6 +22,7 @@ export default function WelcomeStep({ onContinue }: StepComponentProps) {
   // only shares system RAM, ADR-306), so the two readouts cannot drift apart again.
   const hw = primaryVendorSummary(backends?.gpus ?? [])
 
+  const engineInstalled = (useEngines().data?.engines.length ?? 0) > 0
   const readyEngine = useActiveEngineLabel()
 
   const provisionDone = !provision || (!provision.active && provision.phase !== 'error')
@@ -61,7 +64,9 @@ export default function WelcomeStep({ onContinue }: StepComponentProps) {
 
       <div className="bg-panel-2 border border-border rounded-lg p-4">
         <h4 className="text-sm font-semibold text-ink mb-3">Engine setup</h4>
-        {provisionFailed ? (
+        {provision?.phase === 'declined' && !engineInstalled ? (
+          <NoEngineYet />
+        ) : provisionFailed ? (
           <p className="text-sm text-red-400">
             Setup hit a problem: {provision?.error ?? 'unknown error'}. You can continue — the
             next steps let you recover.
@@ -88,6 +93,24 @@ export default function WelcomeStep({ onContinue }: StepComponentProps) {
           Continue
         </button>
       </div>
+    </div>
+  )
+}
+
+/** The user declined the first engine's download (Microsoft Store app). */
+function NoEngineYet() {
+  const { install, busy } = useRecommendedEngineInstall()
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <p className="text-sm text-muted">No engine is installed yet. TurboLLM needs one to run a model.</p>
+      <button
+        type="button"
+        onClick={() => { track('engines', 'install_engine'); void install() }}
+        disabled={busy}
+        className="flex-shrink-0 rounded-md border border-border px-3 py-1.5 text-sm font-medium text-ink hover:bg-panel transition-colors disabled:opacity-50"
+      >
+        Install engine
+      </button>
     </div>
   )
 }

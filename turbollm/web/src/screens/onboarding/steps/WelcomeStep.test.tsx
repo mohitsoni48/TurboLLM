@@ -1,18 +1,26 @@
 // QA F-5c: the Welcome step read "Ready — llama.cpp is installed" on a phone whose default engine is LiteRT-LM. It names
 // the engine that is active, by the same label the Engines screen's selector shows.
 import { render, screen } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import userEvent from '@testing-library/user-event'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import WelcomeStep from './WelcomeStep'
 import type { OnboardingCtx } from '../../../lib/onboarding/types'
 import type { Engine } from '../../../lib/types'
 
 const enginesState = vi.hoisted(() => ({ engines: [] as unknown[], activeEngineId: '' }))
+const provision = vi.hoisted(() => ({ phase: 'done' }))
+const installBackend = vi.hoisted(() => vi.fn())
 
 vi.mock('../../../lib/queries', () => ({
-  useStatus: () => ({ data: { engineProvision: { active: false, phase: 'done' } } }),
-  useEngineBackends: () => ({ data: { gpus: [] } }),
+  useStatus: () => ({ data: { engineProvision: { active: false, phase: provision.phase } } }),
+  useEngineBackends: () => ({ data: { gpus: [], seedBackend: 'cuda' }, isFetching: false }),
+  useBackendInstall: () => ({ backend: { mutate: installBackend, isPending: false } }),
   useEngines: () => ({ data: { engines: enginesState.engines, activeEngineId: enginesState.activeEngineId } }),
 }))
+
+vi.mock('../../../lib/api', async (original) => ({ ...(await original<typeof import('../../../lib/api')>()), track: vi.fn() }))
+
+beforeEach(() => { provision.phase = 'done' })
 
 const ctx: OnboardingCtx = {
   profile: 'casual',
@@ -53,5 +61,22 @@ describe('WelcomeStep engine readiness', () => {
   it('reads as before while no engine is active yet', () => {
     renderWith([], '')
     expect(screen.getByText('Ready — llama.cpp is installed')).toBeTruthy()
+  })
+
+  it('after a declined download, says that no engine is installed and offers one', async () => {
+    provision.phase = 'declined'
+    renderWith([], '')
+    expect(screen.getByText(/No engine is installed yet/)).toBeTruthy()
+    expect(screen.queryByText(/hit a problem|Ready/)).toBeNull()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Install engine' }))
+
+    expect(installBackend.mock.calls[0][0]).toBe('cuda')
+  })
+
+  it('names an engine added after the declined download', () => {
+    provision.phase = 'declined'
+    renderWith([CUDA_LLAMA], CUDA_LLAMA.id)
+    expect(screen.getByText('Ready — llama.cpp (CUDA) is installed')).toBeTruthy()
   })
 })

@@ -82,8 +82,8 @@ Check 'Not now downloads no engine and offers one in the app' {
   Start-Sleep -Seconds 20
   $offer = (Api GET '/api/v1/status').engineProvision
   if ((Api GET '/api/v1/engines').engines.Count -or (Test-Path "$Data\engines\llama.cpp*")) { throw 'an engine arrived' }
-  if ($offer.phase -ne 'error' -or $offer.runKind -ne 'seed') { throw ($offer | ConvertTo-Json -Compress) }
-  $offer.error
+  if ($offer.phase -ne 'declined') { throw ($offer | ConvertTo-Json -Compress) }
+  'the app offers one'
 }
 Check 'updates are left to the Store' {
   $update = Api GET '/api/v1/app/update'

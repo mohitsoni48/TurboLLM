@@ -12,7 +12,7 @@ export type ProvisionTrigger = (typeof PROVISION_TRIGGERS)[number]
 
 export interface ProvisionStatus {
   active: boolean
-  phase: 'idle' | 'downloading' | 'extracting' | 'error'
+  phase: 'idle' | 'downloading' | 'extracting' | 'error' | 'declined'
   backend: string
   pct: number // 0..1 while downloading; -1 = indeterminate (extracting)
   part: number // 1-based current archive (multi-asset backends like CUDA)
@@ -123,19 +123,19 @@ export class ProvisionState {
     this.settle(false, trigger, classifyProvisionFailure(error))
   }
 
-  /** Leaves the first-run engine to the user, who declined its download (Microsoft Store app): the web shows `message`
-   *  with the actions it has for a failed seed. No run took place, so `onSettled` hears nothing. */
-  offer(message: string): void {
-    this.s = { ...IDLE, phase: 'error', error: message, startedAt: Date.now(), runKind: 'seed' }
+  /** The user declined the first engine's download (Microsoft Store app): the web says that none is installed and offers
+   *  one. No run took place, so `onSettled` hears nothing. */
+  decline(): void {
+    this.s = { ...IDLE, phase: 'declined' }
     this.announceSettled()
   }
 
-  /** Forgets a failed install of `backend`, or a failed first-run seed, once that backend turned out to be installed
-   *  already: no run starts then, so the failure stayed on /status over a working engine. */
+  /** Forgets a failed install of `backend`, or a failed or declined first-run seed, once that backend turned out to be
+   *  installed already: no run starts then, so the failure stayed on /status over a working engine. */
   clearFailureOf(backend: string): void {
     const { phase, runKind } = this.s
-    if (phase !== 'error') return
-    if (runKind !== 'seed' && !(runKind === 'install' && this.s.backend === backend)) return
+    if (phase !== 'error' && phase !== 'declined') return
+    if (phase === 'error' && runKind !== 'seed' && !(runKind === 'install' && this.s.backend === backend)) return
     this.s = { ...IDLE }
     this.announceSettled()
   }

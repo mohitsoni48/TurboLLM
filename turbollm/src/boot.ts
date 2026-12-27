@@ -252,7 +252,7 @@ export async function bootDaemon(opts: BootOptions): Promise<BootedDaemon> {
   })
   void androidEngineSetup
     .then(() => bootEnvironment().engineDeclined
-      ? provision.offer('No engine is installed yet. Retry downloads the one that fits this computer')
+      ? provision.decline()
       : seedDefaultEngines(registry, enginesDir, provision, store))
     .then(() => registry.ensureProbed())
   const manager = new Manager(store)
