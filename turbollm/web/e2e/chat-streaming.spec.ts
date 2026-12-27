@@ -49,4 +49,28 @@ test.describe('Chat streaming', () => {
     await composer.fill('Try again')
     await expect(page.getByRole('button', { name: 'Send' })).toBeEnabled()
   })
+
+  test('saves the first reply on screen before a slow mid-turn conversation read comes back', async ({ page }) => {
+    await page.route('**/api/v1/events', (route) => route.abort())
+    const answer = 'The conversation kept this reply.'
+    const turn = await mockChatTurn(page, { kind: 'done', deltas: [answer] }, { holdStaleFirstRead: true })
+    await page.goto('/workspace/chat')
+
+    const composer = page.getByRole('textbox', COMPOSER)
+    await composer.fill('Can you reply before that read returns?')
+    await page.getByRole('button', { name: 'Send' }).click()
+    await turn.firstReadStarted
+    await expect(page.getByText(answer)).toBeVisible()
+
+    turn.finish()
+    await expect(page.getByText('Can you reply before that read returns?')).toBeVisible({ timeout: 3000 })
+    await expect(page.getByText(answer)).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Send' })).toBeVisible()
+    const staleRead = page.waitForResponse(async (response) => response.url().endsWith('/api/v1/conversations/conv-e2e')
+      && response.request().method() === 'GET' && Boolean((await response.json()).runningReplyId))
+    turn.releaseFirstRead()
+    await staleRead
+    await expect(page.getByText(answer)).toBeVisible()
+    await expect(composer).toBeEnabled()
+  })
 })

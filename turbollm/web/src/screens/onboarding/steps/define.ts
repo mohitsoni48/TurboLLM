@@ -49,6 +49,18 @@ export interface StepContext {
    *  is already loaded" check and instantly auto-advanced forward again —
    *  Back appeared to silently do nothing. Found by adversarial QA. */
   loadCompletedOnce: boolean
+  /** The auto-tune that took the engine from the user's model, until that model is loaded again or the user picks
+   *  another. Here, not in TuneOfferStep: the model must still be known after the step unmounted (Back, Skip). */
+  tune?: StartedTune
+  /** The user ran auto-tune on the model they have now, so Continue is no decline. Outlives `tune`. */
+  tuneAccepted?: boolean
+}
+
+export interface StartedTune {
+  /** The model that was loaded when the user started it. */
+  modelKey: string
+  /** That model is being stopped and the sweep has not been requested yet. */
+  stopping: boolean
 }
 
 export interface StepDescriptor {

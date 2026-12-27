@@ -201,6 +201,20 @@ export class LoadPausedError extends Error {
   }
 }
 
+/** One load whose outcome will be reported (Manager.reporting). `settled` resolves once it has reported, or will not. */
+interface LoadAttempt {
+  paused: boolean
+  stopped: boolean
+  settled: Promise<void>
+  markSettled: () => void
+}
+
+function newLoadAttempt(): LoadAttempt {
+  let markSettled: () => void = () => {}
+  const settled = new Promise<void>((resolve) => { markSettled = resolve })
+  return { paused: false, stopped: false, settled, markSettled }
+}
+
 export class BusyError extends Error {
   constructor() {
     super('engine_already_running')
@@ -302,8 +316,9 @@ export class Manager {
    *  read off `this.opts`, so the report never depends on where `this.opts`
    *  is assigned: an early preflight failure (vLLM/SGLang unsupported) once
    *  returned before that assignment and reported the PREVIOUS load's config
-   *  for a failure that had nothing to do with it. */
-  onLoadSettled?: (ok: boolean, err: ErrInfo | null, opts: StartOpts) => void
+   *  for a failure that had nothing to do with it. `stopped`: the load did not fail, something stopped it (a Stop, an
+   *  eject, a shutdown). Told outright: a crash can leave no error either, so a null `err` does not say it. */
+  onLoadSettled?: (ok: boolean, err: ErrInfo | null, opts: StartOpts, stopped: boolean) => void
   /** Whether work the idle watchdog cannot see still needs the loaded model, wired in cli.ts on the primary
    *  Manager: a chat whose turn holds its slot (generating, compacting, or waiting for a tool-call approval
    *  within Settings' approval wait), or whose finished reply's auto-title or memory call is still pending
@@ -341,10 +356,12 @@ export class Manager {
    *  forever; armed this way, a stopped Manager holds no timer and is collected once nothing references it. */
   private watchdog: ReturnType<typeof setInterval> | null = null
   private readonly poolSlot: boolean
-  /** The load() in flight, or a start() that reports (`report`), from its entry into the load gate until it reports.
-   *  A ComfyUI render's stop marks it paused (stopAndWait's `onPausedLoad`): it then reports nothing, as a load the
-   *  guard's hooks refuse does not (LoadPausedError), and the guard reports the reload of it instead. */
-  private reporting: { paused: boolean } | null = null
+  /** The load() in flight, from when the previous model has stopped, or a start() that reports (`report`), from its
+   *  entry into the load gate; until it reports. Any stop marks it stopped (beginStop), which is how it is then
+   *  reported. A ComfyUI render's stop marks it paused as well (stopAndWait's `onPausedLoad`), and paused wins: it
+   *  reports nothing, as a load the guard's hooks refuse does not (LoadPausedError), and the guard reports the reload
+   *  of it instead. */
+  private reporting: LoadAttempt | null = null
 
   /** How the in-app SDK engine is reached (AttachedTransport); a test injects a fake SDK here. */
   private readonly sdkFetch: typeof globalThis.fetch
@@ -372,12 +389,13 @@ export class Manager {
       if (opts.engine.kind === 'strata') await checkStrataModel(opts.engine.binPath, opts.modelPath)
       // Synchronous, and in the same tick as the stop below, so nothing can start on the engine between the two.
       hooks?.beforeStop?.()
-      const attempt = { paused: false }
-      this.reporting = attempt
+      const attempt = newLoadAttempt()
       try {
         if (this.state === 'running' || this.state === 'starting' || this.state === 'stopping') {
           await this.stopAndWait()
         }
+        // Only now: the stop above is the previous model's, not this load's.
+        this.reporting = attempt
         // Recorded before the hook, which can refuse the load (ComfyUI rendering): restart() then retries
         // THIS model, not the one just stopped (startInternal records it too, for start()).
         this.opts = opts
@@ -420,7 +438,7 @@ export class Manager {
         // fallback's, when one ran and the retry is what actually ended up loaded/failed)
         // so a successful text-only fallback isn't misreported as a load "with mmproj". A load a ComfyUI render
         // stopped while it started did not fail either: that render's release reloads it, and reports the reload.
-        if (!attempt.paused) this.reportLoad(this.state === 'running', this.errInfo, effectiveOpts)
+        if (!attempt.paused) this.reportLoad(this.state === 'running', this.errInfo, effectiveOpts, attempt.stopped)
       } catch (e) {
         // routes.ts fires load() without awaiting and only console.warns the rejection —
         // without this, a failed swap left `state` wherever it last was (often still
@@ -429,10 +447,11 @@ export class Manager {
         this.state = 'error'
         this.errInfo = { code: 'load_failed', message: e instanceof Error ? e.message : String(e), exitCode: -1, logTail: [] }
         // A load a ComfyUI render paused did not fail: that render's release resumes it, and the resumed load reports.
-        if (!attempt.paused && !(e instanceof LoadPausedError)) this.reportLoad(false, this.errInfo, effectiveOpts)
+        if (!attempt.paused && !(e instanceof LoadPausedError)) this.reportLoad(false, this.errInfo, effectiveOpts, false)
         throw e
       } finally {
         if (this.reporting === attempt) this.reporting = null
+        attempt.markSettled()
       }
     })
   }
@@ -447,24 +466,31 @@ export class Manager {
    *  own) reports nothing. */
   async start(opts: StartOpts, hooks?: LoadHooks, report = false): Promise<void> {
     await Manager.runCountedStart(async () => {
-      const attempt = report ? { paused: false } : null
+      const attempt = report ? newLoadAttempt() : null
       this.reporting = attempt
       try {
         if (opts.engine.kind === 'strata') await checkStrataModel(opts.engine.binPath, opts.modelPath)
         if (hooks?.beforeStart) await hooks.beforeStart()
         await this.startInternal(opts, undefined, hooks?.beforeSpawn)
         await this.awaitNotStarting()
-        if (attempt && !attempt.paused) this.reportLoad(this.state === 'running', this.errInfo, opts)
+        if (attempt && !attempt.paused) this.reportLoad(this.state === 'running', this.errInfo, opts, attempt.stopped)
       } catch (e) {
         if (attempt && !attempt.paused && !(e instanceof LoadPausedError) && !(e instanceof BusyError)) {
           const message = e instanceof Error ? e.message : String(e)
-          this.reportLoad(false, { code: 'load_failed', message, exitCode: -1, logTail: [] }, opts)
+          this.reportLoad(false, { code: 'load_failed', message, exitCode: -1, logTail: [] }, opts, false)
         }
         throw e
       } finally {
         if (this.reporting === attempt) this.reporting = null
+        attempt?.markSettled()
       }
     })
+  }
+
+  /** Resolves once a load that a stop has cut short has reported (at the next poll of awaitNotStarting); at once when
+   *  there is none, a load still running unstopped included. Never rejects. */
+  stoppedLoadReported(): Promise<void> {
+    return this.reporting?.stopped ? this.reporting.settled : Promise.resolve()
   }
 
   /** Notify the load observer, swallowing anything it throws — an observer is
@@ -472,9 +498,9 @@ export class Manager {
    *  passed through from the call site's own local parameter, not read off
    *  `this.opts` — see {@link onLoadSettled}'s doc comment for why that
    *  distinction matters for an early preflight failure. */
-  private reportLoad(ok: boolean, err: ErrInfo | null, opts: StartOpts): void {
+  private reportLoad(ok: boolean, err: ErrInfo | null, opts: StartOpts, stopped: boolean): void {
     try {
-      this.onLoadSettled?.(ok, err, opts)
+      this.onLoadSettled?.(ok, err, opts, stopped)
     } catch {
       // observers are advisory only
     }
@@ -749,8 +775,14 @@ export class Manager {
     }
     const transport = this.transport
     if (!transport || (this.state !== 'running' && this.state !== 'starting')) return
-    this.state = 'stopping'
+    this.beginStop()
     void transport.stop()
+  }
+
+  /** Every deliberate stop of a live engine starts here: a load it cuts short is reported as stopped, not failed. */
+  private beginStop(): void {
+    if (this.reporting) this.reporting.stopped = true
+    this.state = 'stopping'
   }
 
   /** Kill the engine immediately (SIGKILL / taskkill /F) to free VRAM without the
@@ -758,7 +790,7 @@ export class Manager {
   private forceStop(): void {
     const transport = this.transport
     if (!transport || (this.state !== 'running' && this.state !== 'starting')) return
-    this.state = 'stopping'
+    this.beginStop()
     transport.kill()
   }
 
@@ -1052,7 +1084,7 @@ export class Manager {
     if (transport && this.state === 'stopping') return this.waitForExit(this.exited)
     const running = this.state === 'running' || this.state === 'starting'
     if (!transport || !running) return
-    this.state = 'stopping'
+    this.beginStop()
     await transport.stop()
   }
 

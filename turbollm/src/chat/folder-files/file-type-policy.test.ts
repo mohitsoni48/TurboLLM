@@ -142,3 +142,17 @@ test('uniqueName suffixes taken names case-insensitively', () => {
   assert.equal(uniqueName('report.md', new Set(['REPORT.md', 'report (2).md'])), 'report (3).md')
   assert.equal(uniqueName('report.md', new Set()), 'report.md')
 })
+
+// The Android app's embedded Node has no ICU, where TextDecoder's `fatal` option throws.
+test('classifyFolderFile: a text file is accepted on a runtime whose TextDecoder refuses fatal', (t) => {
+  const Real = globalThis.TextDecoder
+  t.after(() => { globalThis.TextDecoder = Real })
+  globalThis.TextDecoder = class extends Real {
+    constructor(label?: string, options?: { fatal?: boolean }) {
+      if (options?.fatal) throw new TypeError('fatal is not supported without ICU')
+      super(label, options)
+    }
+  }
+  assert.equal(classifyFolderFile('notes.md', utf8('café notes')).ok, true)
+  assert.equal(classifyFolderFile('notes.md', new Uint8Array([0x63, 0xe9, 0x20])).ok, false)
+})

@@ -74,6 +74,7 @@ test('no npm token anywhere: the publish authenticates by OIDC only', () => {
 test('the core is built by the reusable workflow, as a release, at the release tag', () => {
   assert.equal(core.uses, './.github/workflows/core-build.yml')
   assert.equal(core.with?.release, true)
+  assert.equal(core.with?.macos_only, undefined, 'the release builds every core target')
   assert.equal(core.with?.ref, `\${{ ${RELEASE_TAG} }}`)
   assert.equal(core.if, `startsWith(${RELEASE_TAG}, 'v') && ${CORE_ON}`)
 })

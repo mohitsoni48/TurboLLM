@@ -63,3 +63,16 @@ test('host paths (Windows): an account name whose lower case is longer (Turkish 
   assert.equal(scrub('at c:/users/i̇smail-test-0x51/x'), 'at ~/x')
   assert.equal(scrub('at C:\\Users\\İsmail-test-0x51x\\x'), 'at C:\\Users\\İsmail-test-0x51x\\x')
 })
+
+test('host paths: a runtime that cannot parse \\p{...} (nodejs-mobile) still hides the paths', (t) => {
+  const RealRegExp = globalThis.RegExp
+  t.after(() => { globalThis.RegExp = RealRegExp })
+  globalThis.RegExp = class extends RealRegExp {
+    constructor(pattern: string | RegExp, flags?: string) {
+      if (String(pattern).includes('\\p{')) throw new SyntaxError('Invalid property name')
+      super(pattern, flags)
+    }
+  } as RegExpConstructor
+  const scrub = hostPathScrubber([{ path: '/home/dev', as: '~' }], 'linux')
+  assert.equal(scrub('at /home/dev/a.py, not /home/devops'), 'at ~/a.py, not /home/devops')
+})

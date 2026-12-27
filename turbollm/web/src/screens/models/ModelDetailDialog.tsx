@@ -11,6 +11,7 @@ import { loadModeFor } from '../../lib/load-mode'
 import { LAZY_AUTO_THRESHOLD_BYTES, loadsTableIntoRam, locksTableIntoRam, MMAP_LOCKING_LOAD_MODES, MMAP_OFF_LOAD_MODES, turnsMmapOff } from '../../lib/per-layer-embd'
 import { isChatModel } from '../../lib/model-kind'
 import { estimateVram, gpuBudgetMb } from '../../lib/vram'
+import { engineSupportsFit, fitBlocker, fullGpuProfile, pinWhereOffloadNumbersSet } from '../../lib/offload'
 import { tokenizeExtraArgs } from '../../lib/argv'
 import { Button } from '../../components/ui/button'
 import { CopyButton } from '../../components/ui/copy-button'
@@ -359,6 +360,8 @@ export function ModelDetailDialog({
   // with any model (separate small draft GGUF).
   const flags = activeEngine?.capabilities.flags ?? []
   const hasFlag = (f: string) => flags.length === 0 || flags.includes(f)
+  // Strict, unlike hasFlag: an engine that did not probe --fit gets pinned numbers, so it shows no Auto-fit toggles.
+  const engineFits = engineSupportsFit(flags)
   // Whether the engine accepts a given `--spec-type` value (probe captures these
   // as `spec-type:<value>`). Official llama.cpp lacks `nextn`; forks may add it.
   const specAccepts = (v: string) => flags.length === 0 || flags.includes(`spec-type:${v}`)
@@ -427,11 +430,17 @@ export function ModelDetailDialog({
   )
     specOptions.push('dflash')
 
+  // Whether this load really uses llama.cpp's fit (the daemon's planOffload, mirrored in lib/offload.ts).
+  // Read from the draft with the pin a set offload number implies, as the daemon resolves it.
+  const asLoaded = draft && pinWhereOffloadNumbersSet(draft, userSet)
+  const fitOn = !!detail && !!asLoaded && fitBlocker(asLoaded, detail, flags) === null
   const fit = useMemo(() => {
     if (!detail || !draft) return null
+    // In fit mode llama.cpp places the model itself, so the bar estimates the whole model on the GPU (ADR-190).
+    const estimated = fitOn ? fullGpuProfile(draft, detail) : draft
     // Budget spans all GPUs the chosen split uses (ADR-054), not just GPU 0.
-    return estimateVram(draft, detail, gpuBudgetMb(detail.gpus ?? [], draft.gpu))
-  }, [detail, draft])
+    return estimateVram(estimated, detail, gpuBudgetMb(detail.gpus ?? [], draft.gpu))
+  }, [detail, draft, fitOn])
 
   // Every control writes the draft (what the dialog shows) and the user's own choice (what it sends).
   const set = <K extends keyof LoadProfile>(k: K, v: LoadProfile[K]) => {
@@ -579,16 +588,7 @@ export function ModelDetailDialog({
               activeEngineId={activeEngine?.id}
             />
 
-            {fit && (
-              (draft.nglFit || draft.nCpuMoeFit) ? (
-                <div className="rounded-md border border-border bg-panel-2 px-3 py-2 text-[12px] text-muted">
-                  Auto-fit is on — llama.cpp will choose how much of the model fits on GPU at load
-                  time, so no estimate is shown here.
-                </div>
-              ) : (
-                <VramBar estMb={fit.estMb} totalMb={fit.totalVramMb} verdict={fit.verdict} />
-              )
-            )}
+            {fit && <VramBar estMb={fit.estMb} totalMb={fit.totalVramMb} verdict={fit.verdict} mode={fitOn ? 'fit' : 'pinned'} />}
 
             {isLlamaCpp && detail.gpu && (
               <AutoTune
@@ -740,36 +740,40 @@ export function ModelDetailDialog({
                   {/* MoE models' GPU/CPU tradeoff is governed by nCpuMoe below, not ngl —
                       auto-tune's moeSearch never touches ngl for them either — so "Auto-fit GPU
                       layers" has nothing meaningful to control here; hidden for MoE models. */}
-                  {!detail.moe && (
+                  {!detail.moe && engineFits && (
                     <Toggle
                       label="Auto-fit GPU layers"
-                      hint="Let llama.cpp decide how many layers fit on GPU at load time, instead of a fixed number. Adapts automatically if free VRAM changes; off by default."
-                      value={draft.nglFit ?? false}
+                      hint="Let llama.cpp decide how many layers fit on the GPU at load time. On by default for a separate NVIDIA or AMD GPU when this engine supports it."
+                      value={asLoaded?.nglFit ?? false}
                       onChange={(v) => set('nglFit', v)}
                     />
                   )}
                   {/* For MoE, nCpuMoeFit now also suppresses -ngl on the backend (profileToArgs) —
                       llama.cpp's own -fit aborts entirely if -ngl is explicit, so "Auto-fit MoE CPU
                       offload" only actually engages -fit when -ngl is omitted too. Hide the slider
-                      whenever that's the active fit mode so it can't look like a live control. */}
+                      whenever the fit is really on (fitOn: a --fit engine, nothing blocking it) so it
+                      can't look like a live control. fitOn reads nCpuMoeFit for MoE; a stray nglFit
+                      there is inert (ADR-325 Finding D), so both sliders stay. */}
                   {/* llama.cpp offloads blockCount + 1 layers — the blocks plus the output layer
                       ("offloaded 33/33 layers" for 32 blocks): -ngl blockCount still leaves the
                       output layer on the CPU, so only blockCount + 1 is "All" (auto-tune searches
                       up to it too). A larger saved value (the default 99) still reads "All". */}
-                  {(detail.moe ? !draft.nCpuMoeFit : !draft.nglFit) && (
+                  {!fitOn && (
                     <Slider label="GPU layers" hint={detail.blockCount > 0 ? `${detail.blockCount + 1} total layers.` : 'All layers on GPU = max performance.'} value={draft.ngl} min={0} max={detail.blockCount > 0 ? detail.blockCount + 1 : 99} step={1} onChange={(v) => set('ngl', v)} fmt={(v) => (v >= (detail.blockCount > 0 ? detail.blockCount + 1 : 99) ? 'All' : String(v))} />
                   )}
                 </>
               )}
               {detail.moe && detail.blockCount > 0 && (
                 <>
-                  <Toggle
-                    label="Auto-fit MoE CPU offload"
-                    hint="Let llama.cpp decide the GPU/CPU split for MoE experts at load time — a finer-grained strategy than a fixed count. Off by default."
-                    value={draft.nCpuMoeFit ?? false}
-                    onChange={(v) => set('nCpuMoeFit', v)}
-                  />
-                  {!draft.nCpuMoeFit && (
+                  {engineFits && (
+                    <Toggle
+                      label="Auto-fit MoE CPU offload"
+                      hint="Let llama.cpp decide the GPU/CPU split for MoE experts at load time. On by default for a separate NVIDIA or AMD GPU when this engine supports it."
+                      value={asLoaded?.nCpuMoeFit ?? false}
+                      onChange={(v) => set('nCpuMoeFit', v)}
+                    />
+                  )}
+                  {!fitOn && (
                     <Slider label="MoE experts on CPU" hint="Higher = less VRAM, slower. Lower = faster if it fits." value={draft.nCpuMoe} min={0} max={detail.blockCount} step={1} onChange={(v) => set('nCpuMoe', v)} />
                   )}
                 </>
@@ -1317,24 +1321,38 @@ function AutoTuneResultDialog({
 }
 
 // ── VRAM bar (spec 05 §6 verdict colors) ─────────────────────────────────────
-function VramBar({ estMb, totalMb, verdict }: { estMb: number; totalMb: number; verdict: string }) {
+// 'fit': llama.cpp's fit places the model, so the estimate is for the whole model on the GPU and an overflow is not an
+// error (llama.cpp keeps the rest in system RAM): never the error colour.
+function VramBar({ estMb, totalMb, verdict, mode = 'pinned' }: { estMb: number; totalMb: number; verdict: string; mode?: 'pinned' | 'fit' }) {
   if (verdict === 'cpu' || totalMb === 0) {
     return <div className="rounded-md border border-border bg-panel-2 px-3 py-2 text-[12px] text-muted">CPU-only — no GPU detected.</div>
   }
-  const color = verdict === 'fits' ? 'var(--ok)' : verdict === 'tight' ? 'var(--warn)' : 'var(--err)'
+  const { color, label } = mode === 'fit' ? fitVerdictLook(verdict) : pinnedVerdictLook(verdict)
   const pct = Math.min(100, Math.round((estMb / totalMb) * 100))
-  const label = verdict === 'overflow' ? 'will spill to system RAM — expect severe slowdown' : verdict === 'tight' ? 'may slow under desktop load' : 'fits comfortably'
   return (
     <div className="rounded-md border border-border bg-panel-2 px-3 py-2.5">
       <div className="mb-1.5 flex items-center justify-between text-[12px]">
-        <span className="text-muted">Estimated VRAM</span>
+        <span className="text-muted">{mode === 'fit' ? 'Estimated VRAM with the whole model on the GPU' : 'Estimated VRAM'}</span>
         <span style={{ color }}>~{(estMb / 1000).toFixed(1)} / {(totalMb / 1000).toFixed(1)} GB · {label}</span>
       </div>
       <div className="h-2 overflow-hidden rounded-full" style={{ background: 'var(--border)' }}>
         <div className="h-full rounded-full transition-all" style={{ width: `${pct}%`, background: color }} />
       </div>
+      {mode === 'fit' && <p className="mt-1.5 text-[11px] text-muted">Auto-fit is on: llama.cpp keeps whatever doesn't fit in system RAM.</p>}
     </div>
   )
+}
+
+function pinnedVerdictLook(verdict: string): { color: string; label: string } {
+  if (verdict === 'fits') return { color: 'var(--ok)', label: 'fits comfortably' }
+  if (verdict === 'tight') return { color: 'var(--warn)', label: 'may slow under desktop load' }
+  return { color: 'var(--err)', label: 'will spill to system RAM — expect severe slowdown' }
+}
+
+function fitVerdictLook(verdict: string): { color: string; label: string } {
+  if (verdict === 'fits') return { color: 'var(--ok)', label: 'fits' }
+  if (verdict === 'tight') return { color: 'var(--warn)', label: 'fits' }
+  return { color: 'var(--warn)', label: "won't all fit: llama.cpp keeps the rest in system RAM" }
 }
 
 // ── Auto-tune card (spec 09 §1): one button → inline mini-log + cancel → result ──

@@ -1,11 +1,13 @@
 import { test, expect } from '@playwright/test'
-import { mockLoadRefused, mockModelsList, modelEntry } from './fixtures/models-mocks'
+import type { Status } from '@contract/status'
+import { mockLoadRefused, mockModelLoad, mockModelsList, modelEntry } from './fixtures/models-mocks'
 
-// Models → Library in a real browser: the list the daemon returns is what the page shows, and a load
-// the daemon refuses is reported in its own words. The Vitest suites for ModelsScreen mock the query
-// and loader modules, so the path from HTTP response to rendered row (and from refusal to toast) is
-// only exercised here. Only GET /api/v1/models and POST /api/v1/engine/start are mocked; the rest
-// of the page talks to the daemon the e2e job runs.
+// Models → Library in a real browser: the list the daemon returns is what the page shows, a load
+// the daemon refuses is reported in its own words, and a load that succeeds takes its row from Load to
+// Eject. The Vitest suites for ModelsScreen mock the query and loader modules, so the path from HTTP
+// response to rendered row (and from refusal to toast) is only exercised here. Only GET /api/v1/models
+// and POST /api/v1/engine/start are mocked, plus the status and the events stream for the load that
+// succeeds; the rest of the page talks to the daemon the e2e job runs.
 
 const LLAMA = modelEntry({ key: 'llama-3.1-8b-instruct-q4', name: 'Llama 3.1 8B Instruct' })
 const QWEN = modelEntry({ key: 'qwen3-8b-q8', name: 'Qwen3 8B', quant: 'Q8_0', sizeBytes: 8_710_000_000, sizeLabel: '8.1 GB' })
@@ -39,5 +41,22 @@ test.describe('Models library', () => {
 
     await expect(page.getByText(`Could not load model: ${refusal}`)).toBeVisible()
     await expect(load).toBeEnabled()
+  })
+
+  test('a load that succeeds ends with Eject on the row, and Load is gone', async ({ page }) => {
+    const load = await mockModelLoad(page, LLAMA)
+    await page.goto('/models')
+    await load.listening
+
+    // What the row shows while the engine starts is not checked here, so the end state is read only once the
+    // page knows the model runs.
+    const running = page.waitForResponse(async (r) =>
+      r.url().endsWith('/api/v1/status') && ((await r.json()) as Status).engine.state === 'running')
+    await page.getByRole('button', { name: 'Load', exact: true }).click()
+    await load.finish()
+    await running
+
+    await expect(page.getByRole('button', { name: 'Eject', exact: true })).toBeEnabled()
+    await expect(page.getByRole('button', { name: 'Load', exact: true })).toBeHidden()
   })
 })

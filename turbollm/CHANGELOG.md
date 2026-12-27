@@ -23,8 +23,74 @@ published version on npm has a matching `vX.Y.Z` tag in git.
 
 ## [Unreleased]
 
+_Nothing yet._
+
+## [1.16.8] - 2026-12-24
+
+### Changed
+- An empty chat on a machine with no models now has a **Download a model** button, or says that your model is still
+  downloading. It used to say only "Select a model above to begin".
+- When an engine install fails, the banner now offers **Retry** where the install can be repeated, and **Open Engines**
+  where it can't. After a failed first-run setup, Retry starts again with the engine recommended for your hardware.
+- If usage stats are on: a message now counts once however you send it (Enter, the button or voice), a model load you
+  stop no longer counts as a failed load, and quitting waits up to 1.5 seconds to send what is still queued (except
+  with `turbollm --stop` on Windows).
+
+### Fixed
+- In the setup wizard, leaving the auto-tune step with Back or Skip, or with Continue while auto-tune is still running,
+  now stops auto-tune and loads your model again. It could leave you with no model loaded.
+- The auto-tune step no longer says you can chat while it runs, and no longer shows the result of an earlier run for
+  another model.
+- The download dialog no longer preselects a speculative-decoding companion file, which can't chat on its own. These
+  files are labelled "Not a chat model", and you can still pick them.
+
+### Discord
+- New to TurboLLM? An empty chat now has a "Download a model" button instead of leaving you to find it yourself.
+- If an engine install fails, you can often retry it right from the message.
+- Leaving auto-tune early during setup now loads your model again.
+- The download window no longer picks helper files that can't chat on their own.
+
+## [1.16.7] - 2026-12-23
+
+### Changed
+- On Windows and Linux with a separate NVIDIA or AMD GPU, a model you haven't tuned or set GPU layers or MoE
+  offload for now lets llama.cpp decide how much of it goes on the GPU, on engines that support llama.cpp's
+  auto-fit. It keeps the VRAM headroom from Settings free. On our RTX 5070 Ti, an untuned Qwen3.6-35B-A3B went
+  from 98.6 to 136.3 tokens per second. Settings with their own GPU layers or MoE offload, including auto-tuned
+  ones, keep that placement, and other machines (Macs, Android, AMD APUs) keep today's defaults.
+- With those GPUs and engines, auto-tune also measures llama.cpp's own placement and keeps whichever is faster,
+  unless you turned Auto-fit off for that model.
+- The model settings show an estimate for the whole model on the GPU when auto-fit is on.
+
+### Fixed
+- Turning on Auto-fit on an engine that doesn't support it no longer risks loading the model on the CPU.
+
+### Discord
+- Models you haven't tuned can now run faster on Windows and Linux PCs with an NVIDIA or AMD graphics card. On our RTX 5070 Ti, Qwen3.6-35B-A3B went from 98.6 to 136.3 tokens per second with no tuning.
+- Auto-tune now also tries llama.cpp's own setup and keeps whichever is faster.
+- If you tuned a model or set its GPU layers yourself, that setup stays. Macs, Android and AMD chips with shared memory are unchanged.
+
+## [1.16.6] - 2026-12-23
+
+### Fixed
+- Android: the app did not get the 1.16.5 update, because it could not be built. This release delivers it. Nothing
+  changes on Windows, macOS or Linux.
+
+### Discord
+- The Android app now gets the 1.16.5 update, which did not build for phones the first time.
+- Nothing changes on Windows, macOS or Linux.
+
+## [1.16.5] - 2026-12-22
+
 ### Added
 
+- **Files in chat folders.** Add text, code, PDF and image files to a folder (up to 50 files and 200 MB); chats in
+  that folder can read them, asking before each read, and a split view previews them next to the chat (#341).
+- **Choose the Code agent's shell per session**: Git Bash, MSYS2, PowerShell, WSL, a POSIX shell or a custom path,
+  with a default in Settings. A shell that has gone missing is never silently replaced (#52).
+- **1Cat-vLLM engine** for NVIDIA Tesla V100 on Linux x86-64, installed at a pinned, checksum-verified version (#346).
+- **Scanned PDFs can be read.** With "Read PDFs in fetch_url" on (Settings → Tool permissions; off by default),
+  `fetch_url` runs English OCR on scanned pages, up to 10 pages. The OCR model is downloaded once, on first use (#312).
 - **moshi.cpp engine for recorded voice turns (experimental).** Engines → moshi.cpp builds the pinned moshi.cpp from
   source on Windows x64 or Linux x64 (CUDA when the local toolkit can build it, else CPU) and runs NVIDIA's PersonaPlex:
   record a message of up to 30 seconds and get a spoken reply with its transcript, saved in the chat. You add the
@@ -32,7 +98,7 @@ published version on npm has a matching `vX.Y.Z` tag in git.
   the Engines screen shows and asks you to accept before it installs moshi.cpp, and is based on Kyutai's Moshi
   (CC-BY-4.0). Nothing from a turn is written to disk.
 - **Strata engine (experimental).** Engines → Strata installs the pinned Strata v0.2.30 release, every package
-  checked against its SHA-256 and Strata's own signature, and loads GGUF models only Strata can run: the Qwen4
+  checked against its SHA-256 and Strata's own signature, and loads GGUF models including the Qwen4
   tiers, Qwen3.6-35B-A3B, Hy4-Flash and Inkling-2-Mini. It needs NVIDIA driver 575 or newer on Windows x64 or
   Linux x64, or an Apple Silicon Mac. A file it cannot run is refused before loading, with Strata's reason. It
   listens on 127.0.0.1 with a new key for each load. Tools are not sent to it yet, and Auto-tune does not apply.
@@ -47,6 +113,12 @@ published version on npm has a matching `vX.Y.Z` tag in git.
 
 ### Fixed
 
+- **The Discord invite link works again.** The old link had stopped working.
+- **Some addresses could slip past the private-network block in `fetch_url`** when written in an unusual form, and
+  text that is not an IP address was treated as public. Both are now refused.
+- **Updating an MCP server with an empty (null) URL no longer wipes its stored API key**; the update is refused.
+- **Sending the wrong kind of value to the REST API now returns a 400 error** instead of crashing with a 500.
+- **The manual engine build guide works a second time**: each build clones into a fresh folder (#365).
 - **Hidden characters in a tool call to approve are shown and warned about.** A right-to-left override, a zero-width
   space or another invisible or control character in `run_python`'s code, another tool's details or a routine's
   blocked call is marked where it sits (`⟨U+202E⟩`), with a warning above it: such characters can make code look
@@ -78,6 +150,13 @@ published version on npm has a matching `vX.Y.Z` tag in git.
   build, as before. A system whose glibc is older than the build needs is told so before any download. A native
   engine that ran before and stops starting (a system upgrade removed a library it needs) gets the same message;
   Python engines (vLLM, SGLang, MLX) keep their own, since their libraries come from their environment.
+
+### Discord
+
+- Chat folders can now hold files that your chats can read and preview.
+- The Code agent lets you pick which shell it uses.
+- Scanned PDFs on the web can now be read, plus new experimental engines and 1Cat-vLLM for Tesla V100.
+- Safety and setup fixes, including clearer help when a Linux system is missing a library.
 
 ## [1.16.4] - 2026-12-14
 

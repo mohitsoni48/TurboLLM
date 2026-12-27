@@ -175,6 +175,20 @@ describe('ModelStep — "Download this" follows the download that already holds 
     await waitFor(() => expect(patchCtxMock).toHaveBeenCalledWith({ expectedDownloadId: 'dl-new' }))
   })
 
+  // An auto-tune of the previous model must not bring that one back over the one picked now (OnboardingScreen's Skip),
+  // nor count as having tuned this one. Read off the patch itself: a matcher takes a missing key for an undefined one.
+  it.each(['Download this', 'Use this model'])('"%s" forgets an auto-tune of the previous model', async (pick) => {
+    modelsMock.data = { models: [chatModel] }
+    enqueueMock.mockResolvedValueOnce({ downloads: [row('dl-new', FILE, 'queued')], existing: [], resumed: [] })
+    renderStep({ tune: { modelKey: 'model-a', stopping: false }, tuneAccepted: true })
+    await userEvent.selectOptions(screen.getByRole('combobox'), 'qwen3-8b')
+    await userEvent.click(screen.getByRole('button', { name: pick }))
+    await waitFor(() => expect(onContinueMock).toHaveBeenCalled())
+    const patched = Object.assign({}, ...patchCtxMock.mock.calls.map(([patch]) => patch))
+    expect(Object.keys(patched)).toEqual(expect.arrayContaining(['tune', 'tuneAccepted']))
+    expect([patched.tune, patched.tuneAccepted]).toEqual([undefined, undefined])
+  })
+
   // The followed id is kept across leaving onboarding, so a model picked in Discover instead
   // must clear it, as "Use this model" does: kept, "Resume setup" waited for and loaded the file
   // "Download this" started earlier, not the one downloaded in Discover.

@@ -160,3 +160,25 @@ test('buildModelLoadConfig: a path-shaped general.name is sent as unknown, not a
   const hf = { ...denseModel, name: 'meta-llama/Llama-3.1-8B' }
   assert.equal(buildModelLoadConfig(hf, profile, engine, estimateVram(profile, hf, sys)).model?.name, 'meta-llama Llama-3.1-8B')
 })
+
+// model_load reports the offload that took effect (plan task 6): fit only when the engine really ran in fit mode.
+const moeModel: ModelEntry = { ...denseModel, key: 'moe-test', name: 'MoE Test', moe: true, expertCount: 8 }
+const fitEngine: Engine = { ...engine, capabilities: { flags: ['--fit', '--fit-target'], kvTypes: [] } }
+
+test('buildModelLoadConfig: an Auto-fit MoE load on a --fit engine reports both fit flags', () => {
+  const profile = { ...deriveDefault(moeModel, sys), nCpuMoeFit: true }
+  const config = buildModelLoadConfig(moeModel, profile, fitEngine, estimateVram(profile, moeModel, sys))
+  assert.equal(config.params?.nglFit, true)
+  assert.equal(config.params?.nCpuMoeFit, true)
+  const r = validateEvent(envelope({ outcome: 'ok', trigger: 'manual', ...config }))
+  assert.equal(r.ok, true, r.ok === false ? r.reason : '')
+})
+
+test('buildModelLoadConfig: the same profile on an engine without --fit loaded pinned, and says so', () => {
+  const profile = { ...deriveDefault(moeModel, sys), nCpuMoeFit: true }
+  const config = buildModelLoadConfig(moeModel, profile, engine, estimateVram(profile, moeModel, sys))
+  assert.equal(config.params?.nglFit, false)
+  assert.equal(config.params?.nCpuMoeFit, false)
+  const r = validateEvent(envelope({ outcome: 'ok', trigger: 'manual', ...config }))
+  assert.equal(r.ok, true, r.ok === false ? r.reason : '')
+})

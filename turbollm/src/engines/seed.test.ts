@@ -10,10 +10,11 @@ import { chmodSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, test } from 'node:test'
 import { ConfigStore, defaultConfig, type Engine } from '../config/config'
-import { LLAMA_BUILD, fallbackChain } from './download'
+import type { SysInfo } from '../sysinfo/sysinfo'
+import { LLAMA_BUILD, fallbackChain, recommendBackendId } from './download'
 import { ProvisionState } from './provision-state'
 import { Registry } from './registry'
-import { seedDefaultEngines } from './seed'
+import { seedBackendId, seedChoiceLine, seedDefaultEngines } from './seed'
 import { tmpDir } from '../test-support/tmp'
 
 const posixOnly = process.platform === 'win32' && 'uses a shell-script stand-in for llama-server'
@@ -28,6 +29,32 @@ beforeEach(() => {
 afterEach(() => {
   if (savedBackend === undefined) delete process.env.TURBOLLM_SEED_BACKEND
   else process.env.TURBOLLM_SEED_BACKEND = savedBackend
+})
+
+const NVIDIA_BOX: SysInfo = {
+  os: 'test', cpu: '', cores: 8, ramMB: 32_000, gpus: [{ name: 'RTX', vramMb: 16_000, vendor: 'nvidia' }],
+}
+
+// The web banner retries a failed first-run seed with the build the seed itself tries first, and not the last fallback
+// the failure names.
+test('the seed tries the backend recommended for the hardware first, unless TURBOLLM_SEED_BACKEND names a real one', () => {
+  const recommended = recommendBackendId('nvidia', true)
+  delete process.env.TURBOLLM_SEED_BACKEND
+  assert.equal(seedBackendId(NVIDIA_BOX), recommended)
+  assert.match(seedChoiceLine(NVIDIA_BOX), /detected GPU vendor=nvidia \(RTX\)/)
+
+  process.env.TURBOLLM_SEED_BACKEND = 'cpu'
+  assert.equal(seedBackendId(NVIDIA_BOX), 'cpu')
+  assert.match(seedChoiceLine(NVIDIA_BOX), /TURBOLLM_SEED_BACKEND=cpu → backend cpu \(skipping live GPU detection\)/)
+})
+
+test('an unknown TURBOLLM_SEED_BACKEND is ignored, and the log says so instead of claiming it was used', () => {
+  process.env.TURBOLLM_SEED_BACKEND = 'cuda12'
+  assert.equal(seedBackendId(NVIDIA_BOX), recommendBackendId('nvidia', true))
+  const line = seedChoiceLine(NVIDIA_BOX)
+  assert.match(line, /ignoring TURBOLLM_SEED_BACKEND=cuda12/)
+  assert.match(line, /detected GPU vendor=nvidia/)
+  assert.doesNotMatch(line, /skipping live GPU detection/)
 })
 
 /** Every backend the cpu seed tries, provisioned on disk with `server` as its llama-server: the seed takes such a

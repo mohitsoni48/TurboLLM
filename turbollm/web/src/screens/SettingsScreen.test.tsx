@@ -402,3 +402,32 @@ describe('SettingsScreen — LAN access with a key required', () => {
     expect(screen.queryByText('Developer')).toBeNull()
   })
 })
+
+// Plan task 11 (QG-4): the hints say what the defaults now do, with llama.cpp's fit on automatic loads.
+describe('SettingsScreen — VRAM headroom and GPU layers hints', () => {
+  const openAdvanced = async () => {
+    await userEvent.click(within(screen.getByRole('navigation')).getByRole('button', { name: 'Models & loading' }))
+    await userEvent.click(screen.getByRole('button', { name: /Advanced/ }))
+  }
+
+  it('a headroom above 0 is kept free by auto-tune and by llama.cpp\'s auto-fit', async () => {
+    state.settings = mk({ vramHeadroomMb: 1024 })
+    render(<MemoryRouter><SettingsScreen /></MemoryRouter>)
+    await openAdvanced()
+    expect(screen.getByText("VRAM to keep free during auto-tune and when llama.cpp's auto-fit places a model you haven't tuned, so a later app switch or render job doesn't spill the model into slower shared memory. Drag all the way to the left to instead let auto-tune spill on purpose for more speed.")).toBeTruthy()
+  })
+
+  it('at 0, automatic loads keep llama.cpp\'s own margin', async () => {
+    state.settings = mk({ vramHeadroomMb: 0 })
+    render(<MemoryRouter><SettingsScreen /></MemoryRouter>)
+    await openAdvanced()
+    expect(screen.getByText("VRAM spill allowed. For MoE models, auto-tune will keep moving experts onto the GPU past this point as long as it measures a real speed gain — even if that spills the model into slower shared memory. Drag right to restore a safety margin. Automatic loads keep llama.cpp's own 1 GB margin.")).toBeTruthy()
+  })
+
+  it('GPU layers says 99 lets llama.cpp fit the model on a separate NVIDIA or AMD GPU', async () => {
+    state.settings = mk()
+    render(<MemoryRouter><SettingsScreen /></MemoryRouter>)
+    await openAdvanced()
+    expect(screen.getByText("Layers to offload to the GPU. At 99, a separate NVIDIA or AMD GPU lets llama.cpp fit the model; any other value is used as is for models you haven't tuned. Ignored on CPU-only machines.")).toBeTruthy()
+  })
+})

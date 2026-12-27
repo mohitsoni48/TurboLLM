@@ -33,6 +33,42 @@ function mayTransmit(level: string): boolean {
   return level === 'anon' || level === 'full'
 }
 
+/** How long the final flush of a shutdown may hold the exit back. */
+const FINAL_FLUSH_CAP_MS = 1_500
+
+/** The last flush started on each data dir's queue, while it runs or waits its turn. */
+const inFlight = new Map<string, Promise<void>>()
+
+/**
+ * The last flush of a daemon that is shutting down: a {@link flush} once `after` has settled, waited for no longer
+ * than `capMs` in all. Never throws. An upload unanswered at the cap is not aborted: it can still finish while the
+ * rest of the teardown runs. If the process exits first, its events stay queued for the next start.
+ */
+export async function finalFlush(
+  dataDir: string,
+  currentLevel: () => string,
+  { after = Promise.resolve(), transport, capMs = FINAL_FLUSH_CAP_MS }: { after?: Promise<void>; transport?: Transport; capMs?: number } = {},
+): Promise<void> {
+  const flushed = after.catch(() => {}).then(() => flush(dataDir, currentLevel, transport))
+  let cap: ReturnType<typeof setTimeout> | undefined
+  const capped = new Promise<void>((resolve) => { cap = setTimeout(resolve, capMs) })
+  await Promise.race([flushed, capped])
+  clearTimeout(cap)
+}
+
+/**
+ * Drains the queue (see {@link drain}) once every flush already started on it has settled: an uploading flush's events
+ * stay queued until the endpoint has answered, so a second one beside it would send them again. The consent level is
+ * read after that wait. Never throws.
+ */
+export async function flush(dataDir: string, currentLevel: () => string, transport: Transport = httpTransport): Promise<void> {
+  const previous = inFlight.get(dataDir) ?? Promise.resolve()
+  const draining = previous.then(() => drain(dataDir, currentLevel, transport))
+  inFlight.set(dataDir, draining)
+  await draining
+  if (inFlight.get(dataDir) === draining) inFlight.delete(dataDir)
+}
+
 /**
  * Drain the queue.
  *
@@ -41,8 +77,9 @@ function mayTransmit(level: string): boolean {
  * events queued while telemetry was on must not be transmitted after the user
  * turns it off, and must not sit on disk waiting for consent to flip back on.
  */
-export async function flush(dataDir: string, level: string, transport: Transport = httpTransport): Promise<void> {
+async function drain(dataDir: string, currentLevel: () => string, transport: Transport): Promise<void> {
   try {
+    const level = currentLevel()
     const queued = readQueue(dataDir)
 
     // The kill switch overrides stored consent entirely — found missing here in

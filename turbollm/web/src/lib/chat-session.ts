@@ -278,6 +278,19 @@ export class ChatSession {
     }
   }
 
+  private refreshFinishedConversation(convId: string): void {
+    const { qc } = this.deps
+    const queryKey = chatKeys.detail(convId)
+    const filter = { queryKey, exact: true }
+    // TanStack Query otherwise joins a pending first fetch with no cached data, even on
+    // invalidation. That fetch can still carry the mid-turn snapshot after the stream ends.
+    if (qc.getQueryData(queryKey) === undefined && qc.getQueryState(queryKey)?.fetchStatus === 'fetching') {
+      void qc.cancelQueries(filter).then(() => qc.invalidateQueries(filter))
+    } else {
+      void qc.invalidateQueries(filter)
+    }
+  }
+
   /** Shared SSE consumer: drives live streaming state for a fresh send, a continue, or a reply
    *  this page attaches to (followChatTurn: the daemon runs the reply, and a dropped connection
    *  resumes by GET). Every live/abort access below targets `convId` — the parameter — not the
@@ -369,7 +382,7 @@ export class ChatSession {
           this.clearLive(convId, own)
           const isOpenChat = convId === this.deps.getActiveId()
           if (!isOpenChat) this.markCompleted(convId)
-          void qc.invalidateQueries({ queryKey: ['conversation', convId] })
+          this.refreshFinishedConversation(convId)
           void qc.invalidateQueries({ queryKey: ['conversations'] })
           // Only nudge the scroller when the finished conversation is the one on
           // screen, and never force past the ≥80px pin (spec 07 §7): a user reading
@@ -382,7 +395,7 @@ export class ChatSession {
           if (own) this.finishedReplies.add(own)
           this.clearLive(convId, own)
           if (convId !== this.deps.getActiveId()) this.markCompleted(convId)
-          void qc.invalidateQueries({ queryKey: ['conversation', convId] })
+          this.refreshFinishedConversation(convId)
           toast.error(evt.data.message)
           audioEnded = true
           this.handToAudio(convId, own, evt)
@@ -390,8 +403,10 @@ export class ChatSession {
       }
       // The stream ended without done or error: the daemon has no reply to follow (it ended, or
       // it is past what the daemon keeps); the conversation has the rest.
-      if (started) this.clearLive(convId, own)
-      void qc.invalidateQueries({ queryKey: ['conversation', convId] })
+      if (!audioEnded) {
+        if (started) this.clearLive(convId, own)
+        void qc.invalidateQueries({ queryKey: ['conversation', convId] })
+      }
     } catch (e) {
       // Only a turn that started has a live entry of its own (set at its meta). One refused before
       // that (a 409 while another turn from this view runs) cleared THAT turn's: its streamed text
@@ -453,15 +468,16 @@ export class ChatSession {
 
   // ── turns ───────────────────────────────────────────────────────────────────
 
-  /** Sends a user message to an existing chat and follows its reply. */
-  async send(convId: string, message: SentMessage, settings: TurnSettings): Promise<TurnResult> {
+  /** Sends a user message to an existing chat and follows its reply. `onAccepted` runs once, when the daemon has taken
+   *  the message (its 200): never for one it refused, and also for one taken after the screen has gone. */
+  async send(convId: string, message: SentMessage, settings: TurnSettings, onAccepted?: () => void): Promise<TurnResult> {
     const ac = new AbortController()
     // The composer is held back by `live` only, which a Regenerate starting from this view has
     // not set yet: that Regenerate keeps the chat's abort entry, and the daemon refuses this
     // send (one turn per chat). Should this one start instead, its meta takes the entry.
     if (!this.abortRefs[convId]) this.abortRefs[convId] = ac
     const { text, images, audio, replyAudio, streamAudio, voice, docContext, textAttachmentNames } = message
-    const started = await this.follow(convId, ac, followChatTurn(convId, (accepted) => sendMessage(convId, text, ac.signal, images, docContext, textAttachmentNames, settings.thinkingBudget, settings.reasoningEffort, settings.remoteModel, this.accepting(ac, accepted), audio, replyAudio, streamAudio, voice), ac.signal, { audio: streamAudio }))
+    const started = await this.follow(convId, ac, followChatTurn(convId, (accepted) => sendMessage(convId, text, ac.signal, images, docContext, textAttachmentNames, settings.thinkingBudget, settings.reasoningEffort, settings.remoteModel, this.accepting(ac, () => { accepted(); onAccepted?.() }), audio, replyAudio, streamAudio, voice), ac.signal, { audio: streamAudio }))
     // follow toasts the error itself and never rethrows. An abort is the user (or Eject)
     // stopping it, not a refusal.
     return { started, aborted: ac.signal.aborted }

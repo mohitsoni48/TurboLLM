@@ -559,3 +559,7 @@ test('start: an MLX engine keeps its existing refusal', () => {
   assert.equal(refusal.code, 'unsupported_model')
   assert.equal(refusal.message, 'Auto-tune supports llama.cpp / llamafile (GGUF) engines only.')
 })
+
+test('start: moshi.cpp, which takes none of the swept flags, is refused', () => {
+  assert.equal(refusalOf(() => stoppedRunnerOn('moshi-cpp').start('m')).code, 'unsupported_model')
+})

@@ -6,6 +6,7 @@ import { loadModel, track, trackRecovery, trackRecoveryText } from '../../../lib
 import { useOnboardingMachine } from '../../../lib/onboarding/useOnboardingMachine'
 import { isSdkRow, readsOnlyLitert } from '../../../lib/engine-groups'
 import type { StepComponentProps } from '../OnboardingScreen'
+import { reloadTunedModel } from '../reload-tuned-model'
 
 /** Step 5 — Load (spec 25 §4). Real progress: polls the actual download
  *  record, matches the finished file to its scanned `ModelEntry`, triggers a
@@ -119,9 +120,24 @@ export default function LoadStep({ onContinue, ctx }: StepComponentProps) {
     if (finishedDownload && !ctx.downloadDone) patchCtx({ downloadDone: true })
   }, [finishedDownload, ctx.downloadDone, patchCtx])
 
+  // Back from the auto-tune step lands here with the engine taken from the user's model: give it back. Here and not in
+  // the shell, so that this step's own load below cannot post a second one, and a refusal gets this step's Retry.
+  const tune = ctx.tune
   useEffect(() => {
-    if (!matchedEntry || loadTriggered) return
+    if (!tune || loadTriggered) return
     setLoadTriggered(true)
+    patchCtx({ tune: { ...tune, stopping: false } })
+    reloadTunedModel(tune).then(() => patchCtx({ tune: undefined }), () => setLoadFailed(true))
+  }, [tune, loadTriggered, patchCtx])
+
+  const status = statusQuery.data
+  const alreadyUp = Boolean(matchedEntry && status?.model?.key === matchedEntry.key && !status.bench?.running)
+
+  useEffect(() => {
+    if (!matchedEntry || loadTriggered || tune) return
+    setLoadTriggered(true)
+    // Back from a later step: loading it again would stop the model the user already has.
+    if (alreadyUp) return
     // ModelStep's "use a model I already have" path (useExisting()) already AWAITS its
     // own real loadModel(entry.key) call before ever navigating here, and stamps
     // `ctx.expectedModelKey` with that exact key right before doing so. When
@@ -138,7 +154,7 @@ export default function LoadStep({ onContinue, ctx }: StepComponentProps) {
     // one real load either way — this only skips the duplicate.
     if (ctx.expectedModelKey && ctx.expectedModelKey === matchedEntry.key) return
     loadModel(matchedEntry.key).catch(() => setLoadFailed(true))
-  }, [matchedEntry, loadTriggered, ctx.expectedModelKey])
+  }, [matchedEntry, loadTriggered, ctx.expectedModelKey, tune, alreadyUp])
 
   // The specific key this run is actually waiting for — from ctx directly
   // when a step already knows it (ModelStep's "use existing model" path, no

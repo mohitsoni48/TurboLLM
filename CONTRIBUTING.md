@@ -10,7 +10,7 @@ contributions genuinely move the project.
   failed to load usually leaves a useful error in the Engines screen's log — paste it.
 - **Small fixes** (typos, docs, clear one-file bugs) — open a PR straight away.
 - **Features or bigger changes** — open an issue (or ask in
-  [Discord](https://discord.gg/v6kRbV7nC)) *first*, so we agree on the direction before you
+  [Discord](https://discord.gg/NBzy8cRuGB)) *first*, so we agree on the direction before you
   invest real time. PRs for undiscussed large features may be declined even when the code is
   good — sorry in advance; it keeps the product coherent.
 
@@ -102,4 +102,4 @@ Apache-2.0 future grant.
 
 ## Community
 
-Questions, ideas, show-and-tell: [Discord](https://discord.gg/v6kRbV7nC).
+Questions, ideas, show-and-tell: [Discord](https://discord.gg/NBzy8cRuGB).

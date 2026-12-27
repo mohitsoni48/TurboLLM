@@ -112,12 +112,10 @@ function refuseContent(kind: FolderFileKind, ext: string, bytes: Uint8Array): Fo
 
 function isCleanUtf8(bytes: Uint8Array): boolean {
   if (bytes.includes(0)) return false
-  try {
-    new TextDecoder('utf-8', { fatal: true }).decode(bytes)
-    return true
-  } catch {
-    return false
-  }
+  // Invalid UTF-8 decodes to U+FFFD, which doesn't encode back to the same bytes. (Not TextDecoder's `fatal`, which a
+  // Node built without ICU, as on Android, refuses.)
+  const original = Buffer.from(bytes)
+  return Buffer.from(original.toString('utf8'), 'utf8').equals(original)
 }
 
 function startsWithText(bytes: Uint8Array, text: string): boolean {

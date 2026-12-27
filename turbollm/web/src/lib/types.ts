@@ -283,6 +283,8 @@ export type MlxInfo = {
 export type EngineBackends = {
   vendor: string
   recommended: string
+  /** What the first-run seed tries first: `recommended`, unless TURBOLLM_SEED_BACKEND sets it. */
+  seedBackend?: string
   gpus: { name: string; vramMb: number; vendor: string }[]
   backends: BackendInfo[]
   mlx: MlxInfo

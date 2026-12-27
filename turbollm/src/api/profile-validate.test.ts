@@ -41,3 +41,15 @@ test('validation rejects a non-string lazyMode', () => {
     assert.equal(validateLoadProfileFields({ ctx: 4096, lazyMode: ok }, { requireCtx: true }), null, String(ok))
   }
 })
+
+test('nglFit and nCpuMoeFit: a non-boolean is rejected, never coerced', () => {
+  assert.equal(validateLoadProfileFields({ ctx: 4096, nCpuMoeFit: 'true' }, { requireCtx: true }), 'nCpuMoeFit must be true or false.')
+  assert.equal(validateLoadProfileFields({ ctx: 4096, nglFit: 1 }, { requireCtx: true }), 'nglFit must be true or false.')
+  assert.equal(validateLoadProfileFields({ ctx: 4096, nglFit: null }, { requireCtx: true }), 'nglFit must be true or false.')
+})
+
+test('nglFit and nCpuMoeFit: booleans and absent keys are accepted', () => {
+  assert.equal(validateLoadProfileFields({ ctx: 4096, nCpuMoeFit: false }, { requireCtx: true }), null)
+  assert.equal(validateLoadProfileFields({ ctx: 4096, nglFit: true, nCpuMoeFit: true }, { requireCtx: true }), null)
+  assert.equal(validateLoadProfileFields({ ctx: 4096 }, { requireCtx: true }), null)
+})

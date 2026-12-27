@@ -10,8 +10,12 @@ import type { EnginesList, ModelFormat } from '../../../lib/types'
 import { hiddenByUser, isChatModel, listedForLoading } from '../../../lib/model-kind'
 import { useOnboardingMachine } from '../../../lib/onboarding/useOnboardingMachine'
 import type { StepComponentProps } from '../OnboardingScreen'
+import type { StepContext } from './define'
 
 const GB = 1024 ** 3
+
+/** Forgets an auto-tune of the previous model once another is picked, so that one is never loaded over it. */
+const NO_TUNE: Partial<StepContext> = { tune: undefined, tuneAccepted: undefined }
 
 /** Step 2 — Model (spec 25 §4, ADR-338 Decision 6b). Pro gets NO
  *  recommendation — it is handed the real Discover tab and picks its own
@@ -52,7 +56,7 @@ export default function ModelStep({ onContinue, ctx }: StepComponentProps) {
       // already loaded (a leftover from prior use), found by adversarial QA.
       // No download to follow either: a "Download this" stamped earlier (and kept across a
       // closed tab) would otherwise send a reopened Load step after that file instead.
-      patchCtx({ downloadDone: true, expectedModelKey: entry.key, expectedDownloadId: null })
+      patchCtx({ ...NO_TUNE, downloadDone: true, expectedModelKey: entry.key, expectedDownloadId: null })
       await loadModel(entry.key)
       onContinue()
     } catch (e) {
@@ -147,7 +151,7 @@ export default function ModelStep({ onContinue, ctx }: StepComponentProps) {
       // "Downloading" beside a paused row it offered no way to resume.
       const rows = [...downloads, ...existing]
       const primary = rows.find((d) => d.name === picked.file) ?? rows[0]
-      if (primary) patchCtx({ expectedDownloadId: primary.id })
+      patchCtx({ ...NO_TUNE, ...(primary && { expectedDownloadId: primary.id }) })
       onContinue()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not start the download.')
