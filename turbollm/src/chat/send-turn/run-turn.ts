@@ -8,6 +8,8 @@ import { autoTitle } from '../auto-title'
 import { runAudioReply, type SpokenTurn } from '../audio-reply-turn'
 import { isAudioAttachment } from '../attachments'
 import { buildEngineMessages, maybeAutoCompact, setAsideFrozenCut, userTurnContent, VOICE_MESSAGE_PLACEHOLDER } from '../chat-compaction'
+import { offersGenerate } from '../media/chat-media-hooks'
+import { withImagesNamed } from '../media/model-context'
 import { runGeneration } from '../chat-generation'
 import type { TransientSink } from '../chat-runs'
 import type { ChatUpstream } from '../chat-upstream'
@@ -70,9 +72,11 @@ export function textTurnBody(turn: TextTurn): TurnBody {
     const engineMessages = buildEngineMessages(setAsideFrozenCut(ports.store, turn.conv), historyBefore(turn), undefined, {
       reasoningField: reasoningAsField(ports.deps, turn.upstream),
       hearsAudio: turn.upstream.hearsAudio,
+      nameImages: offersGenerate(ports.deps, turn.mediaCredential),
     })
     // The document text folded into the prompt; images and voice clips attached as multimodal parts.
-    engineMessages.push({ role: 'user', content: userTurnContent(needs.content, needs.docContext, [...needs.images, ...needs.audio]) })
+    const content = offersGenerate(ports.deps, turn.mediaCredential) ? withImagesNamed(turn.userMsg.attachments, needs.content) : needs.content
+    engineMessages.push({ role: 'user', content: userTurnContent(content, needs.docContext, [...needs.images, ...needs.audio]) })
     // Every stored reference as its bytes: no engine understands a reference.
     await ports.store.attachments.resolveMedia(engineMessages)
     await runGeneration(ports.deps, emit, { ...generationOf(turn), engineMessages, userText: needs.content })
@@ -89,6 +93,7 @@ export function continueTurnBody(turn: ContinueTurn): TurnBody {
       reasoningField: reasoningAsField(ports.deps, upstream),
       withholdImages: localEngineWithholdsVision(ports.deps, upstream),
       hearsAudio: upstream.hearsAudio,
+      nameImages: offersGenerate(ports.deps, turn.mediaCredential),
     })
     await ports.store.attachments.resolveMedia(engineMessages)
     await runGeneration(ports.deps, emit, { ...generationOf(turn), engineMessages, replacedId: turn.replacedId, edited: turn.edited })

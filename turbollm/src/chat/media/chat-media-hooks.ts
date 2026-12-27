@@ -25,6 +25,11 @@ export interface ChatMediaTurn {
   close: () => void
 }
 
+/** Whether a turn sent with `credential` offers the generate tools. */
+export function offersGenerate(d: Deps, credential: MediaCredential | undefined): boolean {
+  return !!credential && !!ChatMediaPort.of(d)?.mayGenerate(credential)
+}
+
 /** One chat turn's generate tools (offered only to a credential with media:generate), how the turn resumes after a
  *  parked round, and the end of their job follow. */
 export function chatMediaTurn(
@@ -32,7 +37,7 @@ export function chatMediaTurn(
   turn: { convId: string; replyId: string; credential: MediaCredential | undefined; emit: EmitSink; requestedModel: string | undefined; signal: AbortSignal },
 ): ChatMediaTurn {
   const port = ChatMediaPort.of(d)
-  const mayGenerate = !!port && !!turn.credential && port.mayGenerate(turn.credential)
+  const mayGenerate = offersGenerate(d, turn.credential)
   const { tools, close } = chatGenerateTools(d, port, { convId: turn.convId, replyId: turn.replyId, identity: turn.credential?.identity ?? 'owner', mayGenerate, emit: turn.emit })
   return { tools, close, resume: (current) => resumeParkedTurn(d, turn.emit, current, turn.requestedModel, turn.signal) }
 }

@@ -26,7 +26,7 @@ import { callChatUpstream, resolveChatUpstream, type ChatUpstream } from './chat
 import type { Deps } from '../deps.js'
 import { applyPendingHeard, type PendingHeardChars } from './heard-text-cut.js'
 import { INTERRUPTED_MARK, INTERRUPTED_UNANSWERED } from './interruption-marks.js'
-import { withGenerationsNoted } from './media/model-context'
+import { withGenerationsNoted, withImagesNamed } from './media/model-context'
 
 // ── current-date injection (moved from chat-routes.ts, unchanged behavior) ─────────────
 // The date used to be baked into conv.systemPrompt once, client-side, at conversation
@@ -237,7 +237,7 @@ const IMAGE_OMITTED_PART = { type: 'text', text: '[image omitted: this engine ca
  *  INTERRUPTED_UNANSWERED when none of it was heard; see withInterruptionNoted. */
 export function buildEngineMessages(
   conv: Conversation, activeMessages: Message[], answeringUserMessageId?: string,
-  opts: { reasoningField?: boolean; withholdImages?: boolean; hearsAudio?: boolean } = {},
+  opts: { reasoningField?: boolean; withholdImages?: boolean; hearsAudio?: boolean; nameImages?: boolean } = {},
 ): EngineMessage[] {
   const { summary, rest } = resolveCompactionCut(conv, activeMessages)
   const out: EngineMessage[] = []
@@ -266,7 +266,7 @@ export function buildEngineMessages(
     const clips = m.role === 'user' ? (m.attachments ?? []).filter(isAudioAttachment) : []
     out.push({
       role: m.role,
-      content: clips.length ? spokenTurnContent(m.content, clips, !!opts.hearsAudio, m.transcript) : withGenerationsNoted(m, withInterruptionNoted(m, effectiveTailText(!!conv.preserveThinking, m))),
+      content: clips.length ? spokenTurnContent(m.content, clips, !!opts.hearsAudio, m.transcript) : historyText(conv, m, !!opts.nameImages),
     })
   }
   return out
@@ -310,8 +310,14 @@ export function buildAudioReplyInstructions(conv: Conversation, activeMessages: 
   return flattenInstructions(head, turns, ctxMax)
 }
 
-function answeredTurnContent(m: Message, { withholdImages }: { withholdImages?: boolean }): unknown {
-  const content = userTurnContent(m.content, m.docContext, m.attachments)
+/** An earlier turn's text: the interruption and generations noted, and a user's images named when asked. */
+function historyText(conv: Conversation, m: Message, nameImages: boolean): string {
+  const text = withGenerationsNoted(m, withInterruptionNoted(m, effectiveTailText(!!conv.preserveThinking, m)))
+  return nameImages && m.role === 'user' ? withImagesNamed(m.attachments ?? [], text) : text
+}
+
+function answeredTurnContent(m: Message, { withholdImages, nameImages }: { withholdImages?: boolean; nameImages?: boolean }): unknown {
+  const content = userTurnContent(nameImages ? withImagesNamed(m.attachments ?? [], m.content) : m.content, m.docContext, m.attachments)
   return withholdImages && Array.isArray(content) ? content.map(omitImagePart) : content
 }
 
