@@ -73,7 +73,7 @@ Check 'runs as a Store package' {
 }
 Check 'web page loads' { $page = Invoke-WebRequest "$Base/" -Headers @{ Accept = 'text/html' } -UseBasicParsing; "HTTP $($page.StatusCode), $($page.Content.Length) bytes" }
 Check 'data is in the usual folder' { Wait-For 60 'config.json' { Test-Path "$Data\config.json" } | Out-Null; (Get-ChildItem $Data).Name -join ', ' }
-Check 'nothing redirected into the package''s private folder' {
+Check 'what Windows keeps in the package''s private folder' {
   $private = Get-ChildItem "$env:LOCALAPPDATA\Packages\$($Package.PackageFamilyName)" -Recurse -Force -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -match 'turbollm' -and $_.FullName -notmatch 'AppData\\Local\\Packages\\[^\\]+$' }
   if ($private) { 'found: ' + ($private.FullName -join ', ') } else { 'none' }
 }
@@ -100,12 +100,49 @@ function Test-Chat {
 Check 'the downloaded engine answers a chat' { Test-Chat }
 Check 'the engine process' { $line = @(Describe 'llama-server'); if (-not $line) { throw 'no llama-server process' }; $line -join ' | ' }
 Check 'works again after closing the app' { Stop-App; Start-App; Wait-For 180 '/healthz' { Api GET '/healthz' } | Out-Null; Wait-For 60 'the model' { (Api GET '/api/v1/models').models | Where-Object { $_.key -eq $Model.key } } | Out-Null; Test-Chat }
+Check 'a terminal opens inside the package' {
+  # node-pty, which the Code terminal uses, run by the package's own Node with the package's identity.
+  $out = Join-Path $env:USERPROFILE 'pty-test.txt'; $script = Join-Path $env:USERPROFILE 'pty-test.cjs'
+  $daemon = Join-Path $Package.InstallLocation 'app\resources\daemon'
+  @"
+const { appendFileSync } = require('node:fs')
+const out = String.raw``$out``
+try {
+  const pty = require(String.raw``$daemon\node_modules\node-pty``)
+  const term = pty.spawn('cmd.exe', ['/c', 'echo pty-works'], { cols: 80, rows: 24, cwd: process.env.USERPROFILE })
+  term.onData((d) => appendFileSync(out, d))
+  term.onExit(({ exitCode }) => { appendFileSync(out, '\nexit ' + exitCode); setTimeout(() => process.exit(0), 500) })
+} catch (e) { appendFileSync(out, 'error ' + e.stack) }
+"@ | Set-Content $script
+  Invoke-CommandInDesktopPackage -PackageFamilyName $Package.PackageFamilyName -AppId TurboLLM -Command (Join-Path $Package.InstallLocation 'app\resources\node.exe') -Args "`"$script`""
+  $text = Wait-For 60 'terminal output' { if ((Test-Path $out) -and ((Get-Content $out -Raw) -match 'exit \d|error')) { Get-Content $out -Raw } }
+  if ($text -notmatch 'pty-works') { throw $text }
+  'cmd.exe ran in it'
+}
 Check 'the app''s own updater is off' {
   $manifest = Join-Path $Package.InstallLocation 'app\resources\app-update.yml'
   if (Test-Path $manifest) { throw 'app-update.yml is in the package, so the app would fetch the normal installer from GitHub' }
   'no app-update.yml'
 }
 Check 'uninstall keeps the user''s data' { Stop-App; Remove-AppxPackage $Package.PackageFullName; if (-not (Test-Path "$Data\config.json")) { throw 'the data folder is gone' }; (Get-ChildItem $Data).Name -join ', ' }
+
+Check 'Windows App Certification Kit' {
+  # Microsoft's own pre-submission test. Its report is printed whole, because some of its findings may be expected.
+  $kit = 'C:\Program Files (x86)\Windows Kits\10\App Certification Kit\appcert.exe'
+  $report = "$env:RUNNER_TEMP\wack.xml"
+  if (-not (Test-Path $kit)) { throw 'not on this machine' }
+  & $kit reset | Out-Null
+  & $kit test -appxpackagepath $appx -reportoutputpath $report | Write-Host
+  [xml]$xml = Get-Content $report
+  foreach ($test in $xml.SelectNodes('//TEST')) {
+    $result = $test.RESULT.InnerText
+    Write-Host "WACK [$result] optional=$($test.OPTIONAL) $($test.NAME)"
+    if ($result -ne 'PASS') { $test.SelectNodes('.//MESSAGE') | Select-Object -First 12 | ForEach-Object { Write-Host "    $($_.TEXT)" } }
+  }
+  $overall = $xml.REPORT.OVERALL_RESULT
+  if ($overall -ne 'PASS') { throw "overall $overall" }
+  "overall $overall"
+}
 
 $table = $Results.GetEnumerator() | ForEach-Object { "| $($_.Key) | $($_.Value -replace '\|', '/') |" }
 (@('| Check | Result |', '|---|---|') + $table) -join "`n" | Out-File $env:GITHUB_STEP_SUMMARY -Encoding utf8
