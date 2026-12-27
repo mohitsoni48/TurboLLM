@@ -3,12 +3,9 @@
 // the engine, so a refusal is known to reach neither the model router nor the engine, and an accepted key to get an answer.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { createServer } from 'node:http'
-import type { AddressInfo } from 'node:net'
-import { createApp } from './server'
 import { defaultConfig } from './config/config'
-import type { Deps } from './deps'
-import { tmpDir } from './test-support/tmp'
+import { serveEngine, type TestScope } from './test-support/fake-llama-server'
+import { createOneModelApp, type ApiRequest } from './test-support/v1-app'
 
 const MODEL = 'qwen3-8b|Q4|123'
 const REPLY = 'hello from the engine'
@@ -17,7 +14,6 @@ const LAUNCH_PLACEHOLDER = 'turbollm-local'
 
 const CHAT_BODY = { model: MODEL, max_tokens: 16, messages: [{ role: 'user', content: 'hi' }] }
 
-interface ApiRequest { path: string; body?: object; method?: string }
 interface Route extends ApiRequest { name: string; answer: string }
 
 const ROUTES: Route[] = [
@@ -36,9 +32,9 @@ const KEY_HEADERS = {
 }
 
 /** An engine that answers as llama-server does, and records the path of every request that reaches it. */
-async function startEngine(t: { after: (fn: () => unknown) => void }) {
+async function startEngine(t: TestScope) {
   const calls: string[] = []
-  const server = createServer(async (req, res) => {
+  const url = await serveEngine(t, async (req, res) => {
     calls.push(req.url ?? '')
     let text = ''
     for await (const chunk of req) text += chunk
@@ -53,61 +49,22 @@ async function startEngine(t: { after: (fn: () => unknown) => void }) {
     res.write(`data: ${JSON.stringify({ choices: [{ index: 0, delta: {}, finish_reason: 'stop' }], usage })}\n\n`)
     res.end('data: [DONE]\n\n')
   })
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
-  t.after(() => new Promise<void>((resolve) => {
-    server.close(() => resolve())
-    server.closeAllConnections()
-  }))
-  return { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, calls }
+  return { url, calls }
 }
 
 /** The app on a daemon that listens to the LAN (`lan`) or to this machine only, with one model loaded. */
-async function setUp(t: { after: (fn: () => unknown) => void }, { lan }: { lan: boolean }) {
+async function setUp(t: TestScope, { lan }: { lan: boolean }) {
   const engine = await startEngine(t)
   const cfg = defaultConfig()
   cfg.daemon.lanBind = lan
   assert.equal(cfg.daemon.requireApiKey, true, 'the shipped default')
-  const dir = tmpDir('v1-api-keys-')
-  const routed: string[] = []
-  const app = createApp({
-    version: 'test',
-    store: { snapshot: () => cfg, read: () => cfg, update: (fn: (c: typeof cfg) => void) => fn(cfg), dir: () => dir },
-    db: new Proxy({}, { get: () => () => [] }),
-    telemetry: { firstUse: () => {}, useFeature: () => {}, harnessFirstSeen: () => {} },
-    scanner: { list: () => ({ models: [{ key: MODEL, name: 'Qwen3 8B', format: 'gguf' }], scanning: false, lastScanAt: '' }) },
-    modelRouter: {
-      targetEntry: () => undefined,
-      loadedModelKeys: () => new Set([MODEL]),
-      route: async (model: string) => {
-        routed.push(model)
-        return { target: engine.url }
-      },
-    },
-    manager: {
-      status: () => ({ state: 'running', model: { key: MODEL, name: 'Qwen3 8B' } }),
-      target: () => engine.url,
-      currentOpts: () => null,
-      generationStart: () => {},
-      generationEnd: () => {},
-      setLiveGen: () => {},
-      recordCompletion: () => {},
-    },
-    registry: { list: () => ({ engines: [] }), active: () => ({ kind: 'llama-server' }), customSources: () => [] },
-  } as unknown as Deps)
-
-  const from = (remoteAddress: string, host: string) => async ({ path, body, method = body ? 'POST' : 'GET' }: ApiRequest, headers: Record<string, string> = {}) =>
-    app.request(path, {
-      method,
-      headers: { Host: host, 'Content-Type': 'application/json', ...headers },
-      ...(body ? { body: JSON.stringify(body) } : {}),
-    }, { incoming: { socket: { localPort: 7000, remoteAddress, remotePort: 55555, remoteFamily: 'IPv4' } } } as never)
-  const fromThisMachine = from('127.0.0.1', '127.0.0.1:7000')
+  const { from, fromThisMachine, routed } = createOneModelApp(engine.url, { key: MODEL, name: 'Qwen3 8B' }, cfg)
 
   return {
     engine,
     routed,
     fromThisMachine,
-    fromLan: from('192.168.1.50', '192.168.1.20:7000'),
+    fromLan: from('192.168.1.50', '192.168.1.20:6996'),
     /** A key made the way the Developer screen makes one. */
     async createKey(name: string): Promise<{ key: string; id: string }> {
       const res = await fromThisMachine({ path: '/api/v1/keys', body: { name } })
