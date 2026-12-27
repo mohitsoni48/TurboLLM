@@ -49,6 +49,7 @@ export const REASON_TEXTS: Record<RunEndReason, string> = {
   'model-lost': 'The model stopped or was unloaded.',
   'browser-failed': 'The browser failed.',
   'save-failed': 'The run could not be saved.',
+  'screen-failed': 'The screen could not be controlled.',
 }
 
 export const RISK_NAMES: Record<RiskSignal, string> = {
@@ -65,6 +66,8 @@ export const RISK_NAMES: Record<RiskSignal, string> = {
 const ACTION_NAMES: Record<ToolName, string> = {
   open_url: 'Open page', go_back: 'Go back', click: 'Click', type: 'Type', select: 'Choose',
   press_key: 'Press key', scroll: 'Scroll', wait: 'Wait', answer_dialog: 'Answer dialog', ask_user: 'Ask you', finish: 'Finish',
+  screen_click: 'Click the screen', screen_double_click: 'Double-click the screen', screen_type: 'Type on the screen',
+  screen_key: 'Press a key on the screen', screen_scroll: 'Scroll the screen',
 }
 
 /** A saved step can carry a name this version no longer knows: it is shown as it is. */

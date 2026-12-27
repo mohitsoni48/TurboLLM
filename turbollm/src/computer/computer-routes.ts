@@ -12,6 +12,7 @@ const REFUSALS: Record<ComputerRefusal, { status: 404 | 409; message: string }> 
   no_model: { status: 409, message: 'Load a model on this computer first.' },
   no_browser: { status: 409, message: 'Install Google Chrome, Microsoft Edge or Chromium to use Computer.' },
   no_desktop: { status: 409, message: 'A desktop session is needed to use Computer.' },
+  no_screen_control: { status: 409, message: 'This machine\'s screen cannot be controlled yet.' },
   browser_removed: { status: 409, message: 'The browser that holds your Computer sign-ins is not installed.' },
   request_gone: { status: 409, message: 'That request is no longer waiting.' },
   run_active: { status: 409, message: 'A task is running. Stop it first.' },
@@ -48,9 +49,12 @@ async function jsonObject(c: Context): Promise<Record<string, unknown>> {
 }
 
 const startRun: Handler = async (c, service) => {
-  const { task } = await jsonObject(c)
+  const { task, target } = await jsonObject(c)
   if (typeof task !== 'string' || !task.trim()) return fail(c, 400, 'invalid_task', 'Type a task first.')
-  return c.json({ id: await service.start(task.trim()) }, 201)
+  if (target !== undefined && target !== 'browser' && target !== 'screen') {
+    return fail(c, 400, 'invalid_target', 'A task runs in the browser or on the screen.')
+  }
+  return c.json({ id: await service.start(task.trim(), target ?? 'browser') }, 201)
 }
 
 const answerRequest: Handler = async (c, service) => {

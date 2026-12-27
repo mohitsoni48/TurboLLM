@@ -4,14 +4,23 @@ import { ignore } from './ignore'
 import { randomUUID } from 'node:crypto'
 import type { PendingRequest, Run, RunEndReason, RunState, RunStep } from '../contract/computer'
 import { parseReply } from './actions'
+import type { Desktop, DesktopObservation } from './desktop'
+import { parseScreenReply } from './desktop-actions'
+import { DesktopPerformer } from './desktop-performer'
+import { buildScreenModelInput } from './desktop-prompt'
 import { RunBudget } from './limits'
-import type { ComputerPorts, ControlledBrowser, InstalledBrowser, ModelReply, PageObservation, PrimaryModel } from './ports'
+import type {
+  ComputerPorts, ControlledBrowser, InstalledBrowser, ModelInput, ModelReply, PageObservation, PrimaryModel,
+} from './ports'
 import { buildModelInput, type HistoryEntry } from './prompt'
 import { redactText, TypedSecrets } from './redaction'
 import type { RunRepository } from './run-repository'
 import { StepPerformer } from './step-performer'
 import { RunTimer } from './timing'
 import type { BrowserWindow } from './browser-window'
+
+/** What a run works in: the browser it opens, or this machine's own screen. */
+export type RunPlace = { target: 'browser'; browser: InstalledBrowser } | { target: 'screen' }
 
 export interface RunContext {
   ports: ComputerPorts
@@ -57,13 +66,13 @@ export class RunSession {
     private readonly context: RunContext,
     readonly task: string,
     private readonly model: PrimaryModel,
-    private readonly browser: InstalledBrowser,
+    private readonly place: RunPlace,
   ) {
     const { clock } = context.ports
     this.id = `${clock.now().toString(36)}-${randomUUID().slice(0, 8)}`
     this.timer = new RunTimer(clock)
     this.record = {
-      id: this.id, task, model: model.name, state: 'running', startedAt: clock.now(), endedAt: null,
+      id: this.id, task, model: model.name, target: place.target, state: 'running', startedAt: clock.now(), endedAt: null,
       reason: null, answer: null, steps: [], pending: null,
     }
   }
@@ -225,8 +234,10 @@ export class RunSession {
   }
 
   private async drive(): Promise<void> {
+    if (this.place.target === 'screen') return this.driveScreen()
+    const browser = this.place.browser
     try {
-      const window = await this.live(this.context.window.open(this.browser))
+      const window = await this.live(this.context.window.open(browser))
       const performer = new StepPerformer(this, window, this.context.ports)
       window.guard?.((request) => performer.allowsDocument(request))
       try {
@@ -240,6 +251,53 @@ export class RunSession {
       console.warn(`[computer] the browser failed (${(e as Error).name})`)
       this.end('failed', 'browser-failed')
     }
+  }
+
+  /** A screen run: the same limits, requests and step record, with the screen as what the model is shown. */
+  private async driveScreen(): Promise<void> {
+    const { desktop } = this.context.ports
+    try {
+      const why = desktop.unsupported()
+      if (why) {
+        this.history.push({ action: 'note', result: why })
+        return this.end('failed', 'screen-failed')
+      }
+      const hotkey = await this.live(desktop.watchStop(() => this.end('stopped')))
+      this.release.push(() => desktop.release())
+      if (hotkey === 'unsupported') {
+        this.history.push({ action: 'note', result: 'the system-wide stop hotkey is not available here; use Stop' })
+      }
+      const performer = new DesktopPerformer(this, desktop)
+      while (!this.over) await this.screenTurn(desktop, performer)
+    } catch (e) {
+      if (e instanceof RunOver) return
+      // The error's text can quote what was on the screen, so only its name is logged.
+      console.warn(`[computer] the screen failed (${(e as Error).name})`)
+      this.end('failed', 'screen-failed')
+    }
+  }
+
+  /** One look at the screen, one reply, at most one action. */
+  private async screenTurn(desktop: Desktop, performer: DesktopPerformer): Promise<void> {
+    this.ensureLive()
+    const observation = await this.live(desktop.observe())
+    const picture = await this.live(desktop.screenshot())
+    const reply = await this.replyScreen(observation, picture)
+    const parsed = reply ? parseScreenReply(reply) : { action: null, ignored: 0 }
+    if (!parsed.action) {
+      if (this.budget.takeUnusable()) return this.end('failed', 'no-action')
+      this.history.push({ action: 'reply', result: 'unusable: call exactly one of the listed tools' })
+      return
+    }
+    const { action, ignored } = parsed
+    if (action.tool === 'finish') {
+      this.budget.takeFinish()
+      this.record.answer = action.answer
+      return this.end('finished')
+    }
+    if (this.budget.takeAction()) return this.end('failed', 'step-limit')
+    await performer.perform(action, observation, picture)
+    if (ignored > 0) this.history.push({ action: 'note', result: 'only the first tool call of your reply was performed' })
   }
 
   /** One observation, one reply, at most one action. */
@@ -267,10 +325,22 @@ export class RunSession {
     if (ignored > 0) this.history.push({ action: 'note', result: 'only the first tool call of your reply was performed' })
   }
 
+  private async replyScreen(observation: DesktopObservation, picture: Uint8Array): Promise<ModelReply | null> {
+    const input = buildScreenModelInput({
+      task: this.task, history: this.history, observation, picture: this.model.vision ? picture : null,
+    })
+    return this.askModel(input)
+  }
+
   /** The model's reply, or null when the engine answered with an error. */
   private async reply(page: PageObservation, picture: Uint8Array): Promise<ModelReply | null> {
-    const { model, clock } = this.context.ports
     const input = buildModelInput({ task: this.task, history: this.history, page, picture: this.model.vision ? picture : null })
+    return this.askModel(input)
+  }
+
+  /** Sends one request to the model inside the reply limit, whatever the run is working in. */
+  private async askModel(input: ModelInput): Promise<ModelReply | null> {
+    const { model, clock } = this.context.ports
     this.timer.startReply()
     const deadline = this.timer.deadline()
     const watchdog = deadline && clock.setTimeout(() => {

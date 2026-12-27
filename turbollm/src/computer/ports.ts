@@ -1,6 +1,7 @@
 // The boundaries of the Computer service. The real adapters are agent-model.ts, browser-locator.ts and
 // browser-launcher.ts; tests replace them.
 import type { BrowserId } from '../contract/computer'
+import type { Desktop } from './desktop'
 import type { OwnAddressList } from './net-address'
 import type { Choice } from './risk'
 import type { Clock } from './timing'
@@ -152,7 +153,9 @@ export interface ComputerPorts {
   /** The config store: its directory is the data folder, daemon.experimental.computer the setting. */
   store: { dir(): string; snapshot(): { daemon: { experimental: { computer?: boolean } } } }
   model: AgentModel
+  /** Whether this session has a desktop at all (a display on Linux). */
   desktopAvailable: () => boolean
+  desktop: Desktop
   locator: BrowserLocator
   launcher: BrowserLauncher
   ownAddresses: () => OwnAddressList

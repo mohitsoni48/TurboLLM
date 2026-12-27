@@ -193,7 +193,7 @@ describe('availability', () => {
     expect(await find('computer-notice-no-vision')).toHaveTextContent('This model cannot see images.')
     await user.type(await find('computer-task'), 'Read the news')
     await user.click(await find('computer-start'))
-    await waitFor(() => expect(wrote('POST', '/runs').map((w) => w.body)).toEqual([{ task: 'Read the news' }]))
+    await waitFor(() => expect(wrote('POST', '/runs').map((w) => w.body)).toEqual([{ task: 'Read the news', target: 'browser' }]))
   })
 
   it('CU-C-006.1 with no supported browser Start is unavailable and no-browser is shown', async () => {

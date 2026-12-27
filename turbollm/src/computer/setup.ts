@@ -10,6 +10,7 @@ import { hasDesktopSession } from './availability'
 import { BrowserGateway, pinnedResolver, resolveHost } from './browser-gateway'
 import { createBrowserLauncher } from './browser-launcher'
 import { createBrowserLocator } from './browser-locator'
+import { createX11Desktop } from './desktop-x11'
 import { type ComputerService, createComputerService } from './computer-service'
 import { ownAddresses } from './own-addresses'
 import type { ComputerPorts } from './ports'
@@ -49,6 +50,7 @@ export function createDaemonComputer(
     store: deps.store,
     model: createAgentModel(deps),
     desktopAvailable: hasDesktopSession,
+    desktop: createX11Desktop(),
     locator: createBrowserLocator(),
     launcher: createBrowserLauncher({ extraArgs: [], gateway, resolver }),
     clock: systemClock,

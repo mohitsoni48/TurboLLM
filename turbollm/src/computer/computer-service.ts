@@ -1,5 +1,5 @@
 // The one object behind /api/v1/computer: whether Computer can start, the single active run, and the saved ones.
-import type { ComputerOverview, Run, RunSummary } from '../contract/computer'
+import type { ComputerOverview, Run, RunSummary, RunTarget } from '../contract/computer'
 import { type Availability, evaluateAvailability } from './availability'
 import { chooseBrowser, type HostOs } from './browser-choice'
 import { BrowserWindow } from './browser-window'
@@ -8,7 +8,8 @@ import { RunRepository } from './run-repository'
 import { RunSession, type RunContext, type UserAnswer } from './run-session'
 
 export type ComputerRefusal =
-  | 'busy' | 'no_model' | 'no_browser' | 'no_desktop' | 'browser_removed' | 'request_gone' | 'run_active' | 'not_found'
+  | 'busy' | 'no_model' | 'no_browser' | 'no_desktop' | 'no_screen_control' | 'browser_removed' | 'request_gone'
+  | 'run_active' | 'not_found'
 
 export class Refused extends Error {
   constructor(readonly code: ComputerRefusal) {
@@ -42,22 +43,31 @@ export class ComputerService {
 
   async overview(): Promise<ComputerOverview> {
     const { availability, choice } = await this.availability()
+    const screenNote = this.screenNote()
     return {
       offered: availability.offered,
       startAvailable: availability.startAvailable,
       texts: availability.texts,
       browser: choice.browser ? { id: choice.browser } : null,
       ...(choice.missing ? { missingBrowser: choice.missing } : {}),
+      screenAvailable: screenNote === null,
+      ...(screenNote === null ? {} : { screenNote }),
       activeRun: this.session?.view() ?? null,
     }
   }
 
-  async start(task: string): Promise<string> {
+  /** Why a task cannot run on this machine's own screen, or null when it can. */
+  private screenNote(): string | null {
+    if (!this.ports.desktopAvailable()) return 'A desktop session is needed to control the screen.'
+    return this.ports.desktop.unsupported()
+  }
+
+  async start(task: string, target: RunTarget = 'browser'): Promise<string> {
     // Claimed before any await, so two starts sent together cannot both pass.
     if (this.session || this.starting) throw new Refused('busy')
     this.starting = true
     try {
-      const session = await this.newSession(task)
+      const session = await this.newSession(task, target)
       this.session = session
       session.start()
       return session.id
@@ -133,12 +143,10 @@ export class ComputerService {
     await this.window.close()
   }
 
-  private async newSession(task: string): Promise<RunSession> {
+  private async newSession(task: string, target: RunTarget): Promise<RunSession> {
     const { availability, choice, installed, primary } = await this.availability()
     if (availability.texts.includes('no-desktop')) throw new Refused('no_desktop')
     if (!primary?.chat) throw new Refused('no_model')
-    const browser = installed.find((b) => b.id === choice.browser)
-    if (!browser || !availability.startAvailable) throw new Refused(choice.text === 'browser-removed' ? 'browser_removed' : 'no_browser')
     const context: RunContext = {
       ports: this.ports,
       repository: this.repository,
@@ -146,7 +154,14 @@ export class ComputerService {
       changed: (runId) => this.changed(runId),
       ended: (ended) => { if (this.session === ended) this.session = null },
     }
-    return new RunSession(context, task, primary, browser)
+    // A screen run needs no browser: it works in whatever the user already has open.
+    if (target === 'screen') {
+      if (this.screenNote() !== null) throw new Refused('no_screen_control')
+      return new RunSession(context, task, primary, { target: 'screen' })
+    }
+    const browser = installed.find((b) => b.id === choice.browser)
+    if (!browser || !availability.startAvailable) throw new Refused(choice.text === 'browser-removed' ? 'browser_removed' : 'no_browser')
+    return new RunSession(context, task, primary, { target: 'browser', browser })
   }
 
   private async availability(): Promise<{

@@ -11,7 +11,7 @@ import type { Deps } from '../../deps'
 import { createApp } from '../../server'
 import { tmpDir } from '../tmp'
 import {
-  type ComputerPorts, type ComputerService, FakeBrowsers, FakeClock, type Overview, type PendingRequest, type Run,
+  type ComputerPorts, type ComputerService, FakeBrowsers, FakeClock, FakeDesktop, type Overview, type PendingRequest, type Run,
   type RunState, ScriptedModel,
 } from './computer-fakes'
 import { loadComputer } from './computer-load'
@@ -27,6 +27,7 @@ export interface Caller {
 
 export interface HarnessOptions {
   enabled?: boolean
+  desktop?: FakeDesktop
   dataDir?: string
   ids?: FakeBrowsers['ids']
   /** Replaces ports with real adapters; receives the daemon deps the harness built. */
@@ -54,6 +55,7 @@ export async function createHarness(options: HarnessOptions = {}) {
   const browsers = new FakeBrowsers()
   if (options.ids) browsers.ids = options.ids
   const clock = new FakeClock()
+  const desktop = options.desktop ?? new FakeDesktop()
   const own = { appPort: 6996, enginePorts: [6997], publishedHosts: ['box.example-tunnel.net'], machineNames: ['devbox'] }
   const deps = {
     version: 'test',
@@ -69,6 +71,7 @@ export async function createHarness(options: HarnessOptions = {}) {
     store,
     model,
     desktopAvailable: () => true,
+    desktop,
     locator: browsers,
     launcher: browsers,
     ownAddresses: () => own,
@@ -80,7 +83,7 @@ export async function createHarness(options: HarnessOptions = {}) {
   Object.assign(deps, { computer: service })
   const app = createApp(deps)
 
-  return { app, deps, store, dataDir, model, browsers, page: browsers.page, clock, own, service, ...client(app, store) }
+  return { app, deps, store, dataDir, model, browsers, page: browsers.page, clock, own, service, desktop, ...client(app, store) }
 }
 
 function sender(app: Hono, store: ConfigStore) {

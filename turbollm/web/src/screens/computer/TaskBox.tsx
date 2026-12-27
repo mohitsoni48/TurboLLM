@@ -1,7 +1,7 @@
 // The composer at the bottom: the task box, the reply box, or the active run's state with Stop.
 import { useLayoutEffect, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { Loader2, SendHorizontal, Square } from 'lucide-react'
-import type { ComputerOverview, Run } from '../../../../src/contract/computer'
+import type { ComputerOverview, Run, RunTarget } from '../../../../src/contract/computer'
 import { Button } from '../../components/ui/button'
 import { answerRequest, startRun, stopRun } from '../../lib/computer-api'
 import { useComputerAction } from '../../lib/computer-queries'
@@ -120,33 +120,65 @@ function Reply({ run, requestId, inputRef }: { run: Run; requestId: string; inpu
   )
 }
 
+/** Where a task runs: the agent's own browser window, or this machine's screen. */
+function Target({ target, onTarget, screenAvailable, note }: {
+  target: RunTarget
+  onTarget: (target: RunTarget) => void
+  screenAvailable: boolean
+  note?: string
+}) {
+  const choice = (id: RunTarget, label: string, disabled: boolean) => (
+    <Button key={id} type="button" size="sm" variant={target === id ? 'outline' : 'ghost'} aria-pressed={target === id}
+      data-testid={`computer-target-${id}`} disabled={disabled} onClick={() => onTarget(id)}>
+      {label}
+    </Button>
+  )
+  return (
+    <div role="group" aria-label="Where the task runs" className="mb-1.5 flex items-center gap-1 px-1">
+      {choice('browser', 'Browser', false)}
+      {choice('screen', 'This screen', !screenAvailable)}
+      {!screenAvailable && note ? <span className="truncate text-[11px] text-faint" data-testid="computer-screen-note">{note}</span> : null}
+    </div>
+  )
+}
+
 interface TaskProps {
   /** Undefined until the daemon has said. The box takes typing meanwhile; Start waits for the answer. */
   available: boolean | undefined
+  /** Whether a task can run on this machine's own screen, and why not when it cannot. */
+  screenAvailable?: boolean
+  screenNote?: string
   task: string
   onTask: (task: string) => void
   onStarted: () => void
   inputRef: RefObject<HTMLTextAreaElement | null>
 }
 
-function Task({ available, task, onTask, onStarted, inputRef }: TaskProps) {
+function Task({ available, screenAvailable, screenNote, task, onTask, onStarted, inputRef }: TaskProps) {
+  const [target, setTarget] = useState<RunTarget>('browser')
   const start = useComputerAction(async (text: string) => {
-    await startRun(text)
+    await startRun(text, target)
     onTask('')
     onStarted()
   })
-  const ready = !!available && !!task.trim() && !start.isPending
+  const onScreen = target === 'screen' && screenAvailable === true
+  const ready = !!available && !!task.trim() && !start.isPending && (target === 'browser' || onScreen)
   const send = () => { if (ready) start.mutate(task.trim()) }
+  const where = onScreen ? 'the screen agent' : 'the browser agent'
   return (
-    <Frame>
-      <Box value={task} onChange={onTask} onSubmit={send} inputRef={inputRef} disabled={available === false}
-        label="Task for the browser agent" placeholder="What should the browser agent do?" testId="computer-task" />
-      <Send label="Start" testId="computer-start" disabled={!ready} onClick={send} />
-    </Frame>
+    <>
+      <Target target={target} onTarget={setTarget} screenAvailable={screenAvailable === true} note={screenNote} />
+      <Frame>
+        <Box value={task} onChange={onTask} onSubmit={send} inputRef={inputRef} disabled={available === false}
+          label={`Task for ${where}`} placeholder={onScreen ? 'What should the agent do on this screen?' : 'What should the browser agent do?'}
+          testId="computer-task" />
+        <Send label="Start" testId="computer-start" disabled={!ready} onClick={send} />
+      </Frame>
+    </>
   )
 }
 
-interface Props extends Omit<TaskProps, 'available'> {
+interface Props extends Omit<TaskProps, 'available' | 'screenAvailable' | 'screenNote'> {
   overview: ComputerOverview | undefined
   /** The run on screen is not the active one. */
   elsewhere: boolean
@@ -155,7 +187,9 @@ interface Props extends Omit<TaskProps, 'available'> {
 
 function Current({ overview, elsewhere, onView, ...task }: Props) {
   const run = overview?.activeRun
-  if (!run) return <Task available={overview?.startAvailable} {...task} />
+  if (!run) {
+    return <Task available={overview?.startAvailable} screenAvailable={overview?.screenAvailable} screenNote={overview?.screenNote} {...task} />
+  }
   if (!elsewhere && run.pending?.kind === 'question') {
     return <Reply run={run} requestId={run.pending.id} inputRef={task.inputRef} />
   }

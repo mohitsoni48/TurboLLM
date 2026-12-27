@@ -29,7 +29,10 @@ interface ToolSpec {
   values?: Record<string, readonly string[]>
 }
 
-const TOOLS: Record<ToolName, ToolSpec> = {
+/** The browser's own tools. The screen has its own set in desktop-actions.ts. */
+type BrowserTool = Exclude<ToolName, `screen_${string}`>
+
+const TOOLS: Record<BrowserTool, ToolSpec> = {
   open_url: { description: 'Open a web address.', params: { url: 'string' } },
   go_back: { description: 'Go back one page.', params: {} },
   click: { description: 'Click an element of the page.', params: { ref: 'string' } },
@@ -88,7 +91,7 @@ export function parseReply(reply: ModelReply): ParsedReply {
   const [first] = reply.toolCalls
   if (!first || !Object.hasOwn(TOOLS, first.name)) return { action: null }
   const args = argumentsOf(first.arguments)
-  const params = args && checked(TOOLS[first.name as ToolName], args)
+  const params = args && checked(TOOLS[first.name as BrowserTool], args)
   if (!args || !params) return { action: null }
   if (first.name === 'ask_user') params.needs ??= 'answer'
   if (typeof params.ref === 'string') params.ref = bareName(params.ref)
@@ -98,7 +101,7 @@ export function parseReply(reply: ModelReply): ParsedReply {
   return { action, ignored: reply.toolCalls.length - 1 }
 }
 
-const PAGE_ACTIONS: { [T in ToolName]?: (action: Extract<AgentAction, { tool: T }>) => PageAction } = {
+const PAGE_ACTIONS: { [T in BrowserTool]?: (action: Extract<AgentAction, { tool: T }>) => PageAction } = {
   open_url: (a) => ({ type: 'open', url: a.url }),
   go_back: () => ({ type: 'back' }),
   click: (a) => ({ type: 'click', ref: a.ref }),

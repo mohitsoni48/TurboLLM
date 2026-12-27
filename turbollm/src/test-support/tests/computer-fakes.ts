@@ -34,6 +34,8 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+import type { Desktop, DesktopAction, DesktopObservation } from '../../computer/desktop'
+
 export type BrowserId = 'chrome' | 'edge' | 'chromium'
 
 export interface InstalledBrowser {
@@ -142,6 +144,7 @@ export interface ComputerPorts {
   store: unknown
   model: AgentModel
   desktopAvailable: () => boolean
+  desktop: Desktop
   locator: BrowserLocator
   launcher: BrowserLauncher
   ownAddresses: () => OwnAddressList
@@ -160,6 +163,7 @@ export type RunState =
 
 export interface Step {
   n: number
+  answer?: string
   action: string
   target: string
   result: string
@@ -182,6 +186,7 @@ export interface PendingRequest {
 
 export interface Run {
   id: string
+  target?: string
   task: string
   model: string
   state: RunState
@@ -195,6 +200,8 @@ export interface Run {
 
 export interface Overview {
   offered: boolean
+  screenAvailable?: boolean
+  screenNote?: string
   startAvailable: boolean
   texts: string[]
   browser: { id: BrowserId } | null
@@ -359,5 +366,55 @@ export class FakeClock implements Clock {
       due[1].fn()
     }
     this.time = end
+  }
+}
+
+/** A screen that records what it is asked to do, so a run can be driven without a real desktop. */
+export class FakeDesktop implements Desktop {
+  /** Set to say why this machine's screen cannot be controlled. */
+  reason: string | null = null
+  observation: DesktopObservation = {
+    screen: { width: 1280, height: 800 },
+    pointer: { x: 0, y: 0 },
+    window: { id: 'w1', title: 'Notes', app: 'notes' },
+  }
+  acts: DesktopAction[] = []
+  hotkey: 'registered' | 'unsupported' = 'registered'
+  shots = 0
+  released = 0
+  private onPress: (() => void) | null = null
+
+  unsupported(): string | null {
+    return this.reason
+  }
+
+  async observe(): Promise<DesktopObservation> {
+    return this.observation
+  }
+
+  async act(action: DesktopAction): Promise<{ ok: boolean; note?: string }> {
+    this.acts.push(action)
+    return { ok: true }
+  }
+
+  async screenshot(): Promise<Uint8Array> {
+    this.shots++
+    // A one-pixel PNG: enough for a step to save and the app to fetch.
+    return new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0])
+  }
+
+  async watchStop(onPress: () => void): Promise<'registered' | 'unsupported'> {
+    this.onPress = onPress
+    return this.hotkey
+  }
+
+  release(): void {
+    this.released++
+    this.onPress = null
+  }
+
+  /** Presses the system-wide hotkey, as the desktop would. */
+  pressStop(): void {
+    this.onPress?.()
   }
 }
