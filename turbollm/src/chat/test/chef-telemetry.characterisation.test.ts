@@ -21,7 +21,7 @@ describe('flow:chef-telemetry-failures (characterisation)', () => {
     chmodSync(join(dir, 'telemetry'), 0o500)
     t.after(() => chmodSync(join(dir, 'telemetry'), 0o700))
     assert.equal(enqueue(dir, queuedEvent()), false)
-    await flush(dir, 'anon', async () => true)
+    await flush(dir, () => 'anon', async () => true)
     assert.deepEqual(readQueue(dir), [])
   })
 
