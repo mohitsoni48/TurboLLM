@@ -263,8 +263,8 @@ export class ModelRouter {
     return this.withSwapLock(() => this.doLoad(entry))
   }
 
-  /** The local entry `requested` names — exact key → exact name → ci name → substring. No remote,
-   *  no fallback. */
+  /** The local entry `requested` names — exact key → claude- alias of a key → exact name → ci name → substring.
+   *  No remote, no fallback. */
   resolveLocal(requested: string): ModelEntry | undefined {
     return this.resolveEntry(requested)
   }
@@ -1145,9 +1145,11 @@ export class ModelRouter {
 
   private resolveEntry(requested: string): ModelEntry | undefined {
     const models = this.scanner.list().models
-    // Exact key, then exact name, then case-insensitive name, then partial name.
+    // Exact key, then the claude-<key> alias GET /v1/models lists for every client (only /v1/messages strips the
+    // prefix itself), then exact name, then case-insensitive name, then partial name.
     return (
       models.find(e => e.key === requested) ??
+      models.find(e => `claude-${e.key}` === requested) ??
       models.find(e => e.name === requested) ??
       models.find(e => e.name.toLowerCase() === requested.toLowerCase()) ??
       models.find(e => e.name.toLowerCase().includes(requested.toLowerCase()))
