@@ -1953,8 +1953,8 @@ export async function runCodeSession(params: RunCodeParams): Promise<RunCodeResu
             label: def.function.name,
             description: def.function.description ?? '',
             parameters: Unsafe<Record<string, unknown>>((def.function.parameters ?? { type: 'object', properties: {} }) as TSchema),
-            async execute(toolCallId, params) {
-              const text = await tools.executeTool({ id: toolCallId, name: toolName, args: params })
+                        async execute(toolCallId, params, abort) {
+              const text = await tools.executeTool({ id: toolCallId, name: toolName, args: params }, false, { signal: abort })
               return { content: [{ type: 'text', text }], details: {} }
             },
           })

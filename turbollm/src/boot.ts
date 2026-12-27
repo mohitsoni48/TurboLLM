@@ -354,6 +354,9 @@ export async function bootDaemon(opts: BootOptions): Promise<BootedDaemon> {
     () => store.snapshot().daemon.experimental.routines,
     store.dir(),
   )
+  // Computer use (Blue Moon, tools/bluemoon-client.ts) can plan with the loaded model: an MCP server reads this.
+  const hostAddr = opts.portFlag ? `:${opts.portFlag}` : (opts.addr ?? `:${store.snapshot().daemon.port}`)
+  process.env.BLUEMOON_HOST_MODEL_URL = `http://127.0.0.1:${opts.listenPort ?? parseListenAddr(hostAddr).port}/v1`
   void (async () => {
     const cfg = store.snapshot()
     await toolRegistry.syncMcpServers(cfg.mcp.servers)
@@ -1001,6 +1004,9 @@ export async function bootDaemon(opts: BootOptions): Promise<BootedDaemon> {
       // --addr/daemon.host enforces keys like lanBind does. Set here, on every successful bind
       // (initial, retry, rebind, revert), before this listener serves its first request.
       deps.bindHost = host
+      // The port really bound (a rebind moves it). Blue Moon is started again when it changed.
+      process.env.BLUEMOON_HOST_MODEL_URL = `http://127.0.0.1:${info.port}/v1`
+      void deps.tools?.syncMcpServers(store.snapshot().mcp.servers)
       deps.bindPort = info.port
       // A terminal WebSocket from another machine outlives the listener it came in on: after LAN
       // access is turned off, drop it once this bind is no longer LAN-exposed (see the function).

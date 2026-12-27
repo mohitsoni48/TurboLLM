@@ -100,6 +100,11 @@ future grant (SPDX `FSL-1.1-ALv2`) — see [LICENSE.md](turbollm/LICENSE.md). By
 you agree that your contributions are licensed under the same terms, including the
 Apache-2.0 future grant.
 
+## Computer use
+
+The model can use the Windows computer through Blue Moon. [`turbollm/COMPUTER_USE.md`](turbollm/COMPUTER_USE.md)
+explains the design, the safety rules and the open tasks.
+
 ## Community
 
 Questions, ideas, show-and-tell: [Discord](https://discord.gg/NBzy8cRuGB).

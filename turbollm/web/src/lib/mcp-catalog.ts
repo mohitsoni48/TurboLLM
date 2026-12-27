@@ -193,6 +193,18 @@ export const CLOUD_MCPS: CloudEntry[] = [
 
 export const LOCAL_MCPS: LocalEntry[] = [
   {
+    id: 'bluemoon',
+    name: 'Blue Moon',
+    cat: 'Computer Use',
+    desc: 'Windows only. Let the model use this computer: open apps, click, type, play media. Steps that send, pay or delete are refused.',
+    cmd: 'bluemoon mcp',
+    envs: [
+      { key: 'BLUEMOON_MODE', desc: 'Set to dry-run to see what it would do without moving the mouse.', required: false },
+      { key: 'BLUEMOON_HOST_MODEL', desc: "host: plan with TurboLLM's loaded model. own: never. Empty: TurboLLM's model only when Blue Moon has none chosen.", required: false },
+    ],
+    argNote: 'Install Blue Moon first: github.com/vaibhav4046/bluemoon',
+  },
+  {
     id: 'filesystem',
     name: 'Filesystem',
     cat: 'File System',

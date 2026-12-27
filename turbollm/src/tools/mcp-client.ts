@@ -2,6 +2,8 @@
 // (MCP 2025-03-26) transports. All modern hosted MCPs use Streamable HTTP.
 import type { ChildProcess } from 'node:child_process'
 import { killTetheredTree, spawnTethered } from '../util/tether'
+import { blueMoonCommand, ComputerUseClient, computerMode, isBlueMoon } from './bluemoon-client'
+
 
 // ── MCP protocol types ────────────────────────────────────────────────────
 
@@ -41,10 +43,13 @@ export interface McpCallResult {
 export interface IMcpClient {
   readonly serverId: string
   readonly serverName: string
+  /** Its tools are refused where nobody is there to watch (a chat routine, the External Chat API). */
+  readonly attendedOnly?: boolean
   connect(): Promise<void>
   disconnect(): void
   listTools(): Promise<McpTool[]>
-  callTool(name: string, args: Record<string, unknown>): Promise<string>
+    /** `signal` is the turn's Stop. A tool that acts for a long time (computer use) ends its work on it. */
+  callTool(name: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<string>
 }
 
 // ── Stdio client ──────────────────────────────────────────────────────────
@@ -443,9 +448,12 @@ export function createMcpClient(server: {
     const headers = server.apiKey ? { Authorization: `Bearer ${server.apiKey}` } : undefined
     return new SseMcpClient({ id: server.id, name: server.name, url: server.url, headers })
   }
-  if (!server.command) throw new Error(`MCP server "${server.name}" has transport=stdio but no command`)
-  return new StdioMcpClient({
+    if (!server.command) throw new Error(`MCP server "${server.name}" has transport=stdio but no command`)
+  const isComputerUse = isBlueMoon(server.command, server.args)
+  const client = new StdioMcpClient({
     id: server.id, name: server.name,
-    command: server.command, args: server.args, env: server.env,
+    command: isComputerUse ? blueMoonCommand(server.command) : server.command, args: server.args, env: server.env,
   })
+  if (!isComputerUse) return client
+  return new ComputerUseClient(client, computerMode(server.env?.BLUEMOON_MODE))
 }
