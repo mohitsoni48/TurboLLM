@@ -137,6 +137,9 @@ export function LoadFailureRecovery({
           {busy === action.id ? 'Working…' : action.label}
         </Button>
       ))}
+      {expectedToLoad && failure === 'unsupported_gpu' && (
+        <span className="text-[12px] text-muted">This CUDA build does not support your GPU.</span>
+      )}
       {expectedToLoad ? (
         failure === 'other' && launchCommand && (
           <span className="text-[12px] text-muted">

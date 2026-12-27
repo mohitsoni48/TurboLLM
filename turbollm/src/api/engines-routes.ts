@@ -27,7 +27,7 @@ import { catalogForPlatform } from '../engines/catalog'
 import { findCatalogBuildOnDisk, findEngineForCatalogEntry, findReleaseEngineForCatalogEntry, pickReleaseSource, sourceBuildDirOf, type ReleaseCatalogEntry } from '../engines/build-runner'
 import { detectHardware } from '../engines/hardware'
 import { recommendEngines } from '../engines/recommend'
-import { amdApuOnly, getSysInfo, primaryVendor } from '../sysinfo/sysinfo'
+import { amdApuOnly, getSysInfo, nvidiaPreTuring, primaryVendor } from '../sysinfo/sysinfo'
 import { stopEngineUsers } from '../engines/serving'
 import { err, body } from './http'
 import { engineWork, engineWorkBusy, backendEnableBusy, autoTuneUpdateBlock, type EngineJobs } from './engine-work'
@@ -57,7 +57,7 @@ export function registerEngineRoutes(app: Hono, d: Deps, jobs: EngineJobs): void
   app.get('/api/v1/engines/backends', (c) => {
     const sys = getSysInfo()
     const vendor = primaryVendor(sys)
-    const recommended = recommendBackendId(vendor, sys.gpus.length > 0, undefined, amdApuOnly(sys))
+    const recommended = recommendBackendId(vendor, sys.gpus.length > 0, undefined, amdApuOnly(sys), nvidiaPreTuring(sys))
     const root = join(d.store.dir(), 'engines')
     const active = d.registry.active()
     const regEngines = d.registry.list().engines

@@ -19,7 +19,7 @@ export const OUTCOMES = ['ok', 'fail', 'cancelled'] as const
 
 /** Why a load failed. Enum'd precisely so a failure can never carry a path or a
  *  driver string — `other` is the deliberate catch-all for the long tail. */
-export const FAIL_REASONS = ['oom', 'no_engine', 'bad_gguf', 'unsupported_arch', 'timeout', 'cancelled', 'other'] as const
+export const FAIL_REASONS = ['oom', 'no_engine', 'bad_gguf', 'unsupported_arch', 'unsupported_gpu', 'timeout', 'cancelled', 'other'] as const
 
 /** Why provisioning a prebuilt engine failed (`onboarding_step: engine_install`
  *  only — see `classifyProvisionFailure`). A separate enum from `FAIL_REASONS`:

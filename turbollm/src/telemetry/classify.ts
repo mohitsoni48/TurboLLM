@@ -101,6 +101,8 @@ export function classifyLoadFailure(err: LoadError | null | undefined): FailReas
   if (haystack.includes('no_such_model')) return 'bad_gguf'
 
   // Order is load-bearing — see the module comment.
+  // A CUDA build with no kernels for this GPU's compute capability.
+  if (haystack.includes('no kernel image is available')) return 'unsupported_gpu'
   if (OOM_SIGNS.some((s) => haystack.includes(s))) return 'oom'
   if (ARCH_SIGNS.some((s) => haystack.includes(s))) return 'unsupported_arch'
   if (GGUF_SIGNS.some((s) => haystack.includes(s))) return 'bad_gguf'

@@ -12,6 +12,7 @@ export type LoadFailure =
   | 'no_engine'
   | 'bad_gguf'
   | 'unsupported_arch'
+  | 'unsupported_gpu'
   | 'timeout'
   | 'cancelled'
   | 'other'
