@@ -161,7 +161,9 @@ Check 'Windows App Certification Kit' {
     if ($result -ne 'PASS') { $test.SelectNodes('.//MESSAGE') | Select-Object -First 12 | ForEach-Object { Write-Host "    $($_.TEXT)" } }
   }
   $overall = $xml.REPORT.OVERALL_RESULT
-  $failed = @($xml.SelectNodes('//TEST') | Where-Object { $_.RESULT.InnerText -eq 'FAIL' })
+  # 'Blocked executables' is optional and always fails here: it objects to starting other programs, which Windows in
+  # S mode forbids and which this app does by design (its daemon, engines and terminals).
+  $failed = @($xml.SelectNodes('//TEST') | Where-Object { $_.RESULT.InnerText -eq 'FAIL' -and $_.NAME -ne 'Blocked executables' })
   if ($overall -ne 'PASS' -or $failed) { throw "overall $overall, failed: $($failed.NAME -join ', ')" }
   "overall $overall"
 }
