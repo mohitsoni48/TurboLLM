@@ -23,7 +23,10 @@ published version on npm has a matching `vX.Y.Z` tag in git.
 
 ## [Unreleased]
 
-_Nothing yet._
+### Added
+
+- After you have chatted on three different days, an empty chat shows one small line linking to TurboLLM on GitHub. It
+  appears once.
 
 ## [1.16.8] - 2026-12-24
 
