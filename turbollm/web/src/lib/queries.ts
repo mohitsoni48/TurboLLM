@@ -246,9 +246,30 @@ const STATUS_FALLBACK_POLL_MS = 15_000
  *  {@link statusChangesEverySecond}, so the inline progress, the "Loading model… (Ns)" counter and the
  *  live "Generating…" indicator stay live (spec 09 §1). */
 export function useStatus(): UseQueryResult<Status> {
+  const qc = useQueryClient()
   return useQuery({
     queryKey: queryKeys.status,
-    queryFn: getStatus,
+    queryFn: async () => {
+      const previous = qc.getQueryData<Status>(queryKeys.status)
+      const next = await getStatus()
+      const key = next.engine?.state === 'running' ? next.model?.key : undefined
+      const previousKey = previous?.engine?.state === 'running' ? previous.model?.key : undefined
+      // A fast switch can go from stopping (or the old model running) to the new model running
+      // between status polls. The library can then miss "starting" and stop polling before it
+      // ever sees the new model as loaded. Reconcile once when status first sees it running.
+      if (key && key !== previousKey) {
+        const filter = { queryKey: queryKeys.models, exact: true }
+        const library = qc.getQueryData<ModelsList>(filter.queryKey)
+        if (library?.models.some((m) => m.key === key && !m.loaded)) {
+          void qc.invalidateQueries(filter)
+        } else if (!library && qc.getQueryState(filter.queryKey)?.fetchStatus === 'fetching') {
+          // An initial read can still be carrying the pre-switch list. With no data in the
+          // cache, invalidation alone would join that read. Discard it and fetch once more.
+          void qc.cancelQueries(filter).then(() => qc.invalidateQueries(filter))
+        }
+      }
+      return next
+    },
     refetchInterval: (q) => (statusChangesEverySecond(q.state.data) ? 1000 : pollWhileLive(2000, STATUS_FALLBACK_POLL_MS)),
     refetchIntervalInBackground: false,
     // Keep the prior value visible while a poll is in flight to avoid flicker.
