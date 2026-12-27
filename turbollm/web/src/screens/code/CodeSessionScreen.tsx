@@ -513,7 +513,10 @@ export function CodeSessionScreen({ embedded, sessionIdOverride }: { embedded?: 
     // external CLI in the terminal. Without this guard, a terminal-agent session's very first
     // load silently kicks off the built-in turbollm agent loop (real tool calls, real token
     // spend) behind a UI that never even mounts a transcript to show it happened.
-    const needsFirstRun = !isTerminalSession && messages.length === 1 && messages[0]?.role === 'user' && !detailQ.data?.running
+    // A `!command` output is also stored as a user message, and after /clear or a revert it can be the
+    // only one. It is context for the next turn, never a task.
+    const isShellOutput = messages[0]?.toolCalls.some((tc) => tc.name === 'shell')
+    const needsFirstRun = !isTerminalSession && messages.length === 1 && messages[0]?.role === 'user' && !isShellOutput && !detailQ.data?.running
     if (needsFirstRun) {
       autoStartedRef.current = effectiveSessionId
       // Read directly rather than closing over `thinkingBudget` state: navigating between two
