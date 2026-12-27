@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { rmSync } from 'node:fs'
 import { enqueue, readQueue } from './queue'
-import { flush, type Transport } from './uploader'
+import { finalFlush, flush, type Transport } from './uploader'
 import { readSentLog } from './log'
 import { TELEMETRY_ENV } from './disabled'
 import { TELEMETRY_SCHEMA_VERSION } from './schema'
@@ -41,7 +41,7 @@ test('flush: sends queued events and clears them from the queue', async () => {
     enqueue(dir, validEvent({ event: 'daily_active' }))
     const { transport, sent } = fakeTransport('ok')
 
-    await flush(dir, 'anon', transport)
+    await flush(dir, () => 'anon', transport)
 
     assert.equal(sent.length, 1, 'one batched request')
     assert.equal(sent[0].length, 2)
@@ -57,7 +57,7 @@ test('flush: keeps events queued when the send fails, so nothing is lost offline
     enqueue(dir, validEvent())
     const { transport } = fakeTransport('fail')
 
-    await flush(dir, 'anon', transport)
+    await flush(dir, () => 'anon', transport)
 
     assert.equal(readQueue(dir).length, 1)
   } finally {
@@ -71,7 +71,7 @@ test('flush: a transport that throws is swallowed and the events survive', async
     enqueue(dir, validEvent())
     const { transport } = fakeTransport('throw')
 
-    await flush(dir, 'anon', transport) // must not reject
+    await flush(dir, () => 'anon', transport) // must not reject
 
     assert.equal(readQueue(dir).length, 1)
   } finally {
@@ -85,7 +85,7 @@ test('flush: a successful send is recorded in the submission log, verbatim', asy
     enqueue(dir, validEvent())
     const { transport } = fakeTransport('ok')
 
-    await flush(dir, 'anon', transport)
+    await flush(dir, () => 'anon', transport)
 
     const log = readSentLog(dir)
     assert.equal(log.length, 1)
@@ -101,7 +101,7 @@ test('flush: a FAILED send is not recorded — the log means "actually transmitt
     enqueue(dir, validEvent())
     const { transport } = fakeTransport('fail')
 
-    await flush(dir, 'anon', transport)
+    await flush(dir, () => 'anon', transport)
 
     assert.deepEqual(readSentLog(dir), [])
   } finally {
@@ -113,7 +113,7 @@ test('flush: an empty queue makes no request at all', async () => {
   const dir = tempDir()
   try {
     const { transport, sent } = fakeTransport('ok')
-    await flush(dir, 'anon', transport)
+    await flush(dir, () => 'anon', transport)
     assert.equal(sent.length, 0)
   } finally {
     rmSync(dir, { recursive: true, force: true })
@@ -129,7 +129,7 @@ test('flush: consent off DISCARDS anything still queued rather than sending it',
     enqueue(dir, validEvent())
     const { transport, sent } = fakeTransport('ok')
 
-    await flush(dir, 'off', transport)
+    await flush(dir, () => 'off', transport)
 
     assert.equal(sent.length, 0, 'nothing sent')
     assert.equal(readQueue(dir).length, 0, 'queue purged')
@@ -148,7 +148,7 @@ test('flush: lowering full → anon withdraws the full-only events queued at ful
     assert.ok(enqueue(dir, validEvent()))
     const { transport, sent } = fakeTransport('ok')
 
-    await flush(dir, 'anon', transport)
+    await flush(dir, () => 'anon', transport)
 
     assert.deepEqual(sent.map((batch) => batch.map((e) => (e as { event: string }).event)), [['app_first_run']])
     assert.equal(readQueue(dir).length, 0, 'full-only events purged, not kept for a later full flush')
@@ -164,7 +164,7 @@ test('flush: at full, full-only events are sent as before', async () => {
     enqueue(dir, validEvent())
     const { transport, sent } = fakeTransport('ok')
 
-    await flush(dir, 'full', transport)
+    await flush(dir, () => 'full', transport)
 
     assert.equal(sent[0].length, 2)
   } finally {
@@ -178,7 +178,7 @@ test('flush: consent unset also sends nothing — an undecided user has not opte
     enqueue(dir, validEvent())
     const { transport, sent } = fakeTransport('ok')
 
-    await flush(dir, 'unset', transport)
+    await flush(dir, () => 'unset', transport)
 
     assert.equal(sent.length, 0)
   } finally {
@@ -198,7 +198,7 @@ test('flush: the --no-telemetry kill switch overrides even a granted "anon" cons
     enqueue(dir, validEvent())
     const { transport, sent } = fakeTransport('ok')
 
-    await flush(dir, 'anon', transport)
+    await flush(dir, () => 'anon', transport)
 
     assert.equal(sent.length, 0, 'the kill switch must stop the send outright')
   } finally {
@@ -206,6 +206,106 @@ test('flush: the --no-telemetry kill switch overrides even a granted "anon" cons
     else process.env[TELEMETRY_ENV] = prev
     rmSync(dir, { recursive: true, force: true })
   }
+})
+
+/** A transport whose first upload is answered only when the test says so. */
+function heldTransport() {
+  const sent: unknown[][] = []
+  let answer: () => void = () => {}
+  const held = new Promise<void>((resolve) => { answer = resolve })
+  const transport: Transport = async (events) => {
+    sent.push(events)
+    if (sent.length === 1) await held
+    return true
+  }
+  return { transport, sent, answer }
+}
+
+const eventNames = (uploads: unknown[][]) => uploads.map((events) => events.map((e) => (e as { event: string }).event))
+
+/** Starts a flush whose upload the test holds, and queues a second event behind it. */
+async function flushInFlight(dir: string, currentLevel: () => string) {
+  const { transport, sent, answer } = heldTransport()
+  enqueue(dir, validEvent())
+  const running = flush(dir, currentLevel, transport)
+  for (let turns = 0; sent.length === 0; turns++) {
+    assert.ok(turns < 1_000, 'the first flush uploads')
+    await new Promise((resolve) => setImmediate(resolve))
+  }
+  enqueue(dir, validEvent({ event: 'daily_active' }))
+  return { transport, sent, answer, running }
+}
+
+test('flush: one started while another is uploading sends only what that one did not', async () => {
+  const dir = tempDir()
+  const { transport, sent, answer, running } = await flushInFlight(dir, () => 'full')
+
+  const second = flush(dir, () => 'full', transport)
+  const third = flush(dir, () => 'full', transport)
+  answer()
+  await Promise.all([running, second, third])
+
+  assert.deepEqual(eventNames(sent), [['app_first_run'], ['daily_active']])
+  assert.equal(readQueue(dir).length, 0)
+})
+
+test('flush: honours consent withdrawn while it waited for the one uploading', async () => {
+  const dir = tempDir()
+  let level = 'full'
+  const { transport, sent, answer, running } = await flushInFlight(dir, () => level)
+
+  const second = flush(dir, () => level, transport)
+  level = 'off'
+  answer()
+  await Promise.all([running, second])
+
+  assert.deepEqual(eventNames(sent), [['app_first_run']])
+})
+
+test('flush: never throws, even when the consent level cannot be read', async () => {
+  const dir = tempDir()
+  enqueue(dir, validEvent())
+  const { transport, sent } = fakeTransport('ok')
+
+  await flush(dir, () => { throw new Error('config unreadable') }, transport)
+
+  assert.equal(sent.length, 0)
+})
+
+test('finalFlush: also sends what is queued while it waits for `after`', async () => {
+  const dir = tempDir()
+  const { transport, sent } = fakeTransport('ok')
+  let settle: () => void = () => {}
+  const after = new Promise<void>((resolve) => { settle = resolve })
+
+  const final = finalFlush(dir, () => 'full', { after, transport })
+  // Long enough for a flush that ignored `after` to have read the queue while it was still empty.
+  await new Promise((resolve) => setImmediate(resolve))
+  enqueue(dir, validEvent())
+  settle()
+  await final
+
+  assert.deepEqual(eventNames(sent), [['app_first_run']])
+})
+
+test('finalFlush: its cap covers an upload that is never answered, whose events stay queued', async () => {
+  const dir = tempDir()
+  enqueue(dir, validEvent())
+
+  await finalFlush(dir, () => 'full', { transport: () => new Promise<boolean>(() => { /* never */ }), capMs: 20 })
+
+  assert.equal(readQueue(dir).length, 1)
+})
+
+test('finalFlush: its cap covers the wait for `after` too', async () => {
+  const dir = tempDir()
+  const { transport, sent } = fakeTransport('ok')
+  enqueue(dir, validEvent())
+
+  await finalFlush(dir, () => 'full', { after: new Promise<void>(() => { /* never */ }), transport, capMs: 20 })
+
+  assert.equal(sent.length, 0)
+  assert.equal(readQueue(dir).length, 1)
 })
 
 test('flush: the kill switch purges the queue too, same as consent being off', async () => {
@@ -218,7 +318,7 @@ test('flush: the kill switch purges the queue too, same as consent being off', a
     enqueue(dir, validEvent())
     const { transport } = fakeTransport('ok')
 
-    await flush(dir, 'anon', transport)
+    await flush(dir, () => 'anon', transport)
 
     assert.equal(readQueue(dir).length, 0)
   } finally {

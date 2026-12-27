@@ -17,7 +17,7 @@ async function flushWithThrowingUpload(message: string): Promise<string[]> {
   assert.equal(enqueue(dir, queuedEvent()), true)
   const log = captureDaemonLog()
   try {
-    await flush(dir, 'full', async () => {
+    await flush(dir, () => 'full', async () => {
       throw new Error(message)
     })
   } finally {

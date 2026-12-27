@@ -71,7 +71,10 @@ function harness(busy: 'download' | 'build' | null) {
       currentOpts: () => null,
       stopAndWait: async () => { live.stops++; await live.stopping },
     },
-    provision: { get: () => ({ active: busy === 'download', phase: 'idle', backend: '', pct: 0, part: 1, parts: 1, error: null }) },
+    provision: {
+      get: () => ({ active: busy === 'download', phase: 'idle', backend: '', pct: 0, part: 1, parts: 1, error: null }),
+      clearFailureOf: () => {},
+    },
     build,
     modelRouter: { poolEngineIds: () => new Set<string>(), stopPoolSlotsOnEngine: async () => {} },
     registry: {

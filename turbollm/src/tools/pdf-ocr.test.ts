@@ -10,6 +10,8 @@ import { scannedPdf } from '../test-support/scanned-pdf'
 import { imageToGrayPng } from './pdf-ocr'
 import { loadOcrLangData, ocrCacheDir, OCR_LANG_SHA256, OCR_LANG_URL } from './pdf-ocr-lang'
 import { extractPdfText } from './pdf-text'
+import { parsePdfPages } from './pdf-text-extract'
+import { pathToFileURL } from 'node:url'
 
 // GitHub #312: scanned PDFs have no text layer, so fetch_url used to return nothing for exactly
 // the documents people most often need read. Pages with no text now fall back to OCR
@@ -160,4 +162,89 @@ test('extractPdfText: a text PDF with one blank page keeps its text when OCR is 
 
 test('ocrCacheDir: follows the data dir it is given', () => {
   assert.equal(ocrCacheDir('/data/tl'), join('/data/tl', 'ocr'))
+})
+
+/** An image-only PDF of `count` pages, each painting its own small gray scan. */
+function scannedPages(count: number): Uint8Array {
+  const pixels = '\xff'.repeat(60 * 40)
+  const content = 'q 300 0 0 200 0 0 cm /I Do Q'
+  const image = `<< /Type /XObject /Subtype /Image /Width 60 /Height 40 /ColorSpace /DeviceGray /BitsPerComponent 8 /Length ${pixels.length} >>\nstream\n${pixels}\nendstream`
+  const page = (i: number) =>
+    `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] /Contents 3 0 R /Resources << /XObject << /I ${4 + i} 0 R >> >> >>`
+  const objs = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    `<< /Type /Pages /Kids [${Array.from({ length: count }, (_, i) => `${4 + count + i} 0 R`).join(' ')}] /Count ${count} >>`,
+    `<< /Length ${content.length} >>\nstream\n${content}\nendstream`,
+    ...Array.from({ length: count }, () => image),
+    ...Array.from({ length: count }, (_, i) => page(i)),
+  ]
+  let out = '%PDF-1.4\n'
+  const offs: number[] = []
+  objs.forEach((o, i) => { offs.push(out.length); out += `${i + 1} 0 obj\n${o}\nendobj\n` })
+  const xref = out.length
+  out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n` + offs.map((o) => `${String(o).padStart(10, '0')} 00000 n \n`).join('')
+  out += `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`
+  return new Uint8Array(Buffer.from(out, 'latin1'))
+}
+
+// OCR blocks the worker thread, so the host's watchdog can only kill it, and every page already read went with it.
+test('parsePdfPages: no OCR page starts after the deadline, and the pages already read are kept', async () => {
+  let clock = 0
+  const createEngine = async () => ({ recognize: () => `scan ${(clock += 10) / 10}`, dispose() {} })
+  const result = await parsePdfPages(scannedPages(3), new Uint8Array([0]), { deadline: 15, now: () => clock, createEngine })
+  assert.deepEqual(result?.ocrPages, [1, 2])
+  assert.deepEqual(result?.skippedPages, [3])
+  assert.equal(result?.text, 'scan 1\nscan 2')
+})
+
+test('extractPdfText: the worker gets a deadline that leaves time before the watchdog', async () => {
+  const worker = join(tmpDir('ocr-deadline-'), 'echo-worker.mjs')
+  await writeFile(worker, "import { parentPort, workerData } from 'node:worker_threads'\nparentPort.postMessage({ text: String(workerData.deadline - Date.now()) })\n")
+  const outcome = await extractPdfText(new Uint8Array(dummyPdf), { workerPath: pathToFileURL(worker), timeoutMs: 20_000 })
+  assert.equal(outcome.kind, 'text')
+  const left = outcome.kind === 'text' ? Number(outcome.text) : NaN
+  assert.ok(left > 5_000 && left <= 15_000, `the worker had ${left} ms`)
+})
+
+
+/** A PDF of `count` pages that all paint the same image object. */
+function sharedImagePages(count: number, image: string): Uint8Array {
+  const content = 'q 300 0 0 200 0 0 cm /I Do Q'
+  const page = '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] /Contents 3 0 R /Resources << /XObject << /I 4 0 R >> >> >>'
+  const objs = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    `<< /Type /Pages /Kids [${Array.from({ length: count }, (_, i) => `${5 + i} 0 R`).join(' ')}] /Count ${count} >>`,
+    `<< /Length ${content.length} >>\nstream\n${content}\nendstream`,
+    image,
+    ...Array.from({ length: count }, () => page),
+  ]
+  let out = '%PDF-1.4\n'
+  const offs: number[] = []
+  objs.forEach((o, i) => { offs.push(out.length); out += `${i + 1} 0 obj\n${o}\nendobj\n` })
+  const xref = out.length
+  out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n` + offs.map((o) => `${String(o).padStart(10, '0')} 00000 n \n`).join('')
+  out += `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`
+  return new Uint8Array(Buffer.from(out, 'latin1'))
+}
+
+function imageObject(filter: string, bits: number, data: string): string {
+  return `<< /Type /XObject /Subtype /Image /Width 64 /Height 64 /ColorSpace /DeviceGray /BitsPerComponent ${bits}${filter} /Length ${data.length} >>\nstream\n${data}\nendstream`
+}
+
+const countingEngine = async () => ({ recognize: () => 'scan', dispose() {} })
+
+// Black-and-white office scans and faxes are CCITT compressed, which pdfjs decodes with a WASM file it has to be told
+// where to find. In Group 4 an all-white line under an all-white line is the single bit 1.
+test('parsePdfPages: a CCITT (fax) scan reaches OCR', async () => {
+  const fax = '\xff'.repeat(8) + '\x00\x10\x01'
+  const image = imageObject(' /Filter /CCITTFaxDecode /DecodeParms << /K -1 /Columns 64 /Rows 64 >>', 1, fax)
+  const result = await parsePdfPages(sharedImagePages(1, image), new Uint8Array([0]), { createEngine: countingEngine })
+  assert.deepEqual(result?.ocrPages, [1])
+})
+
+// pdfjs moves an image used on several pages out of the page's own objects.
+test('parsePdfPages: one image painted on several pages is read on each of them', async () => {
+  const image = imageObject('', 8, '\xff'.repeat(64 * 64))
+  const result = await parsePdfPages(sharedImagePages(4, image), new Uint8Array([0]), { createEngine: countingEngine })
+  assert.deepEqual(result?.ocrPages, [1, 2, 3, 4])
 })

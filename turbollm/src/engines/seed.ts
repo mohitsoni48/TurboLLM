@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import type { Registry } from './registry'
 import type { ConfigStore } from '../config/config'
 import type { ProvisionState } from './provision-state'
-import { amdApuOnly, getSysInfo, primaryVendor } from '../sysinfo/sysinfo'
+import { amdApuOnly, getSysInfo, primaryVendor, type SysInfo } from '../sysinfo/sysinfo'
 import { LLAMA_BUILD, fallbackChain, provisionBackend, recommendBackendId, type BackendId, type ProvisionProgress } from './download'
 import { blocksEveryBuild } from './host-deps'
 import { ProbeError } from './probe'
@@ -42,27 +42,11 @@ export async function seedDefaultEngines(
 
   const tag = LLAMA_BUILD
   const sys = getSysInfo()
-  const vendor = primaryVendor(sys)
-  const hasGpu = sys.gpus.length > 0
-
-  // Escape hatch for environments where live GPU detection can't see the real
-  // target hardware — the main case is pre-baking a Docker image at build time
-  // (deploy/runpod/Dockerfile): `docker build` never has GPU passthrough, so
-  // detection always reports "no GPU" and would otherwise always pre-bake the
-  // CPU backend even for an image explicitly built for an NVIDIA GPU box.
-  const forced = process.env.TURBOLLM_SEED_BACKEND as BackendId | undefined
 
   let chain: Awaited<ReturnType<typeof fallbackChain>>
   try {
-    const recommended = forced && VALID_BACKENDS.includes(forced)
-      ? forced
-      : recommendBackendId(vendor, hasGpu, tag, amdApuOnly(sys))
-    chain = fallbackChain(recommended, tag)
-    if (forced) {
-      console.log(`seed: TURBOLLM_SEED_BACKEND=${forced} → backend ${recommended} (skipping live GPU detection)`)
-    } else {
-      console.log(`seed: detected GPU vendor=${vendor} (${sys.gpus.map((g) => g.name).join(', ') || 'none'}) → backend ${recommended}`)
-    }
+    chain = fallbackChain(seedBackendId(sys), tag)
+    console.log(seedChoiceLine(sys))
   } catch (e) {
     console.warn(`seed: ${e instanceof Error ? e.message : e}`)
     return
@@ -113,6 +97,30 @@ export async function seedDefaultEngines(
       : `Could not download a default engine.${lastError ? ` [${lastError}]` : ' Check your connection or add one manually.'}`,
   )
   console.warn('seed: could not provision a default engine — add one manually in Settings.')
+}
+
+/** The backend the first-run seed tries first: the one recommended for this hardware, unless TURBOLLM_SEED_BACKEND sets
+ *  it. */
+export function seedBackendId(sys: SysInfo): BackendId {
+  return forcedSeedBackend() ?? recommendBackendId(primaryVendor(sys), sys.gpus.length > 0, LLAMA_BUILD, amdApuOnly(sys))
+}
+
+/** What the seed logs about that choice. */
+export function seedChoiceLine(sys: SysInfo): string {
+  const backend = seedBackendId(sys)
+  const requested = process.env.TURBOLLM_SEED_BACKEND
+  if (forcedSeedBackend()) return `seed: TURBOLLM_SEED_BACKEND=${requested} → backend ${backend} (skipping live GPU detection)`
+  const ignored = requested ? `ignoring TURBOLLM_SEED_BACKEND=${requested}, not one of ${VALID_BACKENDS.join(', ')}; ` : ''
+  const gpus = sys.gpus.map((g) => g.name).join(', ') || 'none'
+  return `seed: ${ignored}detected GPU vendor=${primaryVendor(sys)} (${gpus}) → backend ${backend}`
+}
+
+/** Escape hatch for environments where live GPU detection can't see the real target hardware — the main case is
+ *  pre-baking a Docker image at build time (deploy/runpod/Dockerfile): `docker build` never has GPU passthrough, so
+ *  detection always reports "no GPU" and would otherwise always pre-bake the CPU backend even for an image explicitly
+ *  built for an NVIDIA GPU box. */
+function forcedSeedBackend(): BackendId | undefined {
+  return VALID_BACKENDS.find((id) => id === process.env.TURBOLLM_SEED_BACKEND)
 }
 
 /** The packaged Android app imports models into `<HOME>/models` (TurboLLM-Android ModelImport.kt; HOME is the app's

@@ -2,6 +2,7 @@
 // /api/v1/status so the web UI can show a download/extract progress bar.
 // Single in-process holder; provisioning runs once at startup.
 
+import type { EngineRunKind } from '../contract/status'
 import { emitInvalidation } from '../events/bus'
 import { classifyProvisionFailure } from '../telemetry/classify'
 import type { PROVISION_FAIL_REASONS, PROVISION_TRIGGERS } from '../telemetry/core/enums'
@@ -21,6 +22,21 @@ export interface ProvisionStatus {
    *  dismissed failure to it, since a retry can fail the same way between two of its 2 s status polls, which then
    *  never see it running. */
   startedAt: number
+  /** What kind of run this is, kept on its failure; absent when idle or not known. */
+  runKind?: EngineRunKind
+}
+
+/** The kind of run a trigger tells on its own. `runtime_env` covers installs and updates: see startRuntimeEnv. */
+const RUN_KIND_OF_TRIGGER: Partial<Record<ProvisionTrigger, EngineRunKind>> = {
+  seed: 'seed',
+  user_install: 'install',
+  user_update: 'update',
+  auto_update: 'update',
+}
+
+/** Starts the run of an engine that installs and updates through one route (the uv/pip ones), saying which it is. */
+export function startRuntimeEnv(provision: Pick<ProvisionState, 'start'>, engine: string, upgrade: boolean): void {
+  provision.start(engine, 'runtime_env', upgrade ? 'update' : 'install')
 }
 
 /** The keys a run's start and end stand for: the status bar, and the engine list a finished install changes. */
@@ -29,8 +45,10 @@ const SETTLED_KEYS = ['status', 'engines'] as const
 /** How finely download progress is announced: once per tenth, not per chunk. */
 const PROGRESS_STEPS = 10
 
+const IDLE: ProvisionStatus = { active: false, phase: 'idle', backend: '', pct: 0, part: 1, parts: 1, error: null, startedAt: 0 }
+
 export class ProvisionState {
-  private s: ProvisionStatus = { active: false, phase: 'idle', backend: '', pct: 0, part: 1, parts: 1, error: null, startedAt: 0 }
+  private s: ProvisionStatus = { ...IDLE }
 
   /** @param announce Where changes are announced; the daemon's invalidation bus by default. */
   constructor(private readonly announce: (key: string) => void = emitInvalidation) {}
@@ -57,10 +75,10 @@ export class ProvisionState {
     return this.starts
   }
 
-  start(backend: string, trigger: ProvisionTrigger = 'user_install'): void {
+  start(backend: string, trigger: ProvisionTrigger = 'user_install', runKind = RUN_KIND_OF_TRIGGER[trigger]): void {
     this.starts++
     this.trigger = trigger
-    this.s = { active: true, phase: 'downloading', backend, pct: 0, part: 1, parts: 1, error: null, startedAt: Date.now() }
+    this.s = { active: true, phase: 'downloading', backend, pct: 0, part: 1, parts: 1, error: null, startedAt: Date.now(), runKind }
     this.announceSettled()
   }
 
@@ -93,16 +111,26 @@ export class ProvisionState {
 
   done(): void {
     const trigger = this.trigger
-    this.s = { active: false, phase: 'idle', backend: '', pct: 0, part: 1, parts: 1, error: null, startedAt: 0 }
+    this.s = { ...IDLE }
     this.announceSettled()
     this.settle(true, trigger)
   }
 
   fail(error: string): void {
     const trigger = this.trigger
-    this.s = { active: false, phase: 'error', backend: this.s.backend, pct: 0, part: 1, parts: 1, error, startedAt: this.s.startedAt }
+    this.s = { active: false, phase: 'error', backend: this.s.backend, pct: 0, part: 1, parts: 1, error, startedAt: this.s.startedAt, runKind: this.s.runKind }
     this.announceSettled()
     this.settle(false, trigger, classifyProvisionFailure(error))
+  }
+
+  /** Forgets a failed install of `backend`, or a failed first-run seed, once that backend turned out to be installed
+   *  already: no run starts then, so the failure stayed on /status over a working engine. */
+  clearFailureOf(backend: string): void {
+    const { phase, runKind } = this.s
+    if (phase !== 'error') return
+    if (runKind !== 'seed' && !(runKind === 'install' && this.s.backend === backend)) return
+    this.s = { ...IDLE }
+    this.announceSettled()
   }
 
   private settle(ok: boolean, trigger: ProvisionTrigger, failReason?: ProvisionFailReason): void {

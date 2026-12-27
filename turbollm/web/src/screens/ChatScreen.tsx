@@ -80,6 +80,8 @@ import { ModelLoadMenu } from '../components/ModelLoadMenu'
 import { useLinks, useLinkStatus, useRemoteModels } from '../lib/link-queries'
 import { describeRemoteHost, findRemoteChoice, selectModel } from '../lib/remote-models'
 import { chatModelsForPicker, isChatModel } from '../lib/model-kind'
+import { EmptyChatPrompt } from './EmptyChatPrompt'
+import { GithubLinkHint } from '../components/GithubLinkHint'
 import { ModelDetailDialog } from './models/ModelDetailDialog'
 import { ConversationSettingsDialog, type ConversationSettingsDraft } from './chat/ConversationSettingsDialog'
 import { useUiStore } from '../stores/ui'
@@ -1111,7 +1113,7 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
       const textAttachmentNames = textAttachments.map((a) => a.file.name)
       speakNextReplyIn.current = speakReply ? convId : null
       armPureVoice(pureVoice ? convId : null)
-      const { started, aborted } = await session.send(convId, { text, images, audio, replyAudio, docContext, textAttachmentNames, ...(pureVoice ? { streamAudio: true } : {}), ...(voiceTurn ? { voice: true } : {}) }, turnSettings)
+      const { started, aborted } = await session.send(convId, { text, images, audio, replyAudio, docContext, textAttachmentNames, ...(pureVoice ? { streamAudio: true } : {}), ...(voiceTurn ? { voice: true } : {}) }, turnSettings, () => track('chat', 'send_message'))
       // The session toasts the error itself and never rethrows. An abort is the user (or Eject)
       // stopping it, not a refusal.
       if (!started && !aborted) restoreComposer()
@@ -1809,9 +1811,10 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
                           </button>
                         ))}
                       </div>
+                      <GithubLinkHint />
                     </>
                   ) : (
-                    <p className="text-[14px] text-muted">{scopedTokenLimited ? 'Load a model on the host to begin' : 'Select a model above to begin'}</p>
+                    <EmptyChatPrompt scopedTokenLimited={scopedTokenLimited} />
                   )}
                 </div>
               )}
@@ -2119,7 +2122,7 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
                         {voice.phase === 'recording' ? <Square size={14} /> : <Mic size={15} />}
                       </Button>
                     )}
-                    <Button size="icon" className={composerEmpty ? 'hidden sm:inline-flex' : undefined} onClick={() => { track('chat', 'send_message'); void send() }} data-testid="chat.composer.send" disabled={(!ready && !commands.forcedCommand(input.trim())) || composerEmpty || !!editingId || mut.compact.isPending || commands.pendingSend} aria-label="Send">
+                    <Button size="icon" className={composerEmpty ? 'hidden sm:inline-flex' : undefined} onClick={() => void send()} data-testid="chat.composer.send" disabled={(!ready && !commands.forcedCommand(input.trim())) || composerEmpty || !!editingId || mut.compact.isPending || commands.pendingSend} aria-label="Send">
                       <SendHorizontal size={15} />
                     </Button>
                   </>

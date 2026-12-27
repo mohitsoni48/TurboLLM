@@ -7,9 +7,11 @@
 // dev/tsx (.ts) and the built package (.js) alike. tsup.config.ts gives this file its own
 // build entry for exactly that reason.
 //
-// Nothing in here may touch the network, the filesystem, or the daemon's state: bytes in,
-// text out.
+// Nothing in here may touch the network or the daemon's state: bytes in, text out. The only
+// files read are pdfjs's own image decoders.
 
+import { createRequire } from 'node:module'
+import { dirname, join } from 'node:path'
 import { getDocument, OPS } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import { createOcrEngine, OCR_MAX_PIXELS, type OcrEngine, type OcrImage } from './pdf-ocr.js'
 
@@ -21,6 +23,13 @@ export const PDF_MAX_PAGES = 40
  *  inside the host's 20 s watchdog; pages past it are named in the result, not silently dropped.
  *  The host (pdf-text.ts) does not need this value. */
 export const PDF_OCR_MAX_PAGES = 10
+
+/** Where pdfjs finds the WASM decoders for CCITT (fax), JBIG2 and JPEG 2000 images; without it such a scan has no
+ *  image to OCR. It joins file names onto this, so it needs forward slashes and the trailing one. */
+function pdfjsWasmDir(): string {
+  const pdfjsRoot = dirname(createRequire(import.meta.url).resolve('pdfjs-dist/package.json'))
+  return `${join(pdfjsRoot, 'wasm').replaceAll('\\', '/')}/`
+}
 
 export interface PdfPagesResult {
   /** The document text: text-layer pages, plus OCR'd scanned pages when language data was given. */
@@ -43,8 +52,10 @@ async function largestPageImage(page: Awaited<ReturnType<Awaited<ReturnType<type
     if (typeof id !== 'string') continue
     const img = await new Promise<OcrImage | null>((resolve) => {
       const timer = setTimeout(() => resolve(null), 5_000)
-      // objs.get calls back once the image is decoded; a missing object would never call back.
-      ;(page.objs as { get(id: string, cb: (v: OcrImage | null) => void): void }).get(id, (v) => {
+      // pdfjs keeps an image used on several pages with the document's objects, under a `g_` id.
+      const store = id.startsWith('g_') ? page.commonObjs : page.objs
+      // get calls back once the image is decoded; a missing object would never call back.
+      ;(store as { get(id: string, cb: (v: OcrImage | null) => void): void }).get(id, (v) => {
         clearTimeout(timer)
         resolve(v)
       })
@@ -55,6 +66,15 @@ async function largestPageImage(page: Awaited<ReturnType<Awaited<ReturnType<type
   return best
 }
 
+export interface OcrLimits {
+  /** Epoch ms after which no further page is OCR'd. OCR blocks the worker thread, so the host's watchdog can only kill
+   *  it, and every page already read is lost; stopping first keeps them. */
+  deadline?: number
+  /** Tests replace the engine and the clock. */
+  createEngine?: typeof createOcrEngine
+  now?: () => number
+}
+
 /** The text of the first PDF_MAX_PAGES pages, or null when the bytes are not a readable PDF
  *  (truncated by the byte cap, encrypted, corrupt, not a PDF at all). Never throws: a tool
  *  result must stay a string the model can use.
@@ -62,7 +82,8 @@ async function largestPageImage(page: Awaited<ReturnType<Awaited<ReturnType<type
  *  A page with no text layer is a scan. With `langData` (the English Tesseract model) its
  *  embedded image is OCR'd, up to PDF_OCR_MAX_PAGES pages; without it the page is only
  *  reported in blankPages so the host can fetch the model and ask again. */
-export async function parsePdfPages(data: Uint8Array, langData?: Uint8Array): Promise<PdfPagesResult | null> {
+export async function parsePdfPages(data: Uint8Array, langData?: Uint8Array, limits: OcrLimits = {}): Promise<PdfPagesResult | null> {
+  const { deadline = Infinity, createEngine = createOcrEngine, now = Date.now } = limits
   let engine: OcrEngine | null = null
   try {
     // pdfjs takes ownership of the bytes it is given (the buffer is detached afterwards). The
@@ -79,6 +100,7 @@ export async function parsePdfPages(data: Uint8Array, langData?: Uint8Array): Pr
       // pdfjs skips an image above this many pixels BEFORE decoding it; the cap checked later in the OCR step
       // would only apply after the memory was already spent (decoded images sit outside the worker's heap limit).
       maxImageSize: OCR_MAX_PIXELS,
+      wasmUrl: pdfjsWasmDir(),
     } as Parameters<typeof getDocument>[0])
     const doc = await loadingTask.promise
     try {
@@ -100,12 +122,12 @@ export async function parsePdfPages(data: Uint8Array, langData?: Uint8Array): Pr
         }
         blankPages.push(p)
         if (!langData) continue
-        if (ocrPages.length + skippedPages.length >= PDF_OCR_MAX_PAGES) {
+        if (ocrPages.length + skippedPages.length >= PDF_OCR_MAX_PAGES || now() >= deadline) {
           skippedPages.push(p)
           continue
         }
         const image = await largestPageImage(page)
-        if (image && !engine) engine = await createOcrEngine(langData)
+        if (image && !engine) engine = await createEngine(langData)
         const recognised = image && engine ? engine.recognize(image) : null
         if (recognised) {
           parts.push(recognised)

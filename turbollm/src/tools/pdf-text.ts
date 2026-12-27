@@ -34,6 +34,9 @@ export function isPdfResponse(contentType: string, url: string): boolean {
  *  that sends pdfjs into quadratic or looping work, which no byte or page cap can bound. */
 export const PDF_PARSE_TIMEOUT_MS = 20_000
 
+/** Share of the watchdog after which the worker starts no new OCR page. The rest is for the page in hand and the reply. */
+const OCR_DEADLINE_SHARE = 0.75
+
 /** Parses allowed in flight at once. Each worker is a real OS thread plus pdfjs's allocation
  *  footprint; run_code caps its (lighter) workers at 4, PDFs get fewer for the same reason. */
 export const PDF_MAX_CONCURRENT_WORKERS = 2
@@ -118,7 +121,7 @@ async function runPdfWorker(
   if (langData) transfer.push(langData.buffer as ArrayBuffer)
   try {
     worker = new Worker(workerPath, {
-      workerData: { data: owned, langData },
+      workerData: { data: owned, langData, deadline: Date.now() + Math.floor(timeoutMs * OCR_DEADLINE_SHARE) },
       transferList: transfer,
       // 10 MB in, and a heap ceiling that lets pdfjs work while keeping a runaway document
       // from growing the JS heap without limit. External (ArrayBuffer) memory is NOT covered

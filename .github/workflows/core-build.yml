@@ -2,8 +2,9 @@ name: Core build
 
 # Builds, lints and tests the Rust core (turbollm/core) and uploads every binary the daemon, the Android library and
 # the npm platform packages are made from (rust-core arch 2.7, artifacts 5.7). Reusable only: ci.yml calls it on every
-# PR with `pr_checks: true` (the Rust checks and the three binaries its test jobs load), release-rehearsal.yml calls it
-# in full on a release branch, and npm-publish.yml calls it with `release: true` at the release tag. Its structure is pinned by
+# PR with `pr_checks: true` (the Rust checks and the Linux and Windows binaries its test jobs load) and once more with
+# `macos_only: true` (the macOS binary alone), release-rehearsal.yml calls it in full on a release branch, and
+# npm-publish.yml calls it with `release: true` at the release tag. Its structure is pinned by
 # turbollm/core/scripts/workflows.test.ts; the target matrix must equal turbollm/core/scripts/targets.mjs.
 #
 # CI sets CI=true, so a missing GGUF corpus slice FAILS the golden tests (Rust, napi, JVM and on-device): every job that
@@ -30,6 +31,12 @@ on:
           Build only what a PR's checks need: the Rust checks and the addons ci.yml's test jobs load
           (targets.mjs PR_CHECK_TARGETS). The other addon targets, the nodejs-mobile addon, the Android library and the
           emulator run in the release rehearsal and at the tag. A new RustSec advisory only warns.
+        type: boolean
+        default: false
+      macos_only:
+        description: >-
+          With pr_checks: build only the macOS addon the PR checks load (targets.mjs MACOS_PR_CHECK_TARGETS), without
+          the Rust checks. pr_checks alone builds no macOS addon.
         type: boolean
         default: false
 
@@ -76,10 +83,11 @@ jobs:
 
       - name: Pick the addon targets
         id: matrix
-        run: node turbollm/core/scripts/ci-matrix.mjs ${{ inputs.pr_checks && '--pr-checks' || '' }} >> "$GITHUB_OUTPUT"
+        run: node turbollm/core/scripts/ci-matrix.mjs ${{ inputs.macos_only && '--pr-checks-macos' || inputs.pr_checks && '--pr-checks' || '' }} >> "$GITHUB_OUTPUT"
 
   rust-checks:
     name: Core (Rust checks)
+    if: ${{ !inputs.macos_only }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:

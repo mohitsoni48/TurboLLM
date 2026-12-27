@@ -70,12 +70,19 @@ export function hostPathScrubber(roots: HostRoot[], platform: NodeJS.Platform = 
   // alone; a slash may come before it (\\?\C:\Users\dev). Followed by anything but a letter, digit or underscore: a
   // path at the end of a sentence ("in C:\Users\dev.") is still a path, and a rarer `/home/dev-old` becoming `~-old`
   // shows nothing it should not.
-  // `\p{...}` is fine here although daemon code avoids it (0ea15c72: Android's embedded Node has no full ICU and cannot
-  // parse it): this pattern is built only when a sandbox starts, and the sandbox never starts on Android
-  // (gate.ts sandboxSupported). An ASCII-only class would be wrong where it does run: a path in curly quotes,
-  // “/home/dev”, would no longer be hidden.
-  const pattern = new RegExp(`(?<![\\p{L}\\p{N}_.-])(?:${forms.map(escapeRegExp).join('|')})(?![\\p{L}\\p{N}_])`, win ? 'giu' : 'gu')
+  const pattern = wholePathPattern(forms.map(escapeRegExp).join('|'), win ? 'giu' : 'gu')
   return (text) => text.replace(pattern, (found) => by.get(key(found)) ?? found)
+}
+
+/** Unicode-aware, so `/home/dev` is not taken out of `/home/devé`. Android's embedded Node has no full ICU and
+ *  rejects \p{...}: it must be built inside a try (the Android release check enforces that), with ASCII boundaries
+ *  as the fallback. */
+function wholePathPattern(alternation: string, flags: string): RegExp {
+  try {
+    return new RegExp(`(?<![\\p{L}\\p{N}_.-])(?:${alternation})(?![\\p{L}\\p{N}_])`, flags)
+  } catch {
+    return new RegExp(`(?<![A-Za-z0-9_.-])(?:${alternation})(?![A-Za-z0-9_])`, flags)
+  }
 }
 
 /** How many folders down `path` is, a Windows drive not counted: `/home/dev` and `C:\Users\dev` are 2. */

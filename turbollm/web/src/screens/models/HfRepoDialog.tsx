@@ -26,6 +26,7 @@ import { useLinks, useRemoteDownloadActions } from '../../lib/link-queries'
 import { DownloadTargetMenu } from '../../components/fleet'
 import { describeRemoteFailure } from '../../lib/remote-failure'
 import type { FitVerdict, HfCheckpoint, HfRepoDetail, HfRepoFile } from '../../lib/types'
+import { isSpeculativeCompanion } from '../../lib/companion-file'
 import { downloadSubdir } from '../../lib/download-subdir'
 import { sayIfAlreadyListed } from '../../lib/download-listed'
 import { fitBudgetMb, gpuBudgetMb } from '../../lib/vram'
@@ -191,16 +192,18 @@ export function HfRepoContent({
       if (repoChanged) setSelected((android && soleAnyDeviceBundle(ggufs)) || '')
       return
     }
-    const fits = ggufs.filter((f) => fileFit(f.sizeBytes, vramMb) === 'fits')
-    const pool = fits.length > 0 ? fits : ggufs
+    const chatModels = ggufs.filter((f) => !isSpeculativeCompanion(f.name))
+    const fits = chatModels.filter((f) => fileFit(f.sizeBytes, vramMb) === 'fits')
+    const pool = fits.length > 0 ? fits : chatModels
     const sizeDir = fits.length > 0 ? 1 : -1
-    const best = [...pool].sort((a, b) => {
+    // Undefined in a repo that holds only companions: nothing is selected until the user picks one.
+    const best: HfRepoFile | undefined = [...pool].sort((a, b) => {
       if (b.sizeBytes !== a.sizeBytes) return (b.sizeBytes - a.sizeBytes) * sizeDir
       const aK = /q\d_k/i.test(a.quant) ? 0 : 1
       const bK = /q\d_k/i.test(b.quant) ? 0 : 1
       return aK - bK
     })[0]
-    setSelected((cur) => (userPicked.current && ggufs.some((f) => f.name === cur) ? cur : best.name))
+    setSelected((cur) => (userPicked.current && ggufs.some((f) => f.name === cur) ? cur : (best?.name ?? '')))
   }, [detail, vramMb, isLitertlm, android, preselectFile])
 
   // Quant options sorted by size (smallest → largest) so the listing reads in a
@@ -565,6 +568,7 @@ function QuantDropdown({
               {selectedFile.parts > 1 ? ` · ${selectedFile.parts} parts` : ''}
               {selectedFile.downloaded ? ' · Downloaded' : ''}
             </span>
+            <CompanionNote file={selectedFile} />
           </span>
         ) : (
           <span className="text-faint">{files.some((f) => f.litertlm) ? 'Select a variant…' : 'Select a quant…'}</span>
@@ -604,6 +608,7 @@ function QuantItem({ file: f, vramMb, onSelect }: { file: HfRepoFile; vramMb: nu
           {pickerLabel(f)} · {fmtSize(f.sizeBytes)}
           {f.parts > 1 ? ` · ${f.parts} parts` : ''}
         </span>
+        <CompanionNote file={f} />
       </span>
       {f.downloaded && (
         <span className="shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium" style={{ color: 'var(--ok)', background: 'color-mix(in srgb, var(--ok) 15%, transparent)' }}>
@@ -612,6 +617,12 @@ function QuantItem({ file: f, vramMb, onSelect }: { file: HfRepoFile; vramMb: nu
       )}
     </DropdownMenuItem>
   )
+}
+
+/** Says that a speculative-decoding companion cannot chat on its own; nothing for any other file. */
+function CompanionNote({ file }: { file: HfRepoFile }) {
+  if (file.litertlm || !isSpeculativeCompanion(file.name)) return null
+  return <span className="shrink-0 text-[11px] text-faint">Not a chat model</span>
 }
 
 /** How one row of the picker reads: a GGUF by its quant, a `.litertlm` bundle by its

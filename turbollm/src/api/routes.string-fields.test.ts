@@ -7,8 +7,7 @@ import { registerApi } from './routes'
 import { defaultConfig } from '../config/config'
 import type { Deps } from '../deps'
 
-function mkApp() {
-  const cfg = defaultConfig()
+function mkApp(cfg = defaultConfig()) {
   const app = new Hono()
   const d = {
     version: 'test',
@@ -48,9 +47,25 @@ const CASES: Array<[method: string, path: string, field: string]> = [
 /** Routes that read the field with `!== undefined` and then call .trim() on it, so null crashed too. */
 const NULL_CASES: Array<[method: string, path: string, field: string]> = [
   ['PUT', '/api/v1/mcp/servers/x', 'name'],
+  ['PUT', '/api/v1/mcp/servers/x', 'command'],
+  ['PUT', '/api/v1/mcp/servers/x', 'url'],
   ['PUT', '/api/v1/engines/x', 'sourceRepo'],
   ['PUT', '/api/v1/engines/x', 'sourceBranch'],
 ]
+
+// A PUT with a null must change nothing. `url: null` also deleted the stored API key, because a null URL has no origin
+// that can match the old one.
+test('a null url, command or transport in an MCP server update is a 400 and keeps the stored server', async () => {
+  const cfg = defaultConfig()
+  const stored = { id: 'x', name: 'remote', transport: 'sse' as const, enabled: false, url: 'https://mcp.example.com/sse', apiKey: 'test-key' }
+  cfg.mcp.servers = [{ ...stored }]
+  const app = mkApp(cfg)
+  for (const patch of [{ url: null }, { command: null }, { transport: null }]) {
+    const res = await app.request('/api/v1/mcp/servers/x', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(patch) })
+    assert.equal(res.status, 400, `${JSON.stringify(patch)} gave ${res.status}`)
+    assert.deepEqual(cfg.mcp.servers, [stored], JSON.stringify(patch))
+  }
+})
 
 test('a non-string value in a string field gets a JSON 400, not a bare 500', async () => {
   const app = mkApp()

@@ -59,11 +59,13 @@ export function registerMcpRoutes(app: Hono, d: Deps): void {
       return err(c, 403, 'forbidden', 'Editing an MCP server requires a valid API key from a non-host device.')
     const id = c.req.param('id')
     const b = await body<Partial<McpServer>>(c)
-    const badField = stringFieldRefusal(c, b, 'name', 'command', 'url') ?? stringFieldRefusalNoNull(c, b, 'name')
+    // NoNull: this route writes every field that is not undefined, so a null was saved over the stored value, and
+    // `url: null` also dropped the stored apiKey (a null URL matches no origin).
+    const badField = stringFieldRefusalNoNull(c, b, 'name', 'command', 'url')
     if (badField) return badField
     const cfg = d.store.snapshot()
     if (!cfg.mcp.servers.some((s) => s.id === id)) return err(c, 404, 'not_found', 'MCP server not found.')
-    if (b.transport && b.transport !== 'stdio' && b.transport !== 'sse') return err(c, 400, 'invalid_config_value', 'transport must be stdio or sse.')
+    if (b.transport !== undefined && b.transport !== 'stdio' && b.transport !== 'sse') return err(c, 400, 'invalid_config_value', 'transport must be stdio or sse.')
     if (b.url && !/^https?:\/\//i.test(b.url)) return err(c, 400, 'invalid_config_value', 'url must be an http(s):// address.')
     d.store.update((c2) => {
       const s = c2.mcp.servers.find((x) => x.id === id)!
