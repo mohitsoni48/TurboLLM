@@ -17,8 +17,8 @@ export interface Scan {
   next: number
 }
 
-/** How a control is named. The scan that judges a field and the pass that covers it in pictures both read it here,
- *  so a field judged sensitive is always covered. */
+/** How the scan names a control for the model and the record. What is risky or sensitive is judged from the
+ *  browser's own view of the element as well (risk.ts). */
 export function pageNaming() {
   const clean = (text: unknown) => String(text ?? '').replace(/\s+/g, ' ').trim().slice(0, 200)
   const labelledBy = (el: any) => String(el.getAttribute('aria-labelledby') ?? '').split(/\s+/)
@@ -164,50 +164,4 @@ export function chooseOption(this: any, wanted: string): boolean {
   this.dispatchEvent(new g.Event('input', { bubbles: true }))
   this.dispatchEvent(new g.Event('change', { bubbles: true }))
   return true
-}
-
-export interface FieldMark {
-  type: string
-  autocomplete: string
-  label: string
-}
-
-/** Every text-like control of the document, open shadow roots included, remembered for hideFields. */
-export function listFields({ fieldName }: PageNaming): FieldMark[] {
-  const g = globalThis as any
-  const fields: any[] = []
-  const walk = (root: any) => {
-    for (const el of root.querySelectorAll('*')) {
-      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName) || el.isContentEditable) fields.push(el)
-      if (el.shadowRoot) walk(el.shadowRoot)
-    }
-  }
-  walk(g.document)
-  g.__turbollmFields = fields
-  return fields.map((el) => ({
-    type: String(el.type ?? ''),
-    autocomplete: String(el.getAttribute('autocomplete') ?? ''),
-    label: fieldName(el),
-  }))
-}
-
-/** Makes the listed fields invisible until showFields: nothing of them reaches a picture. */
-export function hideFields(indexes: number[]): void {
-  const g = globalThis as any
-  g.__turbollmHidden = indexes.map((i) => {
-    const el = g.__turbollmFields[i]
-    const style = el.getAttribute('style')
-    el.style.setProperty('transition', 'none', 'important')
-    el.style.setProperty('visibility', 'hidden', 'important')
-    return { el, style }
-  })
-}
-
-export function showFields(): void {
-  const g = globalThis as any
-  for (const { el, style } of g.__turbollmHidden ?? []) {
-    if (style === null) el.removeAttribute('style')
-    else el.setAttribute('style', style)
-  }
-  g.__turbollmHidden = []
 }

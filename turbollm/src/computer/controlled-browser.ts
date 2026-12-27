@@ -4,21 +4,26 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import type { Browser, KeyInput } from 'puppeteer-core'
 import { Tabs, type Tab } from './browser-tabs'
 import type { GatewayAccess } from './browser-gateway'
+import { chooseOption, elementFor, focusAndSelect, hasFocus, isOnTop, type Scan, scanPage } from './page-scripts'
+import { activationOf, keyToPress } from './keys'
 import {
-  chooseOption, elementFor, type FieldMark, focusAndSelect, hasFocus, hideFields, isOnTop, listFields, type Scan, scanPage,
-  showFields,
-} from './page-scripts'
-import { keyToPress } from './keys'
-import { callOf, namingCallOf, PageWorld } from './page-world'
-import type { ActResult, ControlledBrowser, NavigationGate, PageAction, PageObservation } from './ports'
+  callOf, focusedElement, namingCallOf, nodeAt, nodeOfObject, PageWorld, type Point, readTree, sideOfFrame,
+} from './page-world'
+import type { ActionTarget, ActResult, ControlledBrowser, NavigationGate, PageAction, PageObservation } from './ports'
+import { type Area, blackOut, pictureWidth } from './redaction'
 import { RequestGuard } from './request-guard'
-import { isSensitiveField } from './risk'
+import {
+  clickTarget, type DomTree, fieldTarget, judgementOf, keyTarget, NOTHING, sensitiveFields, UNREADABLE,
+} from './risk'
 
 const LOAD_TIMEOUT_MS = 30_000
 const SETTLE_MS = 300
 const SCREENSHOT_RETRY_MS = 500
 const SCREENSHOT_ATTEMPTS = 10
 const WAIT_ACTION_MS = 1_000
+const COVER_ATTEMPTS = 3
+/** Around a covered field, for its edge. */
+const COVER_MARGIN_PX = 2
 const SCROLL_PX = 600
 const DENIED_PERMISSIONS = ['camera', 'microphone', 'geolocation', 'notifications'] as const
 
@@ -30,6 +35,7 @@ interface Found {
 const failed = (note: string): ActResult => ({ ok: false, note })
 const COVERED = 'the element is covered by something else'
 const GONE = 'the element is no longer on the page'
+const CHANGED = 'what it would act on changed'
 
 export class PuppeteerBrowser implements ControlledBrowser {
   private readonly tabs: Tabs
@@ -38,14 +44,23 @@ export class PuppeteerBrowser implements ControlledBrowser {
   /** The frame context each ref of the last observation lives in. */
   private refs = new Map<string, number>()
   private nextRef = 1
+  /** How the last inspected action was judged: it is made only if that still holds. */
+  private judged: string | null = null
+  /** Fields once seen to hold secrets: a page that renames one afterwards does not uncover it. */
+  private readonly secrets = new Set<number>()
   private blocked = false
   private dialogOpened: () => void = ignore
   private lastSeen: { url: string; title: string } = { url: 'about:blank', title: '' }
-  private lastPicture = new Uint8Array()
+  private lastPicture: Uint8Array = new Uint8Array()
   private readonly closeListeners: (() => void)[] = []
   private closing = false
 
-  constructor(private readonly browser: Browser, private readonly access: GatewayAccess | null, private readonly stop: () => Promise<void>) {
+  constructor(
+    private readonly browser: Browser,
+    private readonly access: GatewayAccess | null,
+    private readonly stop: () => Promise<void>,
+    private readonly resolver: (host: string) => Promise<string[]>,
+  ) {
     this.tabs = new Tabs(browser, {
       blocked: () => { this.blocked = true },
       dialogOpened: () => this.dialogOpened(),
@@ -62,7 +77,9 @@ export class PuppeteerBrowser implements ControlledBrowser {
     for (const name of DENIED_PERMISSIONS) {
       await session.send('Browser.setPermission', { permission: { name }, setting: 'denied' })
     }
-    this.guardian = new RequestGuard(session, this.tabs, this.access, () => { this.blocked = true })
+    this.guardian = new RequestGuard(session, this.tabs, {
+      access: this.access, resolver: this.resolver, refused: () => { this.blocked = true },
+    })
     await this.tabs.start()
     await this.guardian.start()
   }
@@ -128,6 +145,41 @@ export class PuppeteerBrowser implements ControlledBrowser {
     return { ...this.lastSeen, text: texts.filter(Boolean).join('\n'), elements }
   }
 
+  async inspect(action: PageAction): Promise<ActionTarget | null> {
+    const target = await this.reaching(action)
+    this.judged = target && judgementOf(target)
+    return target
+  }
+
+  /** What the action would act on as the browser reports it now; null when its element is gone. */
+  private async reaching(action: PageAction): Promise<ActionTarget | null> {
+    const { session, page } = this.tabs.agent
+    const ref = 'ref' in action ? action.ref : undefined
+    if (!ref) {
+      const focused = await focusedElement(page, { session, world: this.worldOf(this.tabs.agent) })
+      if (focused === 'nothing') return NOTHING
+      return focused ? keyTarget(focused.tree, focused.node) : { ...UNREADABLE, sensitive: false }
+    }
+    const found = await this.find(ref)
+    if (!found) return null
+    const point = action.type === 'click' ? await this.middleOf(found) : null
+    const tree = await readTree(session)
+    const element = tree.node(await nodeOfObject(session, found.objectId))
+    if (!element) return null
+    if (action.type === 'click') {
+      return clickTarget(tree, element, point && tree.node(await nodeAt(session, point)))
+    }
+    if (action.type === 'key') return keyTarget(tree, element)
+    const target = fieldTarget(tree, element)
+    if (target.sensitive) this.secrets.add(element.id)
+    return target
+  }
+
+  private async stillAsJudged(action: PageAction): Promise<boolean> {
+    const now = await this.reaching(action)
+    return !!now && judgementOf(now) === this.judged
+  }
+
   async act(action: PageAction): Promise<ActResult> {
     const tab = this.tabs.agent
     this.blocked = false
@@ -148,6 +200,7 @@ export class PuppeteerBrowser implements ControlledBrowser {
       }
       return failed(this.blocked ? 'blocked' : /net::\w+/.exec((e as Error).message)?.[0] ?? 'the action did not work')
     } finally {
+      this.tabs.forgetUser()
       this.tabs.acting = false
       this.dialogOpened = ignore
     }
@@ -164,10 +217,10 @@ export class PuppeteerBrowser implements ControlledBrowser {
       case 'back':
         await page.goBack({ waitUntil: 'load', timeout: LOAD_TIMEOUT_MS })
         return { ok: true }
-      case 'click': return this.click(action.ref)
-      case 'type': return this.type(tab, action.ref, action.text)
-      case 'select': return this.select(action.ref, action.value)
-      case 'key': return this.press(tab, action.key, action.ref)
+      case 'click': return this.click(action)
+      case 'type': return this.type(tab, action)
+      case 'select': return this.select(action)
+      case 'key': return this.press(tab, action)
       case 'scroll': return this.scroll(tab, action.direction)
       case 'wait':
         await sleep(WAIT_ACTION_MS)
@@ -192,44 +245,68 @@ export class PuppeteerBrowser implements ControlledBrowser {
     return objectId ? { world, objectId } : null
   }
 
+  /** Where a click on the element would be made, with the element scrolled into view. */
+  private async middleOf({ objectId }: Found): Promise<Point | null> {
+    const { session } = this.tabs.agent
+    await session.send('DOM.scrollIntoViewIfNeeded', { objectId }).catch(ignore)
+    const reply = await session.send('DOM.getContentQuads', { objectId }).catch(() => null)
+    const quad = reply?.quads[0]
+    return quad ? { x: (quad[0] + quad[4]) / 2, y: (quad[1] + quad[5]) / 2 } : null
+  }
+
   /** A real click at the element's middle, refused when something else would receive it. */
-  private async click(ref: string): Promise<ActResult> {
-    const found = await this.find(ref)
+  private async click(action: Extract<PageAction, { type: 'click' }>): Promise<ActResult> {
+    const found = await this.find(action.ref)
     if (!found) return failed(GONE)
-    const { session, page } = this.tabs.agent
-    await session.send('DOM.scrollIntoViewIfNeeded', { objectId: found.objectId })
+    const point = await this.middleOf(found)
+    if (!point) return failed(GONE)
     if (!await found.world.onObject<boolean>(found.objectId, isOnTop)) return failed(COVERED)
-    const { quads } = await session.send('DOM.getContentQuads', { objectId: found.objectId })
-    const [quad] = quads
-    if (!quad) return failed(GONE)
-    await page.mouse.click((quad[0] + quad[4]) / 2, (quad[1] + quad[5]) / 2)
+    const { mouse } = this.tabs.agent.page
+    // The pointer arrives first: a page can put something else under it as it does.
+    await mouse.move(point.x, point.y)
+    if (!await this.stillAsJudged(action)) return failed(CHANGED)
+    await mouse.down()
+    await mouse.up()
     return { ok: true }
   }
 
-  private async type(tab: Tab, ref: string, text: string): Promise<ActResult> {
-    const found = await this.find(ref)
+  private async type(tab: Tab, action: Extract<PageAction, { type: 'type' }>): Promise<ActResult> {
+    const found = await this.find(action.ref)
     if (!found || !await found.world.onObject<boolean>(found.objectId, focusAndSelect)) return failed(GONE)
-    if (text) await tab.session.send('Input.insertText', { text })
+    // A page can change the field as it gets the focus, into one that asks.
+    if (!await this.stillAsJudged(action)) return failed(CHANGED)
+    if (action.text) await tab.session.send('Input.insertText', { text: action.text })
     else await tab.page.keyboard.press('Delete')
     return { ok: true }
   }
 
-  private async select(ref: string, value: string): Promise<ActResult> {
-    const found = await this.find(ref)
+  private async select(action: Extract<PageAction, { type: 'select' }>): Promise<ActResult> {
+    const found = await this.find(action.ref)
     if (!found) return failed(GONE)
-    return await found.world.onObject<boolean>(found.objectId, chooseOption, value) ? { ok: true } : failed('no such entry in the list')
+    if (!await this.stillAsJudged(action)) return failed(CHANGED)
+    const chosen = await found.world.onObject<boolean>(found.objectId, chooseOption, action.value)
+    return chosen ? { ok: true } : failed('no such entry in the list')
   }
 
-  private async press(tab: Tab, key: string, ref?: string): Promise<ActResult> {
+  private async press(tab: Tab, action: Extract<PageAction, { type: 'key' }>): Promise<ActResult> {
+    const { key, ref } = action
     if (ref) {
       const found = await this.find(ref)
       if (!found) return failed(GONE)
       await tab.session.send('DOM.focus', { objectId: found.objectId })
       // A page can pass the focus on, and the key would then activate something else than what was judged.
-      if (!await found.world.onObject<boolean>(found.objectId, hasFocus)) return failed('the element did not keep the focus')
+      if (!await this.keptFocus(tab, found)) return failed('the element did not keep the focus')
     }
+    if (activationOf(key) && !await this.stillAsJudged(action)) return failed(CHANGED)
     await tab.page.keyboard.press(keyToPress(key) as KeyInput)
     return { ok: true }
+  }
+
+  /** The focus can also pass from an element into a shadow tree of its own, which the element does not show. */
+  private async keptFocus(tab: Tab, found: Found): Promise<boolean> {
+    if (!await found.world.onObject<boolean>(found.objectId, hasFocus)) return false
+    const focused = await focusedElement(tab.page, { session: tab.session, world: found.world })
+    return !!focused && focused !== 'nothing' && focused.node.id === await nodeOfObject(tab.session, found.objectId)
   }
 
   private async scroll(tab: Tab, direction: string): Promise<ActResult> {
@@ -256,23 +333,69 @@ export class PuppeteerBrowser implements ControlledBrowser {
     const tab = this.tabs.agent
     // A dialog holds the page, so no new picture can be taken.
     if (tab.dialog) return this.lastPicture
-    await this.coverSensitiveFields(tab)
-    try {
-      this.lastPicture = await this.picture(tab)
-    } finally {
-      for (const frame of tab.page.frames()) await frame.evaluate(callOf(showFields)).catch(ignore)
-    }
+    this.lastPicture = await this.coveredPicture(tab)
     return this.lastPicture
   }
 
-  /** Every frame, cross-origin ones included. A frame that cannot be covered means no picture. */
-  private async coverSensitiveFields(tab: Tab): Promise<void> {
-    for (const frame of tab.page.frames()) {
-      if (frame.detached) continue
-      const fields = await frame.evaluate(namingCallOf(listFields)) as FieldMark[]
-      const sensitive = fields.flatMap((field, i) => (isSensitiveField(field) ? [i] : []))
-      if (sensitive.length > 0) await frame.evaluate(callOf(hideFields, sensitive))
+  /** The picture with every sensitive field black. Where they are is read before and after it is taken: a page whose
+   *  fields will not hold still, or cannot be read, gives a black picture. */
+  private async coveredPicture(tab: Tab): Promise<Uint8Array> {
+    let picture: Uint8Array = new Uint8Array()
+    for (let attempt = 0; attempt < COVER_ATTEMPTS; attempt++) {
+      const before = await this.secretAreas(tab).catch(() => null)
+      picture = await this.picture(tab)
+      const after = await this.secretAreas(tab).catch(() => null)
+      if (!before || !after || JSON.stringify(before) !== JSON.stringify(after)) continue
+      if (before.length === 0) return picture
+      const scale = pictureWidth(picture) / await this.viewportWidth(tab)
+      return blackOut(picture, before.map((area) => ({
+        left: (area.left - COVER_MARGIN_PX) * scale, top: (area.top - COVER_MARGIN_PX) * scale,
+        right: (area.right + COVER_MARGIN_PX) * scale, bottom: (area.bottom + COVER_MARGIN_PX) * scale,
+      })))
     }
+    return blackOut(picture, 'all')
+  }
+
+  private async viewportWidth(tab: Tab): Promise<number> {
+    const world = this.worldOf(tab)
+    const [main] = await world.contextsOfFrames()
+    return world.evaluate<number>(main, 'innerWidth')
+  }
+
+  /** Where the sensitive fields are, in the tab's own coordinates. A cross-origin frame holding one is covered whole. */
+  private async secretAreas(tab: Tab): Promise<Area[]> {
+    const tree = await readTree(tab.session)
+    for (const field of sensitiveFields(tree)) this.secrets.add(field.id)
+    const covered = [...this.secrets].filter((id) => tree.node(id))
+    for (const frame of await this.secretFrames(tab, tree, tab.session)) covered.push(frame)
+    const areas: Area[] = []
+    for (const backendNodeId of covered) {
+      // An element that is not drawn has no box, and nothing of it is in the picture.
+      const reply = await tab.session.send('DOM.getBoxModel', { backendNodeId }).catch(() => null)
+      if (!reply) continue
+      const q = reply.model.border
+      const [xs, ys] = [[q[0], q[2], q[4], q[6]], [q[1], q[3], q[5], q[7]]]
+      areas.push({ left: Math.min(...xs), top: Math.min(...ys), right: Math.max(...xs), bottom: Math.max(...ys) })
+    }
+    return areas
+  }
+
+  /** The cross-origin frame elements with a sensitive field somewhere inside, or inside that cannot be read. */
+  private async secretFrames(tab: Tab, tree: DomTree, session: Tab['session']): Promise<number[]> {
+    const found: number[] = []
+    for (const element of tree.elements()) {
+      if (!element.frameId || element.content || !['iframe', 'frame', 'object'].includes(element.tag)) continue
+      if (await this.holdsSecrets(tab, element.frameId, session)) found.push(element.id)
+    }
+    return found
+  }
+
+  private async holdsSecrets(tab: Tab, frameId: string, parent: Tab['session']): Promise<boolean> {
+    const side = sideOfFrame(tab.page, frameId, parent)
+    if (!side) return true
+    const tree = await readTree(side.session).catch(() => null)
+    if (!tree) return true
+    return sensitiveFields(tree).length > 0 || (await this.secretFrames(tab, tree, side.session)).length > 0
   }
 
   /** Asked of the browser directly: puppeteer's own screenshot waits for the tab to be in front, and the user may

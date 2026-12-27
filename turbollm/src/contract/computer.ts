@@ -11,7 +11,7 @@ export type RunEndReason =
   | 'no-action' | 'step-limit' | 'time-limit' | 'reply-limit' | 'model-lost' | 'browser-failed' | 'save-failed'
 
 export type RiskSignal =
-  | 'name' | 'form' | 'unnamed-button' | 'sensitive-field' | 'confirm-dialog' | 'model-marked' | 'local-address'
+  | 'name' | 'form' | 'unnamed-button' | 'sensitive-field' | 'confirm-dialog' | 'model-marked' | 'local-address' | 'unclassified'
 
 /** The tools the model can call. The daemon describes each to it, and the app names each in words. */
 export type ToolName =

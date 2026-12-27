@@ -8,7 +8,7 @@ import type { Readable, Writable } from 'node:stream'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { ChromePipeTransport } from '../artifacts/screenshot'
 import { killTetheredTree, spawnTethered } from '../util/tether'
-import type { BrowserGateway, GatewayAccess } from './browser-gateway'
+import { type BrowserGateway, type GatewayAccess, resolveHost } from './browser-gateway'
 import { PuppeteerBrowser } from './controlled-browser'
 import type { BrowserLauncher, ControlledBrowser, InstalledBrowser } from './ports'
 
@@ -46,6 +46,8 @@ export interface LauncherOptions {
   extraArgs: string[]
   /** The daemon's proxy. Without one the browser connects directly; only a test with no daemon leaves it out. */
   gateway?: BrowserGateway
+  /** What a host name resolves to, for the rule about public pages and local addresses. */
+  resolver?: (host: string) => Promise<string[]>
 }
 
 async function launch(options: LauncherOptions, browser: InstalledBrowser, profileDir: string): Promise<ControlledBrowser> {
@@ -72,7 +74,7 @@ async function launch(options: LauncherOptions, browser: InstalledBrowser, profi
       }),
       sleep(START_TIMEOUT_MS, null, { ref: false }).then(() => { throw new Error('The browser did not answer.') }),
     ])
-    const controlled = new PuppeteerBrowser(connected, access, stop)
+    const controlled = new PuppeteerBrowser(connected, access, stop, options.resolver ?? resolveHost)
     await controlled.start()
     return controlled
   } catch (e) {

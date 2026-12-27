@@ -6,7 +6,7 @@ import type { Deps } from '../deps'
 import { getAdvertisedHost } from '../net'
 import { heldPorts } from '../util/server-ports'
 import { createAgentModel } from './agent-model'
-import { BrowserGateway, resolveHost } from './browser-gateway'
+import { BrowserGateway, pinnedResolver, resolveHost } from './browser-gateway'
 import { createBrowserLauncher } from './browser-launcher'
 import { createBrowserLocator } from './browser-locator'
 import { type ComputerService, createComputerService } from './computer-service'
@@ -41,13 +41,14 @@ export function createDaemonComputer(
     serverPorts: heldPorts,
     publishedAddresses: () => publishedAddresses(deps.store.snapshot(), deps),
   })
-  const resolver = overrides.resolver ?? resolveHost
+  // One resolver for the proxy, the guard and the run, so that all three see the same answer.
+  const resolver = pinnedResolver(overrides.resolver ?? resolveHost)
   const gateway = new BrowserGateway({ ownAddresses: addresses, resolver }, appPort)
   const service = createComputerService({
     store: deps.store,
     model: createAgentModel(deps),
     locator: createBrowserLocator(),
-    launcher: createBrowserLauncher({ extraArgs: [], gateway }),
+    launcher: createBrowserLauncher({ extraArgs: [], gateway, resolver }),
     clock: systemClock,
     ...overrides,
     ownAddresses: addresses,
