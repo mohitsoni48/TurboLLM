@@ -11,7 +11,6 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { type TestContext, test } from 'node:test'
 import { asInput, pngImage } from '../../test/test-support/jobs-images'
-import { SHIPPED_MANIFEST } from './test-support/dr-manifest-checks'
 import { remoteCaller } from './test-support/dl-credentials'
 import { apiOrigin, inputOf, jobRecord, type RanJob, submitToStub } from './test-support/is-workflow-jobs'
 import { changedManifest, graphSize, type ManifestChange, type ManifestProblem, nativeSizeProblemsOf } from './test-support/manifest-native'
@@ -32,7 +31,7 @@ import {
 } from './test-support/mgwf-spec'
 import type { WorkflowCapabilitiesAnswer, WorkflowCapabilityAnswer } from './test-support/workflow-client'
 import { workflowIn } from './test-support/workflow-client'
-import { bootWorkflowWorld, SHIPPED, type WorkflowWorld } from './test-support/workflow-world'
+import { bootWorkflowWorld, SD15_MANIFEST, type WorkflowWorld } from './test-support/workflow-world'
 
 const IMAGE_MODES: readonly Mode[] = ['text_to_image', 'image_to_image']
 const SD15_PRESETS = IMAGE_PRESETS_SD15.map((p) => ({ ...p, default: p.name === 'square' }))
@@ -40,11 +39,11 @@ const VIDEO_DEFAULT_PRESETS = VIDEO_PRESETS.map((p) => ({ ...p, default: p.name 
 
 /** The manifest bundled into the build, read as raw JSON. */
 function shippedManifest(): Manifest {
-  return JSON.parse(readFileSync(SHIPPED_MANIFEST, 'utf8')) as Manifest
+  return JSON.parse(readFileSync(SD15_MANIFEST, 'utf8')) as Manifest
 }
 
 async function shippedWorld(t: TestContext): Promise<WorkflowWorld> {
-  const w = await bootWorkflowWorld({ manifest: SHIPPED })
+  const w = await bootWorkflowWorld({ manifest: SD15_MANIFEST })
   t.after(() => w.stop())
   return w
 }
@@ -202,7 +201,7 @@ test('MGWF-C-066.9 a portrait preset picked on the shipped image to video defaul
 })
 
 test('MGWF-C-066.2 MGWF-C-066.9 MGWF-C-108 the event snapshot and a forwarding device’s read report the host’s native size and presets', async (t) => {
-  const pair = await bootCapabilitiesPair({ manifest: SHIPPED })
+  const pair = await bootCapabilitiesPair({ manifest: SD15_MANIFEST })
   t.after(() => pair.stop())
   const host = workflowIn(await read(pair.host, 'host'), 'text_to_image', 'default.text_to_image')
   assert.deepEqual(sizeFacts(host).presets, SD15_PRESETS, 'precondition: the host reads the SD 1.5 presets')

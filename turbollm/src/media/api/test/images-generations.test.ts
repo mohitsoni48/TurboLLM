@@ -52,7 +52,14 @@ test('MGAP-C-010.1 a JSON generation makes one text to image job of origin api w
 
 test('MGAP-C-011.1 negative_prompt and steps sent as top-level fields reach the job unchanged', async (t) => {
   const world = await bootApiWorld(t)
-  const { record } = await jobOf(world, await generate(world, { prompt: 'a red fox', negative_prompt: 'blur', steps: 30 }))
+  // The default text to image workflow takes no negative prompt, so the model names one that does.
+  installWorkflow(world, 'text_to_image', 'with-negative', 'With negative')
+  const store = world.daemon.deps.media?.module.workflows?.catalog.store
+  const installed = store?.all().find((record) => record.id === 'with-negative')
+  assert.ok(store && installed, 'the workflow is installed')
+  const graph = { ...installed.graph, neg: { class_type: 'CLIPTextEncode', inputs: { text: '' } } }
+  store.save({ ...installed, graph, mapping: { ...installed.mapping, negative_prompt: [['neg', 'text']] } })
+  const { record } = await jobOf(world, await generate(world, { prompt: 'a red fox', negative_prompt: 'blur', steps: 30, model: 'with-negative' }))
   assert.deepEqual({ negative_prompt: record.requested.negative_prompt, steps: record.requested.steps }, { negative_prompt: 'blur', steps: 30 })
   assert.deepEqual({ negative_prompt: record.resolved.negative_prompt, steps: record.resolved.steps }, { negative_prompt: 'blur', steps: 30 })
 })

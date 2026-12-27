@@ -96,6 +96,10 @@ export type ComfyState = 'running' | 'stopped'
 export const SHIPPED = 'shipped'
 const BUNDLED_MANIFEST = fileURLToPath(new URL('../../manifest/default-workflows.json', import.meta.url))
 
+/** The SD 1.5 manifest the daemon bundled before the Z-Image, FLUX.2 klein and Wan defaults. The native size checks
+ *  (MGWF-C-066) state their numbers against it, so they keep running on it through the manifest seam. */
+export const SD15_MANIFEST = fileURLToPath(new URL('./manifest-sd15.json', import.meta.url))
+
 /** Loader inputs and the folder kind each loads from, for the files a graph names but its manifest entry does not list
  *  (the bundled manifest lists no model files, SF-38, so its graphs' loader files stand for "every file it names"). */
 const LOADER_FOLDERS: Record<string, [input: string, folderKind: string]> = {
@@ -156,7 +160,7 @@ export async function bootWorkflowWorld(options: WorkflowWorldOptions = {}): Pro
   const install = new ComfyInstall()
   const stub = new ComfyStub().serveListing(objectInfo(), install.dir)
   const manifest = resolveManifest(options.manifest)
-  if (manifest === SHIPPED) placeShippedModels(install, options.models ?? 'all')
+  if (manifest === SHIPPED || manifest === SD15_MANIFEST) placeShippedModels(install, manifest, options.models ?? 'all')
   else placeModels(install, manifest, options.models ?? 'all')
   if ((options.comfy ?? 'running') === 'running' && !options.backends) await stub.start()
   else stub.port = await freePort()
@@ -177,10 +181,10 @@ function resolveManifest(manifest = 'manifest-v1.json'): string {
 }
 
 /** The shipped manifest run's comfy-install: every loader file of the bundled graphs present (checks.md Harness). */
-function placeShippedModels(install: ComfyInstall, which: 'all' | 'none' | readonly string[]): void {
+function placeShippedModels(install: ComfyInstall, manifest: string, which: 'all' | 'none' | readonly string[]): void {
   if (which === 'none') return
-  const bundled = JSON.parse(readFileSync(BUNDLED_MANIFEST, 'utf8')) as Manifest
-  for (const file of graphLoaderFiles(bundled)) if (which === 'all' || which.includes(file.name)) install.placeStandIn(file)
+  const read = JSON.parse(readFileSync(manifest === SHIPPED ? BUNDLED_MANIFEST : manifest, 'utf8')) as Manifest
+  for (const file of graphLoaderFiles(read)) if (which === 'all' || which.includes(file.name)) install.placeStandIn(file)
 }
 
 function placeModels(install: ComfyInstall, manifestPath: string, which: 'all' | 'none' | readonly string[]): void {

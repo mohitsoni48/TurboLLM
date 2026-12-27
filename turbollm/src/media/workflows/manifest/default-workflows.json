@@ -4,521 +4,260 @@
   "defaults": [
     {
       "id": "default.text_to_image",
-      "version": 2,
+      "version": 3,
       "name": "TurboLLM text to image",
       "native": {
-        "width": 512,
-        "height": 512
+        "width": 1024,
+        "height": 1024
       },
       "presets": [
         {
           "name": "square",
-          "width": 512,
-          "height": 512,
+          "width": 1024,
+          "height": 1024,
           "default": true
         },
         {
           "name": "portrait",
-          "width": 512,
-          "height": 768,
+          "width": 1024,
+          "height": 1536,
           "default": false
         },
         {
           "name": "landscape",
-          "width": 768,
-          "height": 512,
+          "width": 1536,
+          "height": 1024,
           "default": false
         }
       ],
       "graph": {
-        "4": {
-          "class_type": "CheckpointLoaderSimple",
+        "1": {
+          "class_type": "UNETLoader",
           "inputs": {
-            "ckpt_name": "v1-5-pruned-emaonly.safetensors"
+            "unet_name": "z_image_turbo_bf16.safetensors",
+            "weight_dtype": "default"
           }
         },
-        "6": {
-          "class_type": "CLIPTextEncode",
+        "2": {
+          "class_type": "CLIPLoader",
           "inputs": {
-            "text": "",
-            "clip": [
-              "4",
-              1
-            ]
-          }
-        },
-        "7": {
-          "class_type": "CLIPTextEncode",
-          "inputs": {
-            "text": "",
-            "clip": [
-              "4",
-              1
-            ]
+            "clip_name": "qwen_3_4b.safetensors",
+            "type": "lumina2"
           }
         },
         "3": {
-          "class_type": "KSampler",
+          "class_type": "VAELoader",
           "inputs": {
-            "seed": 0,
-            "steps": 20,
-            "cfg": 7,
-            "sampler_name": "euler",
-            "scheduler": "normal",
-            "denoise": 1,
+            "vae_name": "ae.safetensors"
+          }
+        },
+        "4": {
+          "class_type": "ModelSamplingAuraFlow",
+          "inputs": {
             "model": [
-              "4",
+              "1",
               0
             ],
-            "positive": [
-              "6",
+            "shift": 3
+          }
+        },
+        "5": {
+          "class_type": "CLIPTextEncode",
+          "inputs": {
+            "text": "",
+            "clip": [
+              "2",
               0
-            ],
-            "negative": [
-              "7",
-              0
-            ],
-            "latent_image": [
+            ]
+          }
+        },
+        "6": {
+          "class_type": "ConditioningZeroOut",
+          "inputs": {
+            "conditioning": [
               "5",
               0
             ]
           }
         },
-        "5": {
-          "class_type": "EmptyLatentImage",
+        "7": {
+          "class_type": "EmptySD3LatentImage",
           "inputs": {
-            "width": 512,
-            "height": 512,
+            "width": 1024,
+            "height": 1024,
             "batch_size": 1
           }
         },
         "8": {
-          "class_type": "VAEDecode",
-          "inputs": {
-            "samples": [
-              "3",
-              0
-            ],
-            "vae": [
-              "4",
-              2
-            ]
-          }
-        },
-        "9": {
-          "class_type": "SaveImage",
-          "inputs": {
-            "images": [
-              "8",
-              0
-            ],
-            "filename_prefix": "TurboLLM"
-          }
-        }
-      },
-      "mapping": {
-        "prompt": [
-          [
-            "6",
-            "text"
-          ]
-        ],
-        "negative_prompt": [
-          [
-            "7",
-            "text"
-          ]
-        ],
-        "seed": [
-          [
-            "3",
-            "seed"
-          ]
-        ],
-        "steps": [
-          [
-            "3",
-            "steps"
-          ]
-        ],
-        "width": [
-          [
-            "5",
-            "width"
-          ]
-        ],
-        "height": [
-          [
-            "5",
-            "height"
-          ]
-        ]
-      },
-      "models": []
-    },
-    {
-      "id": "default.text_to_video",
-      "version": 1,
-      "name": "TurboLLM text to video",
-      "native": {
-        "width": 512,
-        "height": 512
-      },
-      "graph": {
-        "4": {
-          "class_type": "CheckpointLoaderSimple",
-          "inputs": {
-            "ckpt_name": "v1-5-pruned-emaonly.safetensors"
-          }
-        },
-        "6": {
-          "class_type": "CLIPTextEncode",
-          "inputs": {
-            "text": "",
-            "clip": [
-              "4",
-              1
-            ]
-          }
-        },
-        "7": {
-          "class_type": "CLIPTextEncode",
-          "inputs": {
-            "text": "",
-            "clip": [
-              "4",
-              1
-            ]
-          }
-        },
-        "3": {
           "class_type": "KSampler",
           "inputs": {
             "seed": 0,
-            "steps": 20,
-            "cfg": 7,
-            "sampler_name": "euler",
-            "scheduler": "normal",
+            "steps": 8,
+            "cfg": 1,
+            "sampler_name": "res_multistep",
+            "scheduler": "simple",
             "denoise": 1,
             "model": [
               "4",
               0
             ],
             "positive": [
-              "6",
+              "5",
               0
             ],
             "negative": [
-              "7",
+              "6",
               0
             ],
             "latent_image": [
-              "5",
+              "7",
               0
-            ]
-          }
-        },
-        "5": {
-          "class_type": "EmptyLatentImage",
-          "inputs": {
-            "width": 832,
-            "height": 480,
-            "batch_size": 24
-          }
-        },
-        "8": {
-          "class_type": "VAEDecode",
-          "inputs": {
-            "samples": [
-              "3",
-              0
-            ],
-            "vae": [
-              "4",
-              2
             ]
           }
         },
         "9": {
-          "class_type": "SaveAnimatedWEBP",
-          "inputs": {
-            "images": [
-              "8",
-              0
-            ],
-            "filename_prefix": "TurboLLM",
-            "fps": 8,
-            "lossless": false,
-            "quality": 90,
-            "method": "default"
-          }
-        }
-      },
-      "mapping": {
-        "prompt": [
-          [
-            "6",
-            "text"
-          ]
-        ],
-        "negative_prompt": [
-          [
-            "7",
-            "text"
-          ]
-        ],
-        "seed": [
-          [
-            "3",
-            "seed"
-          ]
-        ],
-        "steps": [
-          [
-            "3",
-            "steps"
-          ]
-        ],
-        "width": [
-          [
-            "5",
-            "width"
-          ]
-        ],
-        "height": [
-          [
-            "5",
-            "height"
-          ]
-        ],
-        "length": [
-          [
-            "5",
-            "batch_size"
-          ]
-        ]
-      },
-      "models": [],
-      "frames_per_second": 8,
-      "frame_rule": {
-        "multiple": 1,
-        "offset": 0
-      },
-      "ranges": {
-        "length": {
-          "min": 1,
-          "max": 30,
-          "default": 3
-        }
-      }
-    },
-    {
-      "id": "default.image_to_image",
-      "version": 2,
-      "name": "TurboLLM image to image",
-      "native": {
-        "width": 512,
-        "height": 512
-      },
-      "presets": [
-        {
-          "name": "square",
-          "width": 512,
-          "height": 512,
-          "default": true
-        },
-        {
-          "name": "portrait",
-          "width": 512,
-          "height": 768,
-          "default": false
-        },
-        {
-          "name": "landscape",
-          "width": 768,
-          "height": 512,
-          "default": false
-        }
-      ],
-      "graph": {
-        "4": {
-          "class_type": "CheckpointLoaderSimple",
-          "inputs": {
-            "ckpt_name": "v1-5-pruned-emaonly.safetensors"
-          }
-        },
-        "6": {
-          "class_type": "CLIPTextEncode",
-          "inputs": {
-            "text": "",
-            "clip": [
-              "4",
-              1
-            ]
-          }
-        },
-        "7": {
-          "class_type": "CLIPTextEncode",
-          "inputs": {
-            "text": "",
-            "clip": [
-              "4",
-              1
-            ]
-          }
-        },
-        "3": {
-          "class_type": "KSampler",
-          "inputs": {
-            "seed": 0,
-            "steps": 20,
-            "cfg": 7,
-            "sampler_name": "euler",
-            "scheduler": "normal",
-            "denoise": 0.75,
-            "model": [
-              "4",
-              0
-            ],
-            "positive": [
-              "6",
-              0
-            ],
-            "negative": [
-              "7",
-              0
-            ],
-            "latent_image": [
-              "5",
-              0
-            ]
-          }
-        },
-        "5": {
-          "class_type": "RepeatLatentBatch",
-          "inputs": {
-            "samples": [
-              "11",
-              0
-            ],
-            "amount": 1
-          }
-        },
-        "8": {
           "class_type": "VAEDecode",
           "inputs": {
             "samples": [
-              "3",
+              "8",
               0
             ],
             "vae": [
-              "4",
-              2
+              "3",
+              0
             ]
           }
         },
         "10": {
-          "class_type": "LoadImage",
-          "inputs": {
-            "image": "turbollm-input.png"
-          }
-        },
-        "11": {
-          "class_type": "VAEEncode",
-          "inputs": {
-            "pixels": [
-              "12",
-              0
-            ],
-            "vae": [
-              "4",
-              2
-            ]
-          }
-        },
-        "9": {
           "class_type": "SaveImage",
           "inputs": {
             "images": [
-              "8",
+              "9",
               0
             ],
             "filename_prefix": "TurboLLM"
           }
-        },
-        "12": {
-          "class_type": "ImageScale",
-          "inputs": {
-            "upscale_method": "lanczos",
-            "width": 512,
-            "height": 512,
-            "crop": "disabled",
-            "image": [
-              "10",
-              0
-            ]
-          }
         }
       },
       "mapping": {
         "prompt": [
           [
-            "6",
-            "text"
-          ]
-        ],
-        "negative_prompt": [
-          [
-            "7",
+            "5",
             "text"
           ]
         ],
         "seed": [
           [
-            "3",
+            "8",
             "seed"
           ]
         ],
         "steps": [
           [
-            "3",
+            "8",
             "steps"
-          ]
-        ],
-        "input_image": [
-          [
-            "10",
-            "image"
           ]
         ],
         "width": [
           [
-            "12",
+            "7",
             "width"
           ]
         ],
         "height": [
           [
-            "12",
+            "7",
             "height"
           ]
         ]
       },
-      "models": []
+      "models": [
+        {
+          "name": "z_image_turbo_bf16.safetensors",
+          "folder_kind": "diffusion_models",
+          "bytes": 12309866400,
+          "sha256": "2407613050b809ffdff18a4ac99af83ea6b95443ecebdf80e064a79c825574a6",
+          "address": "https://huggingface.co/Comfy-Org/z_image_turbo/resolve/6fc90a3b1b653e935a0d175e260736de25b84df5/split_files/diffusion_models/z_image_turbo_bf16.safetensors",
+          "licence": "apache-2.0"
+        },
+        {
+          "name": "qwen_3_4b.safetensors",
+          "folder_kind": "text_encoders",
+          "bytes": 8044982048,
+          "sha256": "6c671498573ac2f7a5501502ccce8d2b08ea6ca2f661c458e708f36b36edfc5a",
+          "address": "https://huggingface.co/Comfy-Org/z_image_turbo/resolve/6fc90a3b1b653e935a0d175e260736de25b84df5/split_files/text_encoders/qwen_3_4b.safetensors",
+          "licence": "apache-2.0"
+        },
+        {
+          "name": "ae.safetensors",
+          "folder_kind": "vae",
+          "bytes": 335304388,
+          "sha256": "afc8e28272cd15db3919bacdb6918ce9c1ed22e96cb12c4d5ed0fba823529e38",
+          "address": "https://huggingface.co/Comfy-Org/z_image_turbo/resolve/6fc90a3b1b653e935a0d175e260736de25b84df5/split_files/vae/ae.safetensors",
+          "licence": "apache-2.0"
+        }
+      ]
     },
     {
-      "id": "default.image_to_video",
-      "version": 2,
-      "name": "TurboLLM image to video",
+      "id": "default.text_to_video",
+      "version": 3,
+      "name": "TurboLLM text to video",
       "native": {
-        "width": 512,
-        "height": 512
+        "width": 704,
+        "height": 704
       },
+      "ranges": {
+        "length": {
+          "min": 1,
+          "max": 30,
+          "default": 3
+        }
+      },
+      "frames_per_second": 24,
+      "frame_rule": {
+        "multiple": 4,
+        "offset": 1
+      },
+      "multiple": 32,
       "graph": {
-        "4": {
-          "class_type": "CheckpointLoaderSimple",
+        "1": {
+          "class_type": "UNETLoader",
           "inputs": {
-            "ckpt_name": "v1-5-pruned-emaonly.safetensors"
+            "unet_name": "wan2.2_ti2v_5B_fp16.safetensors",
+            "weight_dtype": "default"
+          }
+        },
+        "2": {
+          "class_type": "CLIPLoader",
+          "inputs": {
+            "clip_name": "umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+            "type": "wan"
+          }
+        },
+        "3": {
+          "class_type": "VAELoader",
+          "inputs": {
+            "vae_name": "wan2.2_vae.safetensors"
+          }
+        },
+        "4": {
+          "class_type": "ModelSamplingSD3",
+          "inputs": {
+            "model": [
+              "1",
+              0
+            ],
+            "shift": 8
+          }
+        },
+        "5": {
+          "class_type": "CLIPTextEncode",
+          "inputs": {
+            "text": "",
+            "clip": [
+              "2",
+              0
+            ]
           }
         },
         "6": {
@@ -526,8 +265,235 @@
           "inputs": {
             "text": "",
             "clip": [
+              "2",
+              0
+            ]
+          }
+        },
+        "7": {
+          "class_type": "Wan22ImageToVideoLatent",
+          "inputs": {
+            "vae": [
+              "3",
+              0
+            ],
+            "width": 832,
+            "height": 480,
+            "length": 73,
+            "batch_size": 1
+          }
+        },
+        "8": {
+          "class_type": "KSampler",
+          "inputs": {
+            "seed": 0,
+            "steps": 20,
+            "cfg": 5,
+            "sampler_name": "uni_pc",
+            "scheduler": "simple",
+            "denoise": 1,
+            "model": [
               "4",
-              1
+              0
+            ],
+            "positive": [
+              "5",
+              0
+            ],
+            "negative": [
+              "6",
+              0
+            ],
+            "latent_image": [
+              "7",
+              0
+            ]
+          }
+        },
+        "9": {
+          "class_type": "VAEDecode",
+          "inputs": {
+            "samples": [
+              "8",
+              0
+            ],
+            "vae": [
+              "3",
+              0
+            ]
+          }
+        },
+        "10": {
+          "class_type": "CreateVideo",
+          "inputs": {
+            "images": [
+              "9",
+              0
+            ],
+            "fps": 24
+          }
+        },
+        "11": {
+          "class_type": "SaveVideo",
+          "inputs": {
+            "video": [
+              "10",
+              0
+            ],
+            "filename_prefix": "TurboLLM",
+            "format": "auto",
+            "codec": "auto"
+          }
+        }
+      },
+      "mapping": {
+        "prompt": [
+          [
+            "5",
+            "text"
+          ]
+        ],
+        "negative_prompt": [
+          [
+            "6",
+            "text"
+          ]
+        ],
+        "width": [
+          [
+            "7",
+            "width"
+          ]
+        ],
+        "height": [
+          [
+            "7",
+            "height"
+          ]
+        ],
+        "length": [
+          [
+            "7",
+            "length"
+          ]
+        ],
+        "seed": [
+          [
+            "8",
+            "seed"
+          ]
+        ],
+        "steps": [
+          [
+            "8",
+            "steps"
+          ]
+        ]
+      },
+      "models": [
+        {
+          "name": "wan2.2_ti2v_5B_fp16.safetensors",
+          "folder_kind": "diffusion_models",
+          "bytes": 9999658848,
+          "sha256": "456f901338bd9eadbded3828b819109a9b68e8a525ca5cf8d0049a69fcfeca1e",
+          "address": "https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/5df3a4a3ed0628002308022198249dbbbd045d09/split_files/diffusion_models/wan2.2_ti2v_5B_fp16.safetensors",
+          "licence": "apache-2.0"
+        },
+        {
+          "name": "umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+          "folder_kind": "text_encoders",
+          "bytes": 6735906897,
+          "sha256": "c3355d30191f1f066b26d93fba017ae9809dce6c627dda5f6a66eaa651204f68",
+          "address": "https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/5df3a4a3ed0628002308022198249dbbbd045d09/split_files/text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+          "licence": "apache-2.0"
+        },
+        {
+          "name": "wan2.2_vae.safetensors",
+          "folder_kind": "vae",
+          "bytes": 1409400960,
+          "sha256": "e40321bd36b9709991dae2530eb4ac303dd168276980d3e9bc4b6e2b75fed156",
+          "address": "https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/5df3a4a3ed0628002308022198249dbbbd045d09/split_files/vae/wan2.2_vae.safetensors",
+          "licence": "apache-2.0"
+        }
+      ]
+    },
+    {
+      "id": "default.image_to_image",
+      "version": 3,
+      "name": "TurboLLM image to image",
+      "native": {
+        "width": 1024,
+        "height": 1024
+      },
+      "presets": [
+        {
+          "name": "square",
+          "width": 1024,
+          "height": 1024,
+          "default": true
+        },
+        {
+          "name": "portrait",
+          "width": 1024,
+          "height": 1536,
+          "default": false
+        },
+        {
+          "name": "landscape",
+          "width": 1536,
+          "height": 1024,
+          "default": false
+        }
+      ],
+      "graph": {
+        "1": {
+          "class_type": "UNETLoader",
+          "inputs": {
+            "unet_name": "flux-2-klein-4b-fp8.safetensors",
+            "weight_dtype": "default"
+          }
+        },
+        "2": {
+          "class_type": "CLIPLoader",
+          "inputs": {
+            "clip_name": "qwen_3_4b.safetensors",
+            "type": "flux2"
+          }
+        },
+        "3": {
+          "class_type": "VAELoader",
+          "inputs": {
+            "vae_name": "flux2-vae.safetensors"
+          }
+        },
+        "4": {
+          "class_type": "LoadImage",
+          "inputs": {
+            "image": ""
+          }
+        },
+        "5": {
+          "class_type": "ImageScaleToTotalPixels",
+          "inputs": {
+            "image": [
+              "4",
+              0
+            ],
+            "upscale_method": "nearest-exact",
+            "megapixels": 1,
+            "resolution_steps": 1
+          }
+        },
+        "6": {
+          "class_type": "VAEEncode",
+          "inputs": {
+            "pixels": [
+              "5",
+              0
+            ],
+            "vae": [
+              "3",
+              0
             ]
           }
         },
@@ -536,163 +502,221 @@
           "inputs": {
             "text": "",
             "clip": [
-              "4",
-              1
-            ]
-          }
-        },
-        "3": {
-          "class_type": "KSampler",
-          "inputs": {
-            "seed": 0,
-            "steps": 20,
-            "cfg": 7,
-            "sampler_name": "euler",
-            "scheduler": "normal",
-            "denoise": 0.75,
-            "model": [
-              "4",
-              0
-            ],
-            "positive": [
-              "6",
-              0
-            ],
-            "negative": [
-              "7",
-              0
-            ],
-            "latent_image": [
-              "5",
+              "2",
               0
             ]
-          }
-        },
-        "5": {
-          "class_type": "RepeatLatentBatch",
-          "inputs": {
-            "samples": [
-              "11",
-              0
-            ],
-            "amount": 24
           }
         },
         "8": {
-          "class_type": "VAEDecode",
+          "class_type": "ConditioningZeroOut",
           "inputs": {
-            "samples": [
-              "3",
+            "conditioning": [
+              "7",
               0
-            ],
-            "vae": [
-              "4",
-              2
-            ]
-          }
-        },
-        "10": {
-          "class_type": "LoadImage",
-          "inputs": {
-            "image": "turbollm-input.png"
-          }
-        },
-        "11": {
-          "class_type": "VAEEncode",
-          "inputs": {
-            "pixels": [
-              "12",
-              0
-            ],
-            "vae": [
-              "4",
-              2
             ]
           }
         },
         "9": {
-          "class_type": "SaveAnimatedWEBP",
+          "class_type": "ReferenceLatent",
           "inputs": {
-            "images": [
+            "conditioning": [
+              "7",
+              0
+            ],
+            "latent": [
+              "6",
+              0
+            ]
+          }
+        },
+        "10": {
+          "class_type": "ReferenceLatent",
+          "inputs": {
+            "conditioning": [
               "8",
               0
             ],
-            "filename_prefix": "TurboLLM",
-            "fps": 8,
-            "lossless": false,
-            "quality": 90,
-            "method": "default"
+            "latent": [
+              "6",
+              0
+            ]
+          }
+        },
+        "11": {
+          "class_type": "CFGGuider",
+          "inputs": {
+            "model": [
+              "1",
+              0
+            ],
+            "positive": [
+              "9",
+              0
+            ],
+            "negative": [
+              "10",
+              0
+            ],
+            "cfg": 1
           }
         },
         "12": {
-          "class_type": "ImageScale",
+          "class_type": "KSamplerSelect",
           "inputs": {
-            "upscale_method": "lanczos",
-            "width": 832,
-            "height": 480,
-            "crop": "disabled",
-            "image": [
-              "10",
+            "sampler_name": "euler"
+          }
+        },
+        "13": {
+          "class_type": "Flux2Scheduler",
+          "inputs": {
+            "steps": 4,
+            "width": 1024,
+            "height": 1024
+          }
+        },
+        "14": {
+          "class_type": "RandomNoise",
+          "inputs": {
+            "noise_seed": 0
+          }
+        },
+        "15": {
+          "class_type": "EmptyFlux2LatentImage",
+          "inputs": {
+            "width": 1024,
+            "height": 1024,
+            "batch_size": 1
+          }
+        },
+        "16": {
+          "class_type": "SamplerCustomAdvanced",
+          "inputs": {
+            "noise": [
+              "14",
+              0
+            ],
+            "guider": [
+              "11",
+              0
+            ],
+            "sampler": [
+              "12",
+              0
+            ],
+            "sigmas": [
+              "13",
+              0
+            ],
+            "latent_image": [
+              "15",
               0
             ]
+          }
+        },
+        "17": {
+          "class_type": "VAEDecode",
+          "inputs": {
+            "samples": [
+              "16",
+              0
+            ],
+            "vae": [
+              "3",
+              0
+            ]
+          }
+        },
+        "18": {
+          "class_type": "SaveImage",
+          "inputs": {
+            "images": [
+              "17",
+              0
+            ],
+            "filename_prefix": "TurboLLM"
           }
         }
       },
       "mapping": {
         "prompt": [
           [
-            "6",
-            "text"
-          ]
-        ],
-        "negative_prompt": [
-          [
             "7",
             "text"
           ]
         ],
+        "input_image": [
+          [
+            "4",
+            "image"
+          ]
+        ],
         "seed": [
           [
-            "3",
-            "seed"
+            "14",
+            "noise_seed"
           ]
         ],
         "steps": [
           [
-            "3",
+            "13",
             "steps"
-          ]
-        ],
-        "input_image": [
-          [
-            "10",
-            "image"
           ]
         ],
         "width": [
           [
-            "12",
+            "15",
+            "width"
+          ],
+          [
+            "13",
             "width"
           ]
         ],
         "height": [
           [
-            "12",
+            "15",
             "height"
-          ]
-        ],
-        "length": [
+          ],
           [
-            "5",
-            "amount"
+            "13",
+            "height"
           ]
         ]
       },
-      "models": [],
-      "frames_per_second": 8,
-      "frame_rule": {
-        "multiple": 1,
-        "offset": 0
+      "models": [
+        {
+          "name": "flux-2-klein-4b-fp8.safetensors",
+          "folder_kind": "diffusion_models",
+          "bytes": 4070624520,
+          "sha256": "97ed34fe0567e436200f2faee3939b88f2b5d99f8af2a4dc16532c4245c0ccb6",
+          "address": "https://huggingface.co/black-forest-labs/FLUX.2-klein-4b-fp8/resolve/5b4408e59397a4a37ccb46afe426d8ed86379441/flux-2-klein-4b-fp8.safetensors",
+          "licence": "apache-2.0"
+        },
+        {
+          "name": "qwen_3_4b.safetensors",
+          "folder_kind": "text_encoders",
+          "bytes": 8044982048,
+          "sha256": "6c671498573ac2f7a5501502ccce8d2b08ea6ca2f661c458e708f36b36edfc5a",
+          "address": "https://huggingface.co/Comfy-Org/z_image_turbo/resolve/6fc90a3b1b653e935a0d175e260736de25b84df5/split_files/text_encoders/qwen_3_4b.safetensors",
+          "licence": "apache-2.0"
+        },
+        {
+          "name": "flux2-vae.safetensors",
+          "folder_kind": "vae",
+          "bytes": 336211292,
+          "sha256": "868fe7b343cc8f3a19dbcfcafbc3d5f888802be3f89bd81b65b3621a066ce8f3",
+          "address": "https://huggingface.co/Comfy-Org/flux2-klein-4B/resolve/5b3abca5c0dc1ecd4eaf3340868d09063fc1c965/split_files/vae/flux2-vae.safetensors",
+          "licence": "apache-2.0"
+        }
+      ]
+    },
+    {
+      "id": "default.image_to_video",
+      "version": 3,
+      "name": "TurboLLM image to video",
+      "native": {
+        "width": 704,
+        "height": 704
       },
       "ranges": {
         "length": {
@@ -700,7 +724,226 @@
           "max": 30,
           "default": 3
         }
-      }
+      },
+      "frames_per_second": 24,
+      "frame_rule": {
+        "multiple": 4,
+        "offset": 1
+      },
+      "multiple": 32,
+      "graph": {
+        "1": {
+          "class_type": "UNETLoader",
+          "inputs": {
+            "unet_name": "wan2.2_ti2v_5B_fp16.safetensors",
+            "weight_dtype": "default"
+          }
+        },
+        "2": {
+          "class_type": "CLIPLoader",
+          "inputs": {
+            "clip_name": "umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+            "type": "wan"
+          }
+        },
+        "3": {
+          "class_type": "VAELoader",
+          "inputs": {
+            "vae_name": "wan2.2_vae.safetensors"
+          }
+        },
+        "4": {
+          "class_type": "ModelSamplingSD3",
+          "inputs": {
+            "model": [
+              "1",
+              0
+            ],
+            "shift": 8
+          }
+        },
+        "5": {
+          "class_type": "CLIPTextEncode",
+          "inputs": {
+            "text": "",
+            "clip": [
+              "2",
+              0
+            ]
+          }
+        },
+        "6": {
+          "class_type": "CLIPTextEncode",
+          "inputs": {
+            "text": "",
+            "clip": [
+              "2",
+              0
+            ]
+          }
+        },
+        "7": {
+          "class_type": "Wan22ImageToVideoLatent",
+          "inputs": {
+            "vae": [
+              "3",
+              0
+            ],
+            "width": 832,
+            "height": 480,
+            "length": 73,
+            "batch_size": 1,
+            "start_image": [
+              "12",
+              0
+            ]
+          }
+        },
+        "8": {
+          "class_type": "KSampler",
+          "inputs": {
+            "seed": 0,
+            "steps": 20,
+            "cfg": 5,
+            "sampler_name": "uni_pc",
+            "scheduler": "simple",
+            "denoise": 1,
+            "model": [
+              "4",
+              0
+            ],
+            "positive": [
+              "5",
+              0
+            ],
+            "negative": [
+              "6",
+              0
+            ],
+            "latent_image": [
+              "7",
+              0
+            ]
+          }
+        },
+        "9": {
+          "class_type": "VAEDecode",
+          "inputs": {
+            "samples": [
+              "8",
+              0
+            ],
+            "vae": [
+              "3",
+              0
+            ]
+          }
+        },
+        "10": {
+          "class_type": "CreateVideo",
+          "inputs": {
+            "images": [
+              "9",
+              0
+            ],
+            "fps": 24
+          }
+        },
+        "11": {
+          "class_type": "SaveVideo",
+          "inputs": {
+            "video": [
+              "10",
+              0
+            ],
+            "filename_prefix": "TurboLLM",
+            "format": "auto",
+            "codec": "auto"
+          }
+        },
+        "12": {
+          "class_type": "LoadImage",
+          "inputs": {
+            "image": ""
+          }
+        }
+      },
+      "mapping": {
+        "prompt": [
+          [
+            "5",
+            "text"
+          ]
+        ],
+        "negative_prompt": [
+          [
+            "6",
+            "text"
+          ]
+        ],
+        "width": [
+          [
+            "7",
+            "width"
+          ]
+        ],
+        "height": [
+          [
+            "7",
+            "height"
+          ]
+        ],
+        "length": [
+          [
+            "7",
+            "length"
+          ]
+        ],
+        "seed": [
+          [
+            "8",
+            "seed"
+          ]
+        ],
+        "steps": [
+          [
+            "8",
+            "steps"
+          ]
+        ],
+        "input_image": [
+          [
+            "12",
+            "image"
+          ]
+        ]
+      },
+      "models": [
+        {
+          "name": "wan2.2_ti2v_5B_fp16.safetensors",
+          "folder_kind": "diffusion_models",
+          "bytes": 9999658848,
+          "sha256": "456f901338bd9eadbded3828b819109a9b68e8a525ca5cf8d0049a69fcfeca1e",
+          "address": "https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/5df3a4a3ed0628002308022198249dbbbd045d09/split_files/diffusion_models/wan2.2_ti2v_5B_fp16.safetensors",
+          "licence": "apache-2.0"
+        },
+        {
+          "name": "umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+          "folder_kind": "text_encoders",
+          "bytes": 6735906897,
+          "sha256": "c3355d30191f1f066b26d93fba017ae9809dce6c627dda5f6a66eaa651204f68",
+          "address": "https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/5df3a4a3ed0628002308022198249dbbbd045d09/split_files/text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+          "licence": "apache-2.0"
+        },
+        {
+          "name": "wan2.2_vae.safetensors",
+          "folder_kind": "vae",
+          "bytes": 1409400960,
+          "sha256": "e40321bd36b9709991dae2530eb4ac303dd168276980d3e9bc4b6e2b75fed156",
+          "address": "https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/5df3a4a3ed0628002308022198249dbbbd045d09/split_files/vae/wan2.2_vae.safetensors",
+          "licence": "apache-2.0"
+        }
+      ]
     }
   ]
 }
