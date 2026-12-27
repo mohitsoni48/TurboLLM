@@ -325,10 +325,11 @@ export function useHwUsage(enabled: boolean): UseQueryResult<HwUsage> {
  *  it, `data` would briefly go undefined on every range switch, which would reroll
  *  anything memoized off a `data`-derived value (e.g. the fun-fact pick) even though nothing
  *  about the lifetime totals actually changed. */
-export function useTokenUsage(range: TokenUsageRange = 'all'): UseQueryResult<TokenUsageStats> {
+export function useTokenUsage(range: TokenUsageRange = 'all', enabled = true): UseQueryResult<TokenUsageStats> {
   return useQuery({
     queryKey: queryKeys.tokenUsage(range),
     queryFn: () => getTokenUsage(range),
+    enabled,
     placeholderData: (prev) => prev,
     retry: false,
   })
