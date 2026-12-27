@@ -1,0 +1,66 @@
+# Test only, on its own branch: does the desktop app work from the Microsoft Store's package format (appx/MSIX)?
+# It publishes nothing and uploads nothing. The certificate is made on the CI machine and dies with it.
+name: Store package test
+
+on:
+  push:
+    branches: [claude/store-package-test]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: store-package-test
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: turbollm/package-lock.json
+
+      # The same steps desktop-release.yml takes for the normal Windows installer.
+      - name: Install daemon dependencies
+        run: npm ci
+        working-directory: turbollm
+
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install
+        working-directory: turbollm/core
+
+      - name: Build the native core
+        run: npm run build:core
+        working-directory: turbollm
+
+      - name: Build daemon + web UI
+        run: |
+          npm run build:web
+          npm run build
+        working-directory: turbollm
+
+      - name: Install desktop wrapper dependencies
+        run: npm ci
+        working-directory: wrapper
+
+      # A CI run is not a user: nothing from it may reach the real telemetry.
+      - name: Turn telemetry off in the test build
+        shell: bash
+        run: |
+          { echo "process.env.TURBOLLM_TELEMETRY = 'off'"; cat wrapper/main.js; } > main.tmp
+          mv main.tmp wrapper/main.js
+          head -2 wrapper/main.js
+
+      - name: Package for the Store
+        run: npx electron-builder --config ../scripts/store-test/appx.config.cjs --win appx --publish never
+        working-directory: wrapper
+
+      - name: Install and test the package
+        shell: pwsh
+        run: ./scripts/store-test/test-package.ps1
