@@ -1999,6 +1999,7 @@ function CustomEngineCard({
   const [rebuildOpen, setRebuildOpen] = useState(false)
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState(name)
+  const nameInputRef = useRef<HTMLInputElement>(null)
   const engineMut = useEngineMutations()
 
   useEffect(() => setDraft(name), [name])
@@ -2038,8 +2039,8 @@ function CustomEngineCard({
           <div className="flex items-center gap-2">
             {editing ? (
               <Input
+                ref={nameInputRef}
                 value={draft}
-                autoFocus
                 onChange={(e) => setDraft(e.target.value)}
                 onBlur={commitRename}
                 onKeyDown={(e) => {
@@ -2101,7 +2102,15 @@ function CustomEngineCard({
             >
               <MoreHorizontal size={16} />
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
+            <DropdownMenuContent
+              align="end"
+              // Focus the name field only now. Sooner, the open menu takes the focus back.
+              onCloseAutoFocus={(e) => {
+                if (!nameInputRef.current) return
+                e.preventDefault()
+                nameInputRef.current.focus()
+              }}
+            >
               <DropdownMenuItem onSelect={() => { setDraft(name); setEditing(true) }}>
                 <Pencil size={14} /> Rename
               </DropdownMenuItem>
