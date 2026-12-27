@@ -224,11 +224,11 @@ test('the packaged Android app never wires a restart (exiting its in-process Nod
   assert.ok(CLI.includes('if (!packagedAndroidApp()) deps.requestRestart = ('))
 })
 
-// The app updates through the Play Store; the npm check reached registry.npmjs.org from the phone
+// Each updates through its store. On Android the npm check reached registry.npmjs.org from the phone
 // at every launch, for a release nothing there can apply. With no checker, GET /api/v1/app/update
 // answers "no update" (routes.ts) and the boot check does not run.
-test('the packaged Android app never checks npm for an app update', () => {
-  assert.ok(CLI.includes('const appUpdates = packagedAndroidApp() || !checkAppUpdates ? undefined : new AppUpdateChecker(version)'))
+test('the packaged Android app and the Microsoft Store app never check npm for an app update', () => {
+  assert.ok(CLI.includes('const appUpdates = packagedAndroidApp() || bootEnvironment().storeApp || !checkAppUpdates ? undefined : new AppUpdateChecker(version)'))
   assert.ok(CLI.includes('const checkAppUpdates = opts.checkAppUpdates !== false'), 'off only when a test daemon says so')
   assert.ok(!source('cli.ts').includes('checkAppUpdates'), 'the CLI never turns it off')
   assert.equal(CLI.split('new AppUpdateChecker(').length, 2, 'one checker')
