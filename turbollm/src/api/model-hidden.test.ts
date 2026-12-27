@@ -124,3 +124,14 @@ test('a hidden key whose model is no longer scanned is harmless: GET /models lis
   store.update((cfg) => { cfg.hiddenModels = ['gone|Q4_K_M|1', KEY] })
   assert.deepEqual(await hiddenMarks(app(store)), { [KEY]: true, [OTHER]: false })
 })
+
+// #456: the draft came back with compatibleWithActiveEngine true and no reason, so it was offered a Load that failed.
+test('GET /models marks a draft GGUF as a draft that cannot be loaded, with no active engine too', async () => {
+  const draft = { ...entry(KEY), arch: 'dflash' } as ModelEntry
+  const res = await app(freshStore().store, { library: [draft, entry(OTHER)] }).request('/api/v1/models')
+  const { models } = (await res.json()) as { models: { draft?: boolean; compatibleWithActiveEngine: boolean; incompatibleReason: string | null }[] }
+  assert.deepEqual(
+    models.map((m) => [m.draft, m.compatibleWithActiveEngine, m.incompatibleReason]),
+    [[true, false, 'Draft model'], [false, true, null]],
+  )
+})

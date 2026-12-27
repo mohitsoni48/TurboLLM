@@ -36,6 +36,16 @@ describe('isChatModel', () => {
 // A Laya model answers POST /v1/systemone exactly like a Jev model (it runs on its own 'laya'
 // engine instead of vLLM, but that's an engine-routing detail, not a chat-vs-labeling one) — the
 // Jev Playground's model picker groups both together as "not a chat model" (SwitchModelMenu).
+// #456: a draft only speeds up another model.
+describe('a draft model', () => {
+  const draft = model({ key: 'muse-assistant', draft: true, compatibleWithActiveEngine: false })
+  it('is not offered for a chat turn or a Load, even with every engine\'s models shown', () => {
+    expect(isChatModel(draft)).toBe(false)
+    expect(loadOffered(draft, true)).toBe(false)
+    expect(chatModelsForPicker([draft], true).listed).toEqual([])
+  })
+})
+
 describe('isSystemOneModel', () => {
   it('accepts a Jev model', () => {
     expect(isSystemOneModel(model({ key: 'qwen3.5-4b-nli-v2', jev: JEV_INFO }))).toBe(true)

@@ -361,3 +361,16 @@ test('expandModelFiles: a file pushed while the commit lookup is cached is read 
     globalThis.fetch = real
   }
 })
+
+// #456: the repo's 3.85 GB projector was queued with a 1.88 GB draft, which cannot use it.
+test('expandModelFiles: a draft model is downloaded without the mmproj projector', async () => {
+  const tree: TreeEntry[] = [
+    { type: 'file', path: 'Muse-30B-Q4_K_M.gguf', size: 100 },
+    { type: 'file', path: 'mmproj-F16.gguf', size: 40 },
+    { type: 'file', path: 'dflash/dflash-Muse-30B-NVFP4.gguf', size: 20 },
+  ]
+  await withTree(tree, async () => {
+    const { files } = await client().expandModelFiles('unsloth/Muse-30B-GGUF', 'dflash/dflash-Muse-30B-NVFP4.gguf')
+    assert.deepEqual(files.map((f) => f.rfilename), ['dflash/dflash-Muse-30B-NVFP4.gguf'])
+  })
+})

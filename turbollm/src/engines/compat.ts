@@ -16,6 +16,7 @@ export type ModelFormat = 'gguf' | 'mlx' | 'litertlm'
 export type EngineFormatRef = Pick<Engine, 'kind'> & Partial<Pick<Engine, 'sdkEngine' | 'name'>>
 
 export type Incompatibility =
+  | { code: 'draft'; label: 'Draft model'; message: string }
   | { code: 'format'; label: string; message: string }
   | { code: 'audio'; label: string; message: string }
   | { code: 'needs_vllm'; label: 'Needs vLLM (Linux or WSL2)'; message: string }
@@ -34,6 +35,8 @@ export function modelIncompatibility(
   entry: Pick<ModelEntry, 'format' | 'audio' | 'jev' | 'laya'> & Partial<Pick<ModelEntry, 'arch'>>,
 ): Incompatibility | null {
   const engineKind = engine.kind
+  const draft = draftRefusal(entry)
+  if (draft) return draft
   if (entry.format === 'gguf' && entry.arch === GGMLC_ARCH) return GGMLC_GGUF
   if (engineKind === 'strata' && entry.format === 'gguf' && entry.arch && !STRATA_GGUF_ARCHS.has(entry.arch)) {
     return { code: 'format', label: 'Unsupported Strata architecture', message: `${STRATA_RUNS} This GGUF uses ${entry.arch}.` }
@@ -52,8 +55,9 @@ export function modelIncompatibility(
 
 /** What refuses a load the user asks for by hand (a Models screen Load, the Load dialog, a model picker, an Engines
  *  Start: POST /api/v1/engine/start, which the Turbo Link façade's load mounts too for a model it lists to the peer,
- *  link-routes.ts hiddenFromPeer) before it starts: only a Laya model with no Laya engine installed, since a Laya
- *  model never loads on the selected engine (registry.engineForModel).
+ *  link-routes.ts hiddenFromPeer) before it starts: a draft model, which never loads on its own (draftRefusal), and a
+ *  Laya model with no Laya engine installed, since a Laya model never loads on the selected engine
+ *  (registry.engineForModel).
  *  Every other model is started on the selected engine whatever modelIncompatibility says of it, and if that engine
  *  cannot load it the load fails with the engine's own error (the load-failure banner): the user chose both the engine
  *  and the model, and nothing may pick or suggest another engine for them. The pre-refusal ("activate the LiteRT-LM
@@ -67,7 +71,7 @@ export function manualLoadRefusal(
   engine: EngineFormatRef,
   entry: Parameters<typeof modelIncompatibility>[1],
 ): Incompatibility | null {
-  return entry.laya || engine.kind === 'strata' ? modelIncompatibility(engine, entry) : null
+  return draftRefusal(entry) ?? (entry.laya || engine.kind === 'strata' ? modelIncompatibility(engine, entry) : null)
 }
 
 // The refusal messages state what the selected engine cannot run, and nothing else: no other engine, no "activate",
@@ -114,6 +118,21 @@ const NEEDS_LAYA: Incompatibility = {
   message: 'This is a Laya model — it runs only on the Laya engine. Install Laya from Engines to load it.',
 }
 
+/** The GGUF architectures of a speculative-decoding draft (DFlash, EAGLE3, Gemma 4's MTP assistant). Each reads its
+ *  target model's context, so llama.cpp cannot run one on its own. */
+const DRAFT_ARCHS: ReadonlySet<string> = new Set(['dflash', 'eagle3', 'gemma4-assistant'])
+
+const DRAFT_GGUF: Incompatibility = {
+  code: 'draft',
+  label: 'Draft model',
+  message: 'This is a draft model for speculative decoding: it speeds up another model and cannot be loaded on its own.',
+}
+
+/** The refusal of a draft model, whatever the engine or Settings; null for every other model. */
+export function draftRefusal(entry: Pick<ModelEntry, 'format'> & Partial<Pick<ModelEntry, 'arch'>>): Incompatibility | null {
+  return entry.format === 'gguf' && DRAFT_ARCHS.has(entry.arch ?? '') ? DRAFT_GGUF : null
+}
+
 /** The architecture of the Laya GGUF conversions on Hugging Face (mys/laya-GGUF and friends): a separate runtime,
  *  which llama.cpp refuses with "unknown model architecture: 'ggmlc'" — so every engine refuses it up front. */
 const GGMLC_ARCH = 'ggmlc'
@@ -134,7 +153,7 @@ const GGMLC_GGUF: Incompatibility = {
  *  to turn on a setting that cannot make the model load, and after the ggmlc one's "it runs on the Laya engine" its
  *  "start it there" would name the Laya engine. */
 export function refusedOnEveryEngine(inc: Incompatibility): boolean {
-  return inc.code === 'needs_laya' || inc === GGMLC_GGUF
+  return inc.code === 'needs_laya' || inc.code === 'draft' || inc === GGMLC_GGUF
 }
 
 const NEEDS_PYTHON_ENGINE_LABEL = 'needs MLX or vLLM'

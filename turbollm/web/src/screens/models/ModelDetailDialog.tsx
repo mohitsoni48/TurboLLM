@@ -1649,13 +1649,13 @@ function DraftModelSelect({ hint, value, onChange, sourceRepo, excludePath }: {
   hint?: string; value: string; onChange: (v: string) => void; sourceRepo?: string | null; excludePath?: string
 }) {
   const modelsQ = useModels()
-  // Only what llama.cpp can take as a draft: a GGUF chat model the selected engine runs. The list held every scanned
-  // model, so it offered a .litertlm bundle, an MLX folder or a Jev/Laya model, hidden everywhere else, and llama.cpp
+  // Only what llama.cpp can take as a draft: a draft model, or a GGUF chat model the selected engine runs. The list
+  // held every scanned model, so it offered a .litertlm bundle, an MLX folder or a Jev/Laya model, hidden everywhere else, and llama.cpp
   // then failed the load on it. Settings' "Show models for every engine" does not reach this list: a draft is passed
   // to llama.cpp as a file it must read, never loaded as a model of its own.
   const library = modelsQ.data?.models ?? []
   const all = library.filter(
-    (m) => m.path !== excludePath && m.format === 'gguf' && m.compatibleWithActiveEngine && !m.embedding && isChatModel(m),
+    (m) => m.path !== excludePath && m.format === 'gguf' && (m.draft || (m.compatibleWithActiveEngine && !m.embedding && isChatModel(m))),
   )
   const sameRepo = sourceRepo ? all.filter((m) => m.sourceRepo === sourceRepo) : []
   const [showAll, setShowAll] = useState(false)

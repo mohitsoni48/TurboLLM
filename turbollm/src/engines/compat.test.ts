@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { homedir } from 'node:os'
-import { engineAcceptsFormat, engineModelAlias, engineRejectsAudioModel, ENGINE_MODEL_ALIAS, manualLoadRefusal, modelIncompatibility } from './compat'
+import { engineAcceptsFormat, engineModelAlias, engineRejectsAudioModel, ENGINE_MODEL_ALIAS, manualLoadRefusal, modelIncompatibility, refusedOnEveryEngine } from './compat'
 import type { JevInfo } from '../models/jev'
 import { vllmServerCommand, vllmServeBlocker, classifyVllmBlocker } from './vllm'
 import { UvloopPreflight } from './py-engine-blocker'
@@ -322,4 +322,19 @@ test('mlxVlmServerCommand passes model/host/port with no alias or sampling flags
   const { cmd, args } = mlxVlmServerCommand('py', '/models/qwen2-vl-7b-mlx', 8082, '127.0.0.1')
   assert.equal(cmd, 'py')
   assert.deepEqual(args, ['-m', 'mlx_vlm.server', '--model', '/models/qwen2-vl-7b-mlx', '--host', '127.0.0.1', '--port', '8082'])
+})
+
+// #456: a speculative-decoding draft needs a target model beside it, so no engine loads it on its own.
+test('a draft GGUF is refused by a manual and an automatic load on every engine', () => {
+  const base = { format: 'gguf' as const, audio: false, jev: undefined, laya: undefined }
+  for (const arch of ['dflash', 'eagle3', 'gemma4-assistant']) {
+    for (const kind of ['llama-server', 'koboldcpp', 'strata']) {
+      const inc = modelIncompatibility({ kind }, { ...base, arch })
+      assert.equal(inc?.code, 'draft', `${arch} on ${kind}`)
+      assert.equal(inc?.label, 'Draft model')
+      assert.equal(manualLoadRefusal({ kind }, { ...base, arch }), inc)
+      assert.equal(refusedOnEveryEngine(inc!), true)
+    }
+  }
+  assert.equal(modelIncompatibility({ kind: 'llama-server' }, { ...base, arch: 'qwen3' }), null)
 })

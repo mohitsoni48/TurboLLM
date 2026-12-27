@@ -128,9 +128,10 @@ function groupModels(models: ModelEntry[], isPinned: (key: string) => boolean): 
 }
 
 /** Hidden by the engine filter — which a text classification model never is (ADR-434 (g), ADR-444):
- *  it stays on the list as unavailable, so it is not something "Show all" reveals. */
+ *  it stays on the list as unavailable, so it is not something "Show all" reveals. Nor is a draft model, which stays
+ *  listed as one: hidden, a finished download looked lost. */
 function hiddenByEngine(m: ModelEntry): boolean {
-  return !m.compatibleWithActiveEngine && !isSystemOneModel(m)
+  return !m.compatibleWithActiveEngine && !isSystemOneModel(m) && !m.draft
 }
 
 export function ModelsScreen() {
@@ -849,6 +850,7 @@ const LOADS_ON_SELECTED_ENGINE_TITLE =
  *  `incompatibleReason` is the short chip label. A Laya model never runs on the active engine at all: its engine is
  *  installed beside it. Any other model the engine cannot run is hidden until shown, and then offers its Load. */
 function cannotLoadTitle(m: ModelEntry): string {
+  if (m.draft) return 'A draft model speeds up another model. Choose it in that model\'s load settings.'
   if (m.laya) return INSTALL_LAYA_ENGINE_TITLE
   if (m.jev && m.incompatibleReason) return m.incompatibleReason
   return "The active engine can't load this model."

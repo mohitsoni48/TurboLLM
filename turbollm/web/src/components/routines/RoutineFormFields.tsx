@@ -185,7 +185,7 @@ export function RoutineFormFields({ draft, onChange, disabled, lockFlavor }: { d
         >
           <option value="">Choose a model…</option>
           {orphanModelKey && <option value={orphanModelKey}>{orphanModelKey} (not in the current catalog)</option>}
-          {storedJevModel && <option value={storedJevModel.key}>{storedJevModel.name} (a text classification model — it can&apos;t run a routine)</option>}
+          {storedJevModel && <option value={storedJevModel.key}>{storedJevModel.name} ({storedJevModel.draft ? 'a draft model' : 'a text classification model'} — it can&apos;t run a routine)</option>}
           {storedHiddenModel && (
             <option value={storedHiddenModel.key} title={storedHiddenModel.path}>
               {storedHiddenModel.name} · {storedHiddenModel.quant} — {storedHiddenModel.dir} (hidden)

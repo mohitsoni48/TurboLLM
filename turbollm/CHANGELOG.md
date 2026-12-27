@@ -30,6 +30,9 @@ published version on npm has a matching `vX.Y.Z` tag in git.
 ### Fixed
 - **Report a bug** and **Send feedback** in Settings opened a page that does not exist. They now open TurboLLM's GitHub
   issues and discussions.
+- A draft model (DFlash, EAGLE3, Gemma 4 MTP assistant) was listed as a normal model, and Load failed with "unknown
+  model architecture". It is now marked **Draft model**, is left out of `/v1/models` and the model pickers, and
+  downloads without the vision projector.
 
 ## [1.16.8] - 2026-12-24
 
