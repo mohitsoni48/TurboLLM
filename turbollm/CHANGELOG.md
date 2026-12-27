@@ -89,6 +89,7 @@ published version on npm has a matching `vX.Y.Z` tag in git.
 ## [1.16.5] - 2026-12-22
 
 ### Added
+
 - **Files in chat folders.** Add text, code, PDF and image files to a folder (up to 50 files and 200 MB); chats in
   that folder can read them, asking before each read, and a split view previews them next to the chat (#341).
 - **Choose the Code agent's shell per session**: Git Bash, MSYS2, PowerShell, WSL, a POSIX shell or a custom path,
@@ -186,6 +187,7 @@ Voice conversation (Beta) grows up: interrupt a reply just by talking over it, a
 speaking, much faster speech-to-text, and a cleaner Settings → Voice page.
 
 ### Added
+
 - **Interrupt by speaking.** In a voice conversation the microphone stays open while the reply is read aloud. Start
   talking and the reading pauses at once; if what you said is real words, the reply and its stream stop and your
   sentence is sent as your next turn. A short "mm-hm" or "okay", a cough, or the reply's own voice coming back through
@@ -257,6 +259,7 @@ Qwen4 and Gemma's per-layer embedding tables, thinking levels that follow each m
 on current llama.cpp builds.
 
 ### Added
+
 - **Thinking levels follow each model.** The thinking slider shows the levels the loaded model's own chat template
   accepts and starts on that model's default: Qwen4 offers Off / Low / High / xhigh and starts on High, while
   Qwen3.8 keeps Off / Low / Medium / xhigh. Your saved choice is never changed: Medium picked on Qwen3.8 is sent as
@@ -306,6 +309,7 @@ Hands-free voice, Python in the chat, and models that answer aloud; plus forking
 skills that are on by default.
 
 ### Added
+
 - **Voice conversation** (Beta, off by default: *Settings → Voice → Voice conversation*). Turn it on, press the new
   conversation button next to the microphone, and talk: TurboLLM records until you stop speaking, sends the message,
   answers aloud and opens the microphone again for your next turn. Tap the microphone while a reply is being written
@@ -421,6 +425,7 @@ skills that are on by default.
 Voice: talk to a model and have it read its answers back, all on your machine.
 
 ### Added
+
 - **Voice input.** A microphone in the chat box records a message and stops by itself when you finish speaking (or
   when you press Done). What happens to the recording depends on what you have:
   - **Speech-to-text with [whisper.cpp](https://github.com/ggml-org/whisper.cpp).** The recording is turned into text
@@ -496,6 +501,7 @@ A scalability release: TurboLLM stays responsive with years of chats, many routi
 windows. Nothing changes in how you use it, and existing data is upgraded in place on first start.
 
 ### Added
+
 - **Retention** (Settings). Old routine-run chats and old Code sessions are pruned on a schedule, and per-request usage
   rows older than a retention window are folded into daily totals, so the database stops growing without bound. It is on
   by default and runs a minute after start. A run you continued, one waiting for an approval, a running one and a Code
@@ -541,6 +547,7 @@ windows. Nothing changes in how you use it, and existing data is upgraded in pla
 ## [1.15.0] - 2026-10-31
 
 ### Added
+
 - **LiteRT-LM in the standalone Android app.** The app now ships LiteRT-LM built in, a native port of `litert-lm serve`
   over the same runtime Termux users run through Python. It needs no Python, updates with the app, and shows up in the
   app's Engines screen beside the bundled llama.cpp engine. Contributed by @ciroprogamer (#281).
@@ -737,6 +744,7 @@ windows. Nothing changes in how you use it, and existing data is upgraded in pla
 ## [1.14.5] - 2026-10-04
 
 ### Added
+
 - **LiteRT-LM engine (experimental).** Google's on-device LLM runtime ([LiteRT-LM](https://github.com/google-ai-edge/LiteRT-LM))
   is now an engine you can install from Engines. The install is a small pip environment with no PyTorch or CUDA.
   It runs single-file `.litertlm` models (Gemma, Qwen3, Phi-4-mini, …), which the library now finds on disk, on the CPU or the GPU.
@@ -765,6 +773,7 @@ windows. Nothing changes in how you use it, and existing data is upgraded in pla
 ## [1.14.4] - 2026-10-04
 
 ### Added
+
 - **Add your own engine by uploading its .zip.** In the Add-engine flow, "Upload a .zip…" now sits beside
   "Choose folder…": pick a fork's release archive and TurboLLM searches it at any depth for `llama-server`,
   extracts the binary together with the runtime libraries it needs (`.dll` / `.dylib` / `.so` and versioned
@@ -797,6 +806,7 @@ windows. Nothing changes in how you use it, and existing data is upgraded in pla
 ## [1.14.3] - 2026-09-30
 
 ### Added
+
 - **Find in chat** (GitHub #52). Press Ctrl/Cmd+F in a chat, or use the new search button in its header, to search
   that conversation. It shows "3 of 17", Enter (Shift+Enter goes back) or the up and down buttons jump between
   matches, and Esc closes it. Matches are highlighted in place, phrases are found even where the text is bold, code or
@@ -839,6 +849,7 @@ windows. Nothing changes in how you use it, and existing data is upgraded in pla
 ## [1.14.2] - 2026-09-27
 
 ### Added
+
 - **A "Text classification" category in Models → Discover.** Jev (NLI) and Laya models are both text classification
   models, so one chip beside the sort menu now finds both, whichever chat engine is active. It lists only what
   TurboLLM can run: a Laya bundle, or an NLI cross-encoder confirmed from its own `config.json`. Sentiment and
@@ -914,6 +925,7 @@ windows. Nothing changes in how you use it, and existing data is upgraded in pla
 ## [1.14.1] - 2026-09-25
 
 ### Added
+
 - **Laya decision models** ([convaiinnovations/laya](https://huggingface.co/convaiinnovations/laya), Apache-2.0).
   Laya is a System One model: give it a state and typed questions (`noul`, `choice`, `score`), and it answers with
   calibrated probabilities in one forward pass, in 100+ languages.
@@ -944,6 +956,7 @@ windows. Nothing changes in how you use it, and existing data is upgraded in pla
 ## [1.14.0] - 2026-09-22
 
 ### Added
+
 - **Prompt cache RAM setting.** llama.cpp keeps finished prompts in RAM (up to 8 GB by default) so
   returning to an earlier conversation skips re-processing. A new **Prompt cache RAM (MiB)** field in a
   model's Advanced settings caps that (`--cache-ram`), and `0` turns it off to free the memory. It is
@@ -1152,6 +1165,7 @@ windows. Nothing changes in how you use it, and existing data is upgraded in pla
 ## [1.13.3] - 2026-09-16
 
 ### Added
+
 - **Disk I/O and shared/spilled VRAM on the Monitor tab's hardware panel** (GitHub #211
   follow-up). Disk I/O shows live read/write MB/s (Windows via PhysicalDisk perf counters,
   Linux via `/proc/diskstats`; macOS reports a single combined Throughput figure, because stock
@@ -1177,6 +1191,7 @@ windows. Nothing changes in how you use it, and existing data is upgraded in pla
 ## [1.13.2] - 2026-09-15
 
 ### Added
+
 - **Remote access** *(experimental, off by default)* — expose TurboLLM to the internet through
   Cloudflare (Quick or Named tunnel), Tailscale (Serve or Funnel), ngrok, or your own reverse
   proxy, from Settings → Network & sharing. A dedicated loopback ingress port replaces the old
@@ -1227,6 +1242,7 @@ windows. Nothing changes in how you use it, and existing data is upgraded in pla
 ## [1.13.0] - 2026-09-09
 
 ### Added
+
 - **In-app self-update.** The version shown at the bottom of the nav rail (and in Settings →
   About) is now a clickable pill when a newer TurboLLM is available — click it for a dialog
   showing what changed, then **Update & restart** applies it without touching a terminal. Works
@@ -1292,6 +1308,7 @@ windows. Nothing changes in how you use it, and existing data is upgraded in pla
   as an outside click and closed itself again.
 
 ### Added
+
 - **Load mode and memory-mapping controls, under a model's Advanced settings**
   ([#222](https://github.com/mohitsoni48/TurboLLM/issues/222)). `--load-mode` (whose `dio`
   option uses direct I/O and skips the OS page cache — the usual pick when system RAM is tight)
@@ -1321,6 +1338,7 @@ windows. Nothing changes in how you use it, and existing data is upgraded in pla
 ## [1.12.6] - 2026-09-08
 
 ### Added
+
 - **A developer request log, under Engines → Monitor → Requests.** The engine's own log can
   never show a request, a response, or a sampling parameter like temperature — TurboLLM now
   captures that separately, at the proxy layer, so it works identically across every engine.
@@ -1358,6 +1376,7 @@ windows. Nothing changes in how you use it, and existing data is upgraded in pla
 ## [1.11.9] - 2026-08-28
 
 ### Added
+
 - **Web search and research tools now ship by default when you launch `pi`.** TurboLLM now best-effort installs the `pi-search` package (web search, code search, context/deep-wiki, and web fetch / Firecrawl tools) onto a launched `pi` so those capabilities are ready out of the box instead of needing a manual install. It is pinned to a specific version, installs at most once per machine, and announces itself once; you can opt out any time with `TOBOLLM_PI_DISABLE_SEARCH_INSTALL=1`. If it cannot install (for example, offline) the launch still works — you simply will not have web search until you install it by hand.
 
 ### Discord
@@ -1368,6 +1387,7 @@ windows. Nothing changes in how you use it, and existing data is upgraded in pla
 ## [1.12.0] - 2026-08-31
 
 ### Added
+
 - **Speculative decoding gains a DFlash mode.** The Speculative decoding section in a model's
   load settings now offers `DFlash` alongside `MTP`/`NextN`/`Draft`, showing up whenever the
   active engine reports support for it (`--spec-type` + `--spec-draft-model` +
@@ -1414,6 +1434,7 @@ windows. Nothing changes in how you use it, and existing data is upgraded in pla
 ## [1.12.3] - 2026-09-04
 
 ### Added
+
 - **Branch selector dropdown for all build-from-source engines.** Any catalog entry with `hasPrebuilt:false` and no pinned commit/patch now shows a searchable branch dropdown instead of a free-text input. Pick any branch — each build becomes a separate engine (e.g. Llama-main, Llama-my-feature). Forks use `<Engine>-<branch>` naming; official llama.cpp repos use `Llama-<branch>`. Branches are fetched from GitHub in the background on startup, with client-side search and a 'Show more' button for repos with many branches. `solar-open2` (pinned commit + patch) is excluded automatically.
 
 ### Changed
@@ -1431,6 +1452,7 @@ windows. Nothing changes in how you use it, and existing data is upgraded in pla
 ## [1.12.5] - 2026-09-08
 
 ### Added
+
 - **A new Monitor tab** puts the live engine log and system hardware stats on one always-visible
   screen (issue #211), instead of the log being tucked under a collapsed drawer on Engines and
   stats only living in Settings → System. The top half auto-tracks the running engine's log with
@@ -1478,6 +1500,7 @@ windows. Nothing changes in how you use it, and existing data is upgraded in pla
 ## [1.12.4] - 2026-09-05
 
 ### Added
+
 - **You can now save a GitHub token in Settings → Models & loading.** GitHub allows only 60
   unauthenticated API requests per hour per IP, shared across everything TurboLLM asks it —
   listing branches for a build-from-source engine, checking engines for updates, and downloading
@@ -1524,6 +1547,7 @@ windows. Nothing changes in how you use it, and existing data is upgraded in pla
 ## [1.12.2] - 2026-09-02
 
 ### Added
+
 - **A headless/Docker TurboLLM can now log itself in.** A container binds on `0.0.0.0`, so the daemon demands an API key the moment it starts and there is no browser inside the container to sign in with — before this the only way in was to read a key out of `docker logs` by hand, and only if one already existed. Now the first boot mints an API key and prints it (a new `--print-token` flag, on by default in both official Dockerfiles), so it is always one command away. Each restart mints a fresh key, so re-run after a restart rather than reusing an old value — old keys keep working and can be revoked from Developer → API Keys once you are in. **`TURBOLLM_ADVERTISED_HOST`** is a new env override for when the daemon can only see a container-internal bridge address (Docker networking) — set it to the address other devices should reach, and the LAN-sharing links point there instead.
 - **Guided in-app engine builds now offer real install commands on a headless box.** The build-prerequisites step used to point at a dead website link; it now gives you the actual `apt`/`dnf`/`pacman`/`zypper`/`brew` command for your platform. The CUDA build runner also probes for a container-mounted `libcuda.so` (the NVIDIA runtime convention), so a from-source CUDA build's cmake configure succeeds on Kaggle/RunPod-style boxes instead of failing at the configure step.
 
@@ -1565,6 +1589,7 @@ windows. Nothing changes in how you use it, and existing data is upgraded in pla
 ## [1.11.8] - 2026-08-24
 
 ### Added
+
 - **Live hardware monitoring: a global bottom status bar and Settings gauges** (ADR-383). A persistent strip at the bottom of every screen shows real-time CPU, RAM, GPU and VRAM — values and percentages — pulled from `nvidia-smi`, WDDM counters, `rocm-smi`, AMD sysfs, `ioreg`, or `/proc` on Linux. Clicking the bar opens a detailed view in Settings → System with live gauges and ~60 s SVG sparklines (no charting library). A toggle in Settings → General → "Show hardware monitor" lets you turn it off entirely; the daemon stops polling as soon as the bar is hidden. Correct on NVIDIA, AMD, Intel, Apple Silicon, APUs and iGPUs — multi-GPU boxes show a per-card split in a tooltip, and unified-memory machines never display phantom adapters.
 
 ### Fixed
@@ -1580,6 +1605,7 @@ windows. Nothing changes in how you use it, and existing data is upgraded in pla
 ## [1.11.7] - 2026-08-22
 
 ### Added
+
 - **Code sessions can run on a linked machine's model; the remote model pick is now daemon state**
   (ADR-382, ADR-385). A code agent connected to a linked host uses that host's loaded models, so
   you don't need the model loaded on every machine you code from. The linked machine's model is
@@ -1673,6 +1699,7 @@ windows. Nothing changes in how you use it, and existing data is upgraded in pla
 > Their entries are below, unchanged.
 
 ### Added
+
 - **Turbo Link — use another machine's models as if they were local. Experimental, off by
   default** (Settings → Experimental → Turbo Link). Link a second TurboLLM install with a single
   pasted link string, and its models show up everywhere yours do: in the chat model picker
@@ -1713,6 +1740,7 @@ windows. Nothing changes in how you use it, and existing data is upgraded in pla
 ## [1.11.5] - 2026-08-22
 
 ### Added
+
 - **A public External Chat API for building real chat apps on TurboLLM — `/api/ext/v1`.**
   **Experimental — requires manual setup, no onboarding UI yet.** Send a message, consume an SSE
   stream, and TurboLLM handles the rest: durable chat/message storage, editing with optimistic
@@ -1763,6 +1791,7 @@ _No user-facing changes._
   and dense (non-MoE) models are unaffected, and a GPU split you set yourself is never overridden.
 
 ### Added
+
 - **A Kaggle notebook for reproducing multi-GPU behaviour on real hardware** (`deploy/kaggle/`).
   Kaggle hands out two Tesla T4s free, which makes it a genuine dual-GPU box for anyone without
   one to test on. The notebook brings up TurboLLM there with a prebuilt CUDA engine, and
@@ -1774,6 +1803,7 @@ _No user-facing changes._
 ## [1.11.2] - 2026-08-20
 
 ### Added
+
 - **`pi` and `opencode` join `claude` in the Code agent picker.** Either runs full-screen in the
   embedded terminal, wired to whatever model TurboLLM has loaded, and both were verified against a
   real install rather than assumed — session resumption, permission modes (auto/plan/ask), the
@@ -1888,6 +1918,7 @@ _No user-facing changes._
 ## [1.10.7] - 2026-08-11
 
 ### Added
+
 - **A first-run setup wizard.** A fresh install now walks you through a short guided flow
   instead of dropping you on an empty Chat screen: pick how you'll use TurboLLM (casual chat,
   coding, tinkering, or full manual control), get a model recommended for your actual detected
