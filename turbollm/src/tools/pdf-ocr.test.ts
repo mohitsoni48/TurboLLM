@@ -72,8 +72,7 @@ test('loadOcrLangData: offline or an HTTP error means no model, not a throw', as
   try {
     const offline = (async () => { throw new TypeError('fetch failed') }) as unknown as typeof fetch
     assert.equal(await loadOcrLangData({ cacheDir: dir, fetchImpl: offline }), null)
-    // Its own folder: a failed download is remembered per folder, so the same one would not be fetched again.
-    assert.equal(await loadOcrLangData({ cacheDir: tmpDir('ocr-lang-'), fetchImpl: modelStub(null, 404).fetchImpl }), null)
+    assert.equal(await loadOcrLangData({ cacheDir: dir, fetchImpl: modelStub(null, 404).fetchImpl }), null)
   } finally { /* tmpDir() removes the folder itself */ }
 })
 
@@ -178,17 +177,32 @@ test('extractPdfText: the OCR model fetch does not hold a parse slot', async () 
   assert.deepEqual(await Promise.all(scans), [{ kind: 'scanned_offline' }, { kind: 'scanned_offline' }])
 })
 
-test('loadOcrLangData: a failed download is not tried again for five minutes', async (t) => {
-  t.mock.timers.enable({ apis: ['Date'], now: 1_000_000 })
+test('loadOcrLangData: a download that fails at once is tried again by the next load', async () => {
   const dir = tmpDir('ocr-lang-')
   const stub = modelStub(null, 503)
   const load = () => loadOcrLangData({ cacheDir: dir, fetchImpl: stub.fetchImpl })
   assert.equal(await load(), null)
   assert.equal(await load(), null)
-  assert.equal(stub.calls.length, 1, 'the next scan does not wait for the same failing download')
+  assert.equal(stub.calls.length, 2, 'a quick failure costs nothing to try again')
+})
+
+test('loadOcrLangData: a slow failed download is not tried again for five minutes', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 1_000_000 })
+  const dir = tmpDir('ocr-lang-')
+  let calls = 0
+  // A network that drops the connection: fetch gives up by itself after about 10 s.
+  const fetchImpl = (async () => {
+    calls++
+    t.mock.timers.tick(10_000)
+    throw new TypeError('fetch failed')
+  }) as unknown as typeof fetch
+  const load = () => loadOcrLangData({ cacheDir: dir, fetchImpl })
+  assert.equal(await load(), null)
+  assert.equal(await load(), null)
+  assert.equal(calls, 1, 'the next scan does not wait for the same failing download')
   t.mock.timers.tick(5 * 60_000)
   assert.equal(await load(), null)
-  assert.equal(stub.calls.length, 2, 'after the wait it tries again')
+  assert.equal(calls, 2, 'after the wait it tries again')
 })
 
 test('ocrCacheDir: follows the data dir it is given', () => {

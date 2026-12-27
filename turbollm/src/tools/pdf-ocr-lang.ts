@@ -28,10 +28,12 @@ export function ocrCacheDir(dataDir?: string): string {
 
 let inflight: Promise<Uint8Array | null> | null = null
 
-/** After a failed download, how long to wait before the next try. Without this, each scanned PDF on a network that
- *  drops the download waits out the full timeout again. A model that appears in the cache is still read at once. */
+/** After a slow failed download, how long to wait before the next try. Without this, each scanned PDF on a network that
+ *  drops the download waits for the same failure again. A model that appears in the cache is still read at once. */
 const OCR_LANG_RETRY_AFTER_MS = 5 * 60_000
-/** When the last download for each cache folder failed. */
+/** A failure that took at least this long is slow. A quicker one (offline, an HTTP error) can be tried again at once. */
+const OCR_LANG_SLOW_FAILURE_MS = 5_000
+/** When the last slow download failure for each cache folder happened. */
 const failedAt = new Map<string, number>()
 
 /** The English model bytes, from the cache when it verifies, else downloaded and cached once.
@@ -50,8 +52,10 @@ export function loadOcrLangData(opts?: { cacheDir?: string; fetchImpl?: typeof f
       /* no cache yet */
     }
     if (Date.now() - (failedAt.get(dir) ?? -Infinity) < OCR_LANG_RETRY_AFTER_MS) return null
+    const startedAt = Date.now()
     const failed = () => {
-      failedAt.set(dir, Date.now())
+      // A quick failure costs nothing to try again, so only a slow one is remembered.
+      if (Date.now() - startedAt >= OCR_LANG_SLOW_FAILURE_MS) failedAt.set(dir, Date.now())
       return null
     }
     try {
