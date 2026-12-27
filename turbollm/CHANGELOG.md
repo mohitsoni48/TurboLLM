@@ -23,7 +23,13 @@ published version on npm has a matching `vX.Y.Z` tag in git.
 
 ## [Unreleased]
 
-_Nothing yet._
+### Added
+- After you have chatted on three different days, an empty chat shows one small line linking to TurboLLM on GitHub. It
+  appears once.
+
+### Fixed
+- **Report a bug** and **Send feedback** in Settings opened a page that does not exist. They now open TurboLLM's GitHub
+  issues and discussions.
 
 ## [1.16.8] - 2026-12-24
 
