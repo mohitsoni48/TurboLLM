@@ -1,6 +1,6 @@
 // The chat stream / reattach / stop orchestration, driven without React: a real
 // QueryClient, a scripted frame generator in place of the SSE call.
-import { QueryClient } from '@tanstack/react-query'
+import { QueryClient, QueryObserver } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from './api'
 import { chatKeys } from './chat-queries'
@@ -55,6 +55,66 @@ beforeEach(() => {
 })
 
 describe('ChatSession.follow', () => {
+  it.each([
+    { event: 'done', data: {} },
+    { event: 'error', data: { code: 'engine_stopped', message: 'Engine stopped' } },
+  ] satisfies ChatFrame[])('reads the persisted turn after $event even if the first GET is still pending', async (terminal) => {
+    const { qc, session } = makeSession()
+    const key = chatKeys.detail('c1')
+    const stale = conversation()
+    const final = { ...stale, runningReplyId: null, messages: stale.messages?.map((message) => ({ ...message, content: 'Saved text' })) }
+    let finishFirst!: (value: Conversation) => void
+    const firstRead = new Promise<Conversation>((resolve) => { finishFirst = resolve })
+    const queryFn = vi.fn<() => Promise<Conversation>>()
+      .mockReturnValueOnce(firstRead)
+      .mockResolvedValue(final)
+    const observer = new QueryObserver(qc, { queryKey: key, queryFn })
+    const unsubscribe = observer.subscribe(() => {})
+    try {
+      expect(queryFn).toHaveBeenCalledTimes(1)
+      expect(qc.getQueryData(key)).toBeUndefined()
+      await session.follow('c1', new AbortController(), frames(META, terminal))
+      finishFirst(stale)
+      await vi.waitFor(() => expect(qc.getQueryData<Conversation>(key)?.messages?.[0]?.content).toBe('Saved text'))
+      expect(qc.getQueryData<Conversation>(key)?.runningReplyId).toBeNull()
+      expect(queryFn).toHaveBeenCalledTimes(2)
+    } finally {
+      unsubscribe()
+    }
+  })
+
+  it('keeps the saved reply during the terminal refresh without invalidating another conversation', async () => {
+    const { qc, session } = makeSession()
+    const key = chatKeys.detail('c1')
+    const otherKey = chatKeys.detail('c2')
+    const stale = conversation()
+    const saved = { ...stale.messages![0], content: 'Persisted assistant reply' }
+    let resolveOld!: (value: Conversation) => void
+    let resolveFinal!: (value: Conversation) => void
+    const oldRead = new Promise<Conversation>((resolve) => { resolveOld = resolve })
+    const finalRead = new Promise<Conversation>((resolve) => { resolveFinal = resolve })
+    const queryFn = vi.fn<() => Promise<Conversation>>().mockReturnValueOnce(oldRead).mockReturnValueOnce(finalRead)
+    qc.setQueryData(key, stale)
+    qc.setQueryData(otherKey, conversation({ id: 'c2' }))
+    const observer = new QueryObserver(qc, { queryKey: key, queryFn, staleTime: Infinity })
+    const unsubscribe = observer.subscribe(() => {})
+    try {
+      await session.follow('c1', new AbortController(), frames(META, { event: 'done', data: { message: saved } }))
+      expect(qc.getQueryData<Conversation>(key)?.messages?.[0]?.content).toBe(saved.content)
+      expect(qc.getQueryState(otherKey)?.isInvalidated).toBe(false)
+      expect(queryFn).toHaveBeenCalledTimes(2)
+      resolveOld(stale)
+      await oldRead
+      expect(qc.getQueryData<Conversation>(key)?.messages?.[0]?.content).toBe(saved.content)
+      expect(qc.getQueryData<Conversation>(key)?.runningReplyId).toBeNull()
+      resolveFinal(conversation({ runningReplyId: null, messages: [saved] }))
+      await vi.waitFor(() => expect(qc.getQueryState(key)?.fetchStatus).toBe('idle'))
+      expect(qc.getQueryData<Conversation>(key)?.messages?.[0]?.content).toBe(saved.content)
+    } finally {
+      unsubscribe()
+    }
+  })
+
   it('opens a live entry at meta and grows it with reasoning and text deltas', async () => {
     const { session } = makeSession()
     const ac = new AbortController()

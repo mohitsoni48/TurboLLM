@@ -79,10 +79,13 @@ export interface ChatTurn {
   /** Ends the held-open reply stream with the script's last frame, and from then on the
    *  conversation holds what the daemon saves. */
   finish(): void
+  /** Available when the test opts into holding a stale first conversation read. */
+  firstReadStarted: Promise<void>
+  releaseFirstRead(): void
 }
 
 /** Mocks one new chat whose first message gets the scripted reply. Call before `page.goto(...)`. */
-export async function mockChatTurn(page: Page, script: ReplyScript): Promise<ChatTurn> {
+export async function mockChatTurn(page: Page, script: ReplyScript, { holdStaleFirstRead = false } = {}): Promise<ChatTurn> {
   await page.route('**/api/v1/status', (route) => route.fulfill({ json: STATUS }))
 
   let created = false
@@ -96,6 +99,11 @@ export async function mockChatTurn(page: Page, script: ReplyScript): Promise<Cha
   let userText = ''
   let stream: ServerResponse | undefined
   let seq = 0
+  let firstReadSeen = false
+  let gotFirstRead!: () => void
+  const firstReadStarted = new Promise<void>((resolve) => { gotFirstRead = resolve })
+  let releaseFirstRead!: () => void
+  const firstReadReleased = new Promise<void>((resolve) => { releaseFirstRead = resolve })
 
   const sse = createServer((req, res) => {
     req.resume()
@@ -110,7 +118,7 @@ export async function mockChatTurn(page: Page, script: ReplyScript): Promise<Cha
   const ssePort = (sse.address() as AddressInfo).port
   // If a spec fails before `finish()`, the held conversation reads wait on `turnEnded`: the page close at
   // the end of the test is what ends that turn, and it closes this server.
-  page.once('close', () => { sse.closeAllConnections(); sse.close() })
+  page.once('close', () => { releaseFirstRead(); endTurn(); sse.closeAllConnections(); sse.close() })
 
   await page.route(
     (url) => url.pathname === '/api/v1/conversations' || url.pathname.startsWith('/api/v1/conversations/'),
@@ -127,6 +135,13 @@ export async function mockChatTurn(page: Page, script: ReplyScript): Promise<Cha
         return route.fulfill({ status: 201, json: CONVERSATION })
       }
       if (path === `/api/v1/conversations/${CONV_ID}` && method === 'GET') {
+        if (holdStaleFirstRead && !firstReadSeen) {
+          firstReadSeen = true
+          gotFirstRead()
+          await firstReadReleased
+          const stale = [message(USER_MSG_ID, 1, 'user', userText), message(REPLY_MSG_ID, 2, 'assistant', '')]
+          return route.fulfill({ json: { ...CONVERSATION, messages: stale, runningReplyId: REPLY_MSG_ID, compacting: false } })
+        }
         if (turnEnded) await turnEnded
         return route.fulfill({ json: { ...CONVERSATION, messages, runningReplyId: null, compacting: false } })
       }
@@ -140,6 +155,8 @@ export async function mockChatTurn(page: Page, script: ReplyScript): Promise<Cha
   )
 
   return {
+    firstReadStarted,
+    releaseFirstRead,
     finish() {
       if (!stream) throw new Error('finish() before the message was sent')
       // Saved either way: after an engine failure the daemon still stores what was generated so
