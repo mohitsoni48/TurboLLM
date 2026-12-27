@@ -127,12 +127,13 @@ async function assertAnswered(res: Response, route: Route, why: string): Promise
   assert.ok(text.includes(route.answer), `${why}: expected ${route.answer} in ${text}`)
 }
 
-/** Refused with a plain JSON 401, a streaming request too: an SDK reads the status, and would not find it in a 200 stream. */
-async function assertRefused(res: Response, why: string): Promise<void> {
+/** Refused with a plain JSON 401, a streaming request too: an SDK reads the status, and would not find it in a 200 stream.
+ *  `code` is checked on the OpenAI routes only: Anthropic's error shape, which /v1/messages gives its other errors, has none. */
+async function assertRefused(res: Response, route: Route, why: string): Promise<void> {
   assert.equal(res.status, 401, why)
   assert.match(res.headers.get('content-type') ?? '', /^application\/json/, why)
-  const { error } = (await res.json()) as { error: { code: string; message: string } }
-  assert.equal(error.code, 'unauthorized', why)
+  const { error } = (await res.json()) as { error: { code?: string; message: string } }
+  if (!route.path.startsWith('/v1/messages')) assert.equal(error.code, 'unauthorized', why)
   assert.match(error.message, /API key/, why)
 }
 
@@ -142,10 +143,10 @@ test('from the LAN, a missing or wrong key is a 401 on every /v1 route, and no m
   const wrong = { 'an unknown key': 'tllm-notakeythisdaemonevermade', 'a real key cut short': key.slice(0, -1), 'the placeholder `turbollm launch` sends': LAUNCH_PLACEHOLDER }
 
   for (const route of ROUTES) {
-    await assertRefused(await fromLan(route), `${route.name}, no key`)
+    await assertRefused(await fromLan(route), route, `${route.name}, no key`)
     for (const [what, value] of Object.entries(wrong)) {
       for (const [header, headers] of Object.entries(KEY_HEADERS)) {
-        await assertRefused(await fromLan(route, headers(value)), `${route.name}, ${what} in ${header}`)
+        await assertRefused(await fromLan(route, headers(value)), route, `${route.name}, ${what} in ${header}`)
       }
     }
   }
@@ -175,7 +176,7 @@ test('from the LAN, a revoked key is refused from the next request on, and anoth
   const callsBefore = engine.calls.length
   for (const route of ROUTES) {
     for (const [header, headers] of Object.entries(KEY_HEADERS)) {
-      await assertRefused(await fromLan(route, headers(lost.key)), `${route.name}, revoked key in ${header}`)
+      await assertRefused(await fromLan(route, headers(lost.key)), route, `${route.name}, revoked key in ${header}`)
     }
   }
   assert.equal(engine.calls.length, callsBefore, 'a revoked key must not reach the engine')

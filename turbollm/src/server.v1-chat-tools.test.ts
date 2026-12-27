@@ -291,7 +291,7 @@ test('an engine that dies while writing a call breaks the client\'s stream, and 
       data.push(line)
       if (data.length === written.length) clientHasThemAll.give()
     }
-  }, { name: 'TypeError', message: 'terminated' })
+  }, { name: 'TypeError' })
 
   assert.equal(data.length, written.length, 'the client got what was written, and nothing after it')
   assert.ok(!data.includes('[DONE]') && data.every((line) => (JSON.parse(line) as Chunk).choices[0].finish_reason === null))

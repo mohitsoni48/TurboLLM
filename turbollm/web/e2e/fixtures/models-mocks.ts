@@ -63,6 +63,10 @@ export async function mockLoadRefused(page: Page, status: number, code: string, 
   })
 }
 
+/** `lastScanAt` of the mocked list once the model runs. The list says `loaded: true` from `starting` on, so this is
+ *  what tells the read that belongs to `running` from an earlier one that is still on its way. */
+export const RUNNING_SCAN_AT = '2026-07-24T10:00:05.000Z'
+
 export interface ModelLoad {
   /** Resolves once the page's events stream is open: the daemon tells only the pages already listening. */
   listening: Promise<void>
@@ -112,7 +116,7 @@ export async function mockModelLoad(page: Page, model: ModelEntry): Promise<Mode
     const list: ModelsList = {
       models: [{ ...model, loaded: state === 'starting' || state === 'running' }],
       scanning: false,
-      lastScanAt: '2026-07-24T10:00:00.000Z',
+      lastScanAt: state === 'running' ? RUNNING_SCAN_AT : '2026-07-24T10:00:00.000Z',
     }
     return route.fulfill({ json: list })
   })

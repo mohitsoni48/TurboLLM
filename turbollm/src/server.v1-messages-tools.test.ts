@@ -21,7 +21,7 @@ type Json = Record<string, unknown>
 interface Block { type: string; id?: string; name?: string; input?: unknown; text?: string }
 interface Reply { content: Block[]; stop_reason: string; usage: { input_tokens: number; output_tokens: number } }
 interface EngineMessage { role: string; content?: unknown; tool_call_id?: string; tool_calls?: { id: string; type: string; function: { name: string; arguments: string } }[] }
-interface EngineRequest { model: string; stream: boolean; messages: EngineMessage[]; tools?: { type: string; function: { name: string; parameters: Json } }[] }
+interface EngineRequest { model: string; stream: boolean; stream_options?: Json; messages: EngineMessage[]; tools?: { type: string; function: { name: string; parameters: Json } }[] }
 
 // ── What the engine says ────────────────────────────────────────────────────
 
@@ -48,9 +48,9 @@ const callDeltas = ({ id, name, fragments: [first, ...rest] }: EngineCall, index
 ]
 const USAGE = { prompt_tokens: 272, completion_tokens: 27 }
 
-function writeReply(res: ServerResponse, reply: EngineReply, stream: boolean): void {
+function writeReply(res: ServerResponse, reply: EngineReply, body: EngineRequest): void {
   const finish_reason = 'calls' in reply ? 'tool_calls' : 'stop'
-  if (!stream) {
+  if (!body.stream) {
     const message = 'calls' in reply
       ? { role: 'assistant', content: '', tool_calls: reply.calls.map((c) => ({ type: 'function', function: { name: c.name, arguments: c.fragments.join('') }, id: c.id })) }
       : { role: 'assistant', content: reply.text }
@@ -63,7 +63,7 @@ function writeReply(res: ServerResponse, reply: EngineReply, stream: boolean): v
   res.write(delta({ role: 'assistant', content: null }))
   for (const line of 'calls' in reply ? reply.calls.flatMap(callDeltas) : reply.text.split(/(?= )/).map((content) => delta({ content }))) res.write(line)
   res.write(delta({}, finish_reason))
-  res.write(chunk([], { usage: USAGE }))
+  if (body.stream_options?.include_usage) res.write(chunk([], { usage: USAGE }))
   res.end('data: [DONE]\n\n')
 }
 
@@ -79,7 +79,7 @@ async function setUp(t: { after: (fn: () => unknown) => void }, answer: Answer) 
     const body = JSON.parse(text) as EngineRequest
     requests.push(body)
     const reply = await answer(body, res)
-    if (reply) writeReply(res, reply, body.stream)
+    if (reply) writeReply(res, reply, body)
   })
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
   t.after(() => new Promise<void>((resolve) => {

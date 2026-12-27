@@ -29,6 +29,9 @@ const entry = (key: string, name: string): ModelEntry => ({
 }) as unknown as ModelEntry
 const LIBRARY = [entry(QWEN, 'qwen2.5-1.5b-instruct'), entry(SMOL_Q4, 'Smollm2 135M 8k Lc100K Mix1 Ep2'), entry(SMOL_Q8, 'Smollm2 135M 8k Lc100K Mix1 Ep2')]
 
+/** Fixed, or the router reads this machine's with nvidia-smi and the like. */
+const HARDWARE = { os: 'linux/x64', cpu: '', cores: 4, ramMB: 16000, gpus: [] }
+
 type After = { after: (fn: () => unknown) => void }
 
 /** One HTTP engine per model, whose reply is the key of the model it runs. */
@@ -87,7 +90,7 @@ async function setUp(t: After, keepN = 1) {
   const registry = { list: () => ({ engines: [engine] }), active: () => engine, customSources: () => [] } as unknown as Registry
   const scanner = { list: () => ({ models: LIBRARY, scanning: false, lastScanAt: '' }), get: (key: string) => LIBRARY.find((m) => m.key === key) } as unknown as Scanner
   const manager = newManager()
-  const modelRouter = new ModelRouter(store, registry, manager, scanner, undefined, undefined, newManager, async () => null)
+  const modelRouter = new ModelRouter(store, registry, manager, scanner, undefined, undefined, newManager, async () => null, () => HARDWARE)
   const app = createApp({
     version: 'test', store, registry, scanner, manager, modelRouter,
     db: new Proxy({}, { get: () => () => [] }),
