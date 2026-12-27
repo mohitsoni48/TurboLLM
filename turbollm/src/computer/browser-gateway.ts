@@ -14,6 +14,7 @@ import { type IncomingMessage, request as httpRequest, type Server, type ServerR
 import { connect, isIP, type LookupFunction, type Socket } from 'node:net'
 import type { Duplex } from 'node:stream'
 import { bareHost, isLoopbackAddress, isPublishedHost, isTurboLlmAddress, type OwnAddressList } from './net-address'
+import { isLocalGatewayHost, isLocalWebSocketOrigin, readLocalConnectPrelude } from './websocket-origin'
 
 export interface GatewayTargets {
   ownAddresses: () => OwnAddressList
@@ -66,6 +67,8 @@ interface Route {
   host: string
   port: number
   lookup: LookupFunction
+  local: boolean
+  own: OwnAddressList
 }
 
 /** Connects only to the addresses that were checked. */
@@ -152,7 +155,10 @@ export class BrowserGateway {
     // Judged before "did it resolve": a TurboLLM address stays refused whatever DNS says.
     if (isTurboLlmAddress(name, port, own, addresses)) return 403
     if (addresses.length === 0 || addresses.some((address) => !isIP(address))) return 502
-    return { host: name, port, lookup: pinned(addresses) }
+    return {
+      host: name, port, own, lookup: pinned(addresses),
+      local: isLocalGatewayHost(name, own) || addresses.some((address) => isLocalGatewayHost(address, own)),
+    }
   }
 
   private async forward(req: IncomingMessage, res: ServerResponse): Promise<void> {
@@ -189,24 +195,39 @@ export class BrowserGateway {
     socket.on('error', () => socket.destroy())
     const refuse = (status: string, extra = '') => socket.end(`HTTP/1.1 ${status}\r\n${extra}Content-Length: 0\r\n\r\n`)
     // Without a launched browser, or from another machine, CONNECT is refused as it always was: by hanging up.
-    if (this.secret === null || !fromThisMachine(req.socket)) return void socket.destroy()
+    const launchSecret = this.secret
+    if (launchSecret === null || !fromThisMachine(req.socket)) return void socket.destroy()
     if (!this.authorized(req)) return void refuse('407 Proxy Authentication Required', `Proxy-Authenticate: Basic realm="${REALM}"\r\n`)
     const target = URL.parse(`http://${req.url ?? ''}`)
     const route = target ? await this.route(target.hostname, Number(target.port || 80)) : 403
+    if (socket.destroyed || this.secret !== launchSecret) return void socket.destroy()
     if (typeof route === 'number') return void refuse(route === 403 ? '403 Forbidden' : '502 Bad Gateway')
+
+    const established = () => socket.write('HTTP/1.1 200 Connection Established\r\n\r\n')
+    this.tunnels.add(socket)
+    socket.once('close', () => { this.tunnels.delete(socket) })
+    let first = head
+    if (route.local) {
+      // A local plaintext upgrade must identify a local origin before the target is dialled. The
+      // browser sends its first bytes only once CONNECT is acknowledged. TLS stays opaque here.
+      established()
+      const prelude = await readLocalConnectPrelude(socket, head)
+      if (!prelude || (prelude.kind === 'websocket'
+        && !await isLocalWebSocketOrigin(prelude.origin, route.own, this.targets.resolver))) return void socket.destroy()
+      if (socket.destroyed || this.secret !== launchSecret) return void socket.destroy()
+      first = prelude.bytes
+    }
     const upstream = connect({ host: route.host, port: route.port, lookup: route.lookup })
     const end = () => {
       upstream.destroy()
       socket.destroy()
-      this.tunnels.delete(socket)
     }
-    this.tunnels.add(socket)
     upstream.on('error', end)
     upstream.on('close', end)
     socket.on('close', end)
     upstream.once('connect', () => {
-      socket.write('HTTP/1.1 200 Connection Established\r\n\r\n')
-      if (head.length > 0) upstream.write(head)
+      if (!route.local) established()
+      if (first.length > 0) upstream.write(first)
       socket.pipe(upstream)
       upstream.pipe(socket)
     })

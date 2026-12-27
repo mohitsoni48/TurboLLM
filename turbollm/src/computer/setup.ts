@@ -6,6 +6,7 @@ import type { Deps } from '../deps'
 import { getAdvertisedHost } from '../net'
 import { heldPorts } from '../util/server-ports'
 import { createAgentModel } from './agent-model'
+import { hasDesktopSession } from './availability'
 import { BrowserGateway, pinnedResolver, resolveHost } from './browser-gateway'
 import { createBrowserLauncher } from './browser-launcher'
 import { createBrowserLocator } from './browser-locator'
@@ -47,6 +48,7 @@ export function createDaemonComputer(
   const service = createComputerService({
     store: deps.store,
     model: createAgentModel(deps),
+    desktopAvailable: hasDesktopSession,
     locator: createBrowserLocator(),
     launcher: createBrowserLauncher({ extraArgs: [], gateway, resolver }),
     clock: systemClock,

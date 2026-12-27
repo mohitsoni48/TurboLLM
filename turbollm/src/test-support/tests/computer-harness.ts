@@ -68,6 +68,7 @@ export async function createHarness(options: HarnessOptions = {}) {
   const ports: ComputerPorts = {
     store,
     model,
+    desktopAvailable: () => true,
     locator: browsers,
     launcher: browsers,
     ownAddresses: () => own,

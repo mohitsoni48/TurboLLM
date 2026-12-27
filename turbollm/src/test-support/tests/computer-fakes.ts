@@ -141,6 +141,7 @@ export interface ComputerPorts {
   /** The config store: its directory is the data folder, daemon.experimental.computer the setting. */
   store: unknown
   model: AgentModel
+  desktopAvailable: () => boolean
   locator: BrowserLocator
   launcher: BrowserLauncher
   ownAddresses: () => OwnAddressList

@@ -18,6 +18,12 @@ export interface Availability {
   texts: ComputerText[]
 }
 
+export function hasDesktopSession(platform = process.platform, env = process.env): boolean {
+  // On Linux the daemon needs a graphical session, not just an installed executable.
+  // Display reachability and browser sandbox startup are still checked by the browser itself.
+  return platform !== 'linux' || Boolean(env.DISPLAY?.trim() || env.WAYLAND_DISPLAY?.trim())
+}
+
 export function evaluateAvailability(input: AvailabilityInput): Availability {
   const { platform } = input
   if (!input.enabled || platform === 'android') return { offered: false, startAvailable: false, texts: [] }
