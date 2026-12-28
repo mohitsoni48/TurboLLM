@@ -71,6 +71,7 @@ import { useLinks, useLinkStatus, useRemoteModels } from '../lib/link-queries'
 import { describeRemoteHost, findRemoteChoice, selectModel } from '../lib/remote-models'
 import { chatModelsForPicker, isChatModel } from '../lib/model-kind'
 import { EmptyChatPrompt } from './EmptyChatPrompt'
+import { GithubLinkHint } from '../components/GithubLinkHint'
 import { ModelDetailDialog } from './models/ModelDetailDialog'
 import { ConversationSettingsDialog, type ConversationSettingsDraft } from './chat/ConversationSettingsDialog'
 import { useUiStore } from '../stores/ui'
@@ -1812,6 +1813,7 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
                           </button>
                         ))}
                       </div>
+                      <GithubLinkHint />
                     </>
                   ) : (
                     <EmptyChatPrompt scopedTokenLimited={scopedTokenLimited} />

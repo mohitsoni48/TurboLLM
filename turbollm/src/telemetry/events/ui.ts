@@ -655,6 +655,7 @@ export const UI_ACTIONS = [
   'submit_auth_key',
 
   'copy_button_click', 'retry_failed_load',
+  'open_github_link', 'dismiss_github_link',
 
   // Batch 7 (spec 25): the onboarding wizard. One skip action per registry
   // step — where people bail is the entire diagnostic value of the funnel.
