@@ -171,3 +171,117 @@ export async function mockChatTurn(page: Page, script: ReplyScript, { holdStaleF
     },
   }
 }
+
+const NEW_REPLY_STATS = { aborted: false }
+
+/** A chat whose replies the spec writes itself, to act while one is running. */
+export interface LiveChat {
+  /** The chat's address, for `page.goto(...)`. */
+  path: string
+  /** The bodies of the page's POST .../messages and POST /chat/stop, in order. */
+  sent: unknown[]
+  stops: unknown[]
+  /** The query of each GET .../stream the page made: '' when it attaches to the reply that runs. */
+  attaches: string[]
+  /** Streams more of the running reply. While no page is connected, one that attaches later gets it. */
+  write(text: string): void
+  /** Ends the running reply as the daemon does: it is saved, then `done`, and the stream closes. */
+  finish(): void
+  /** Breaks the page's connection to the reply, which runs on in the daemon. */
+  drop(): void
+}
+
+/** Mocks one saved, empty chat. What it answers, and in which order, was recorded from a real daemon with a real
+ *  model: a read made while a reply runs names it in `runningReplyId`, with no text yet; an attach gets the reply's
+ *  `meta`, then its numbered frames from the one it asked for; and Stop saves the text so far, sends `done` and
+ *  closes the stream before its own request is answered. Call before `page.goto(...)`. */
+export async function mockLiveChat(page: Page): Promise<LiveChat> {
+  const messages: Message[] = []
+  const chat = { sent: [] as unknown[], stops: [] as unknown[], attaches: [] as string[] }
+  let running: { reply: Message; text: string; meta: string; frames: string[] } | undefined
+  const viewers = new Set<ServerResponse>()
+
+  const add = (frame: (seq: number) => string) => {
+    if (!running) throw new Error('no reply is running')
+    running.frames.push(frame(running.frames.length))
+    for (const viewer of viewers) viewer.write(running.frames.at(-1)!)
+  }
+  /** Resolves once every page's stream is closed. */
+  const end = async (stats: Message['stats']) => {
+    if (!running) return
+    Object.assign(running.reply, { content: running.text, stats })
+    const { reply } = running
+    add((seq) => sseFrame(seq, 'done', { message: reply }))
+    running = undefined
+    await Promise.all([...viewers].map((viewer) => new Promise<void>((resolve) => { viewer.end(resolve) })))
+  }
+
+  // POST .../messages starts a reply and streams it; GET .../stream follows the one that runs.
+  const sse = createServer((req, res) => {
+    req.resume()
+    req.on('end', () => {
+      res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' })
+      if (!running) return res.end()
+      viewers.add(res)
+      res.on('close', () => viewers.delete(res))
+      const from = Number(new URL(req.url!, 'http://sse').searchParams.get('fromSeq') ?? 0)
+      res.write((req.method === 'GET' ? running.meta : '') + running.frames.slice(from).join(''))
+    })
+  })
+  await new Promise<void>((resolve) => sse.listen(0, '127.0.0.1', resolve))
+  const sseUrl = `http://127.0.0.1:${(sse.address() as AddressInfo).port}/`
+  page.once('close', () => { sse.closeAllConnections(); sse.close() })
+
+  await page.route('**/api/v1/status', (route) => route.fulfill({ json: STATUS }))
+  // No update to offer: the "new version" message can cover Send and Stop for several seconds after a page load (#484).
+  await page.route('**/api/v1/app/update', (route) => route.fulfill({ json: { installed: '', latest: '', hasUpdate: false, policy: 'off' } }))
+  await page.route('**/api/v1/chat/stop', async (route) => {
+    chat.stops.push(route.request().postDataJSON())
+    const stopped = !!running
+    await end({ aborted: true, totalMs: 900 })
+    return route.fulfill({ json: { ok: true, stopped } })
+  })
+  await page.route(
+    (url) => url.pathname === '/api/v1/conversations' || url.pathname.startsWith(`/api/v1/conversations/${CONV_ID}`),
+    (route) => {
+      const req = route.request()
+      const url = new URL(req.url())
+      const call = `${req.method()} ${url.pathname.replace('/api/v1/conversations', '')}`
+
+      if (call === 'GET ') return route.fulfill({ json: { conversations: [CONVERSATION], nextCursor: null } })
+      if (call === `GET /${CONV_ID}`) {
+        return route.fulfill({ json: { ...CONVERSATION, messages, runningReplyId: running?.reply.id ?? null, compacting: false } })
+      }
+      if (call === `POST /${CONV_ID}/messages`) {
+        const body = req.postDataJSON() as { content: string }
+        chat.sent.push(body)
+        const seq = messages.length + 1
+        const question = message(`${USER_MSG_ID}-${seq}`, seq, 'user', body.content)
+        const reply = { ...message(`${REPLY_MSG_ID}-${seq + 1}`, seq + 1, 'assistant', ''), stats: NEW_REPLY_STATS }
+        messages.push(question, reply)
+        const ids = { userMessageId: question.id, assistantMessageId: reply.id }
+        running = { reply, text: '', meta: `event: meta\ndata: ${JSON.stringify(ids)}\n\n`, frames: [sseFrame(0, 'meta', ids)] }
+        return route.continue({ url: sseUrl })
+      }
+      if (call === `GET /${CONV_ID}/stream`) {
+        chat.attaches.push(url.search)
+        return route.continue({ url: sseUrl + url.search })
+      }
+      return route.fallback()
+    },
+  )
+
+  return {
+    ...chat,
+    path: `/workspace/chat/${CONV_ID}`,
+    write(text) {
+      add((seq) => sseFrame(seq, 'delta', { delta: text }))
+      running!.text += text
+    },
+    finish: () => void end({ aborted: false, totalMs: 900 }),
+    drop() {
+      for (const viewer of viewers) viewer.destroy()
+      viewers.clear()
+    },
+  }
+}
