@@ -105,5 +105,6 @@ describe('a stable scroll while items arrive and leave', () => {
     const expected = ['late', ...all.filter((id) => id !== tenthOldest && id !== secondNewest)]
     await gridShows(tab.root, expected, 30_000)
     expect(new Set(tileIds(tab.root)).size).toBe(expected.length)
-  })
+    // Every page is rendered into jsdom, about three minutes on a 4-core machine and more on a CI runner.
+  }, 600_000)
 })
