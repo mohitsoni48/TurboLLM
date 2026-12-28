@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { join } from 'node:path'
-import { blueMoonCommand, ComputerUseClient, COMPUTER_TOOLS, computerMode, isBlueMoon } from './bluemoon-client'
+import { delimiter, join } from 'node:path'
+import { blueMoonCommand, blueMoonFound, ComputerUseClient, COMPUTER_TOOLS, computerMode, isBlueMoon } from './bluemoon-client'
 import { createMcpClient, type IMcpClient } from './mcp-client'
 import { ATTENDED_ONLY_MESSAGE, ToolRegistry } from './tool-registry'
 
@@ -38,6 +38,15 @@ test('blueMoonCommand: a bare name becomes the installed program, a path stays',
   assert.equal(blueMoonCommand('bluemoon', env, () => true), installed)
   assert.equal(blueMoonCommand('bluemoon', env, () => false), 'bluemoon')
   assert.equal(blueMoonCommand('D:\\x\\bluemoon.exe', env, () => true), 'D:\\x\\bluemoon.exe')
+})
+
+test('blueMoonFound: the installed program, a path, or PATH', () => {
+  const env = { LOCALAPPDATA: join('home', 'Local'), PATH: ['a', 'b'].join(delimiter) }
+  const installed = join(env.LOCALAPPDATA, 'Programs', 'BlueMoon', 'bluemoon.exe')
+  assert.equal(blueMoonFound('bluemoon', env, (f) => f === installed), true)
+  assert.equal(blueMoonFound('bluemoon', env, (f) => f === join('b', 'bluemoon.exe')), true)
+  assert.equal(blueMoonFound('bluemoon', env, () => false), false)
+  assert.equal(blueMoonFound(join('x', 'bluemoon.exe'), env, () => false), false)
 })
 
 test('createMcpClient: Blue Moon is wrapped, another server is not', () => {

@@ -26,7 +26,8 @@ published version on npm has a matching `vX.Y.Z` tag in git.
 ### Added
 - **Computer use on Windows.** Add **Blue Moon** under Customize's local MCP servers and a model can open
   applications, click and type. The model sees two tools, `do` and `look`. A call asks first, a remote caller is not
-  offered them, and steps that send, pay or delete are refused. See [COMPUTER_USE.md](COMPUTER_USE.md).
+  offered them, and steps that send, pay or delete are refused. Adding it says so when Blue Moon is not installed or
+  the system is not Windows. See [COMPUTER_USE.md](COMPUTER_USE.md).
 - **Stop** now reaches an MCP tool that is still running, so computer use stops with the chat.
 - After you have chatted on three different days, an empty chat shows one small line linking to TurboLLM on GitHub. It
   appears once.

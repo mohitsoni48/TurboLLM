@@ -97,7 +97,7 @@ Through `ToolRegistry`, in dry-run, with a Blue Moon 1.2.0 development build:
 | "open notepad", a few seconds after the start | 37 ms |
 | The same, before Blue Moon read the application list at start | 17 s |
 | A task that goes to the stand-in model | 0.8 s |
-| `look` | 0.8 s to 2.0 s, by the size of the window |
+| `look` | 0.8 s to 2.0 s with a screenshot (a newer Blue Moon skips it; not measured yet) |
 
 These are one or two runs each. They are not a benchmark, and they do not compare Blue Moon with other products.
 
@@ -108,9 +108,7 @@ Each item is one pull request. Please open an issue first, as `CONTRIBUTING.md` 
 | Task | Where | Done when |
 | --- | --- | --- |
 | Show the steps of a running task in the chat | `bluemoon-client.ts`, tool card | The card changes while the task runs |
-| Offer setup when Blue Moon is not installed | Customize screen | The entry says that it is missing and links the download |
 | Send the screenshot to vision models | `mcp-client.ts` drops image parts today | A vision model can answer a question about the picture |
-| Make `look` fast | Blue Moon: an observe without a picture | `look` under 500 ms |
 | Run the pairing against loaded models and record the pass rate | a new test set of tasks | A table by model size |
 | Measure tool use of local models | a new test set of tasks | For each model: how often it makes one `do` call with the whole task |
 | Linux and macOS | another backend with the same two tools | The same tests pass on that system |
