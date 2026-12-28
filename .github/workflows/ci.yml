@@ -87,7 +87,10 @@ jobs:
         shard: [engines, code, rest]
 
     steps:
+      # Full history: the inspection tests (CHEF, GPGS) compare files with earlier commits, which a shallow clone lacks.
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-node@v7
         with:
@@ -118,6 +121,12 @@ jobs:
       - name: Fetch the GGUF corpus
         if: matrix.shard == 'rest'
         run: node core/scripts/fetch-gguf-corpus.mjs
+        working-directory: turbollm
+
+      # The classifier drain tests (media/nsfw) load the pinned model that `npm run build` fetches; this job does not build.
+      - name: Fetch the NSFW classifier model
+        if: matrix.shard == 'rest'
+        run: node scripts/fetch-nsfw-classifier.mjs
         working-directory: turbollm
 
       # code/search-tools.test.ts runs TurboLLM's grep and find against pi's own on real rg and fd (Debian names

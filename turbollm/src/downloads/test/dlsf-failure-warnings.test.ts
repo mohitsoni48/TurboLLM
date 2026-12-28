@@ -65,7 +65,9 @@ test('DLSF-C-021.3 a failing later removal of a cancelled row partial file leave
   const rig = warningsRig(t)
   const [c] = await rig.manager.enqueue({ repo: 'owner/repo', rfilename: 'c.gguf' })
   await rig.waitFor(c.id, (row) => row.received >= MIB, 'received 1 MiB')
-  rig.fs.rule({ path: 'c.gguf.part', methods: CALL_KINDS.removal, skip: 1, fail: 'EACCES' })
+  // rmSync alone, which is what the downloader calls: some Node versions run rmSync through unlinkSync, and counting
+  // that inner call would make the first removal the failing one.
+  rig.fs.rule({ path: 'c.gguf.part', methods: ['rmSync'], skip: 1, fail: 'EACCES' })
   const lines = await warningsDuring(rig, async () => {
     rig.manager.cancel(c.id)
     await rig.manager.pauseAll()
