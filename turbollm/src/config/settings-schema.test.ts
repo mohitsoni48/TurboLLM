@@ -87,7 +87,7 @@ test('a field the body names marks its row\'s side effect; one it leaves out doe
   assert.deepEqual(effects({ search: {} }), ['rebuildTools'])
   assert.deepEqual(effects({ tavilyApiKey: 'k', search: { provider: 'kagi' } }), ['rebuildTools'])
   assert.deepEqual(effects({ telemetryLevel: 'off', requireApiKey: true }), ['reportConsent', 'endStaleStreams'])
-  assert.deepEqual(effects({ experimental: { memory: true } }), ['stopRemoteAccess'])
+  assert.deepEqual(effects({ experimental: { memory: true } }), ['applyExperimental'])
 })
 
 test('a type error anywhere wins over a value error anywhere, as the hand-written route checked them', () => {

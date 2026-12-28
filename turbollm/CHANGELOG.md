@@ -24,6 +24,10 @@ published version on npm has a matching `vX.Y.Z` tag in git.
 ## [Unreleased]
 
 ### Added
+- **Turbo Dive** (experimental, Windows): press Ctrl+Shift+Space in any program and a small box opens. Type or say what
+  should happen, and it marks where to click or, once you allow that, clicks and types for you. It uses the model you
+  have loaded and TurboLLM's own voice model, and asks before it deletes, sends, pays or installs. Turn it on in
+  Settings → Experimental. Only the person at the computer can give it a task.
 - After you have chatted on three different days, an empty chat shows one small line linking to TurboLLM on GitHub. It
   appears once.
 

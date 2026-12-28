@@ -105,7 +105,7 @@ export function subscribeAuthToken(listener: () => void): () => void {
   }
 }
 
-async function request<T>(
+export async function request<T>(
   path: string,
   init?: RequestInit & { json?: unknown; rescue?: (status: number, data: unknown) => T | undefined },
 ): Promise<T> {

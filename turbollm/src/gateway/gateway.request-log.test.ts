@@ -131,6 +131,33 @@ test('POST /v1/chat/completions (non-streaming): captureBodies on → request AN
   assert.match(entry.bodies!.response, /"content":"hi"/)
 })
 
+test('Turbo Dive\'s calls are logged without their bodies, even with captureBodies on: they hold the user\'s screen', async () => {
+  const requestLog = new RequestLog()
+  const engine = await withFakeStreamingEngine()
+  const app = new Hono()
+  registerGateway(app, fakeDeps(engine.url, requestLog, true))
+  try {
+    for (const stream of [false, true]) {
+      const fetchStub = stream ? null : stubFetch()
+      const res = await app.request('/v1/chat/completions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-turbo-dive': '1' },
+        body: JSON.stringify({ model: 'qwen3-8b|Q4|123', messages: [{ role: 'user', content: 'a private window' }], stream }),
+      })
+      await res.text()
+      await waitUntil(() => requestLog.list().length > 0 && requestLog.list().every((e) => e.status === 200))
+      fetchStub?.restore()
+    }
+  } finally { await engine.close() }
+  assert.equal(requestLog.list().length, 2)
+  for (const { id } of requestLog.list()) {
+    const entry = requestLog.get(id)!
+    assert.equal(entry.bodies, null)
+    assert.ok(entry.tokens.completion > 0)
+    assert.doesNotMatch(JSON.stringify(entry), /private window|hello|"hi"/)
+  }
+})
+
 test('POST /v1/chat/completions (streaming): captures tokens, TTFT, finish reason from the SSE drain', async () => {
   const requestLog = new RequestLog()
   const engine = await withFakeStreamingEngine()

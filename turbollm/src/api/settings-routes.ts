@@ -7,6 +7,7 @@ import type { Deps } from '../deps'
 import { endStaleStreams, hostGate, isLocalRequest } from '../auth'
 import { sendConsentChoice } from '../telemetry/consent'
 import { stopRemoteAccess } from '../remote/routes'
+import { isDiveEnabled } from '../dive/gate'
 import { err, jsonBody } from './http'
 import { isCustomShellRef } from '../code/shells/shell-ref'
 
@@ -107,10 +108,12 @@ const SAVE_EFFECTS: Record<SettingEffect, (d: Deps, before: Config, after: Confi
   // hides the section, so a running tunnel would stay public with no way to stop it. Stop it now, as Stop would (spec 30
   // §8.1: flag off → "the supervisor does not run"). Only a UI/config-managed tunnel (`remoteAccess.enabled`): the
   // ungated `--tunnel` override (cli.ts) leaves that false and keeps running.
-  stopRemoteAccess: async (d, before, after) => {
+  // Turbo Dive's switch starts or ends its program.
+  applyExperimental: async (d, before, after) => {
     if (before.daemon.experimental?.remoteAccess && !after.daemon.experimental?.remoteAccess && d.store.snapshot().remoteAccess.enabled) {
       await stopRemoteAccess(d)
     }
+    if (before.daemon.experimental?.dive !== after.daemon.experimental?.dive) await d.dive?.turn(isDiveEnabled(d, true))
   },
 }
 

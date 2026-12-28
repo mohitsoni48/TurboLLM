@@ -26,7 +26,7 @@ const NEW_KEYS = ['downloadConcurrency', 'engineLoadStallSeconds', 'pdfReading',
  *  payload is compared without NEW_KEYS. Their own rules are their own tests' (settings-speech-to-text.test.ts). */
 const NEW_CONFIG_KEYS = ['speechToText', 'defaultSkillIds']
 /** `experimental` flags added after the recording, dropped from the payload and from the config hash alike. */
-const NEW_EXPERIMENTAL = ['sandbox']
+const NEW_EXPERIMENTAL = ['sandbox', 'dive']
 /** `search` payload keys added after the recording. Keenable's own rules are its own tests' (search-providers.test.ts,
  *  server.settings-gate.test.ts). */
 const NEW_SEARCH_KEYS = ['keenableKeySet']
@@ -96,7 +96,7 @@ function richConfig(): Config {
   c.daemon.machineName = 'rig'
   c.daemon.lanBind = true
   c.daemon.requireApiKey = false
-  c.daemon.experimental = { memory: true, cloudDeploy: true, routines: true, turboLink: false, remoteAccess: true, sandbox: false }
+  c.daemon.experimental = { memory: true, cloudDeploy: true, routines: true, turboLink: false, remoteAccess: true, sandbox: false, dive: false }
   c.vramHeadroomMb = 0
   c.telemetry.level = 'anon'
   c.modelDefaults = { ...c.modelDefaults, ctx: 32768, ngl: 40, kvTypeK: 'q8_0', kvTypeV: 'q8_0' }

@@ -7,6 +7,7 @@ import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { chatKeys, memoryKeys } from './chat-queries'
 import { codeKeys } from './code-queries'
+import { diveKeys } from './dive-queries'
 import { queryKeys } from './queries'
 import { routineKeys } from './routine-queries'
 import { voiceKeys } from './voice/voice-queries'
@@ -41,7 +42,8 @@ function invalidatedBy(key: string, cached: ReadonlyArray<readonly unknown[]>): 
 
 describe('invalidationTargets', () => {
   it('maps each family key onto the query keys the screens use', () => {
-    expect(invalidationTargets('status')).toEqual([{ queryKey: queryKeys.status }])
+    expect(invalidationTargets('status')).toEqual([{ queryKey: queryKeys.status }, { queryKey: diveKeys.model }])
+    expect(invalidationTargets('dive')).toEqual([{ queryKey: ['dive'] }])
     expect(invalidationTargets('memory')).toEqual([{ queryKey: memoryKeys.list }])
     expect(invalidationTargets('downloads')).toEqual([{ queryKey: queryKeys.downloads }])
     expect(invalidationTargets('models')).toEqual([{ queryKey: queryKeys.models }])

@@ -1,0 +1,12 @@
+/* Drawn over other programs, so nothing here may hide what is beneath. */
+:root { --mark: #c96442; --edge: #fff; color-scheme: normal; }
+html, body.overlay { background: transparent; }
+body.overlay { overflow: hidden; user-select: none; }
+.mark { position: absolute; border: 4px solid var(--mark); border-radius: 9px; box-shadow: 0 0 0 2px var(--edge), inset 0 0 0 2px var(--edge); }
+.mark .words { position: absolute; left: -4px; top: calc(100% + 9px); padding: 5px 12px; border-radius: 7px; background: var(--mark); color: #fff; font-weight: 600; white-space: nowrap; box-shadow: 0 0 0 2px var(--edge); }
+.mark.low .words { top: auto; bottom: calc(100% + 9px); }
+.mark.right .words { left: auto; right: -4px; }
+.mark .number { position: absolute; left: -15px; top: -15px; min-width: 28px; height: 28px; border-radius: 14px; background: var(--mark); color: #fff; font-weight: 700; display: grid; place-items: center; box-shadow: 0 0 0 2px var(--edge); }
+#pointer { position: absolute; left: 0; top: 0; visibility: hidden; filter: drop-shadow(0 1px 2px rgb(0 0 0 / .5)); }
+#pointer path { fill: var(--mark); stroke: var(--edge); stroke-width: 2; stroke-linejoin: round; }
+#pointer.on { visibility: visible; }

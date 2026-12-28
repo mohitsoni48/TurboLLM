@@ -31,6 +31,7 @@ import type { VoiceService } from './voice/voice-service'
 import type { VoiceTranscripts } from './chat/voice-transcripts'
 import type { SandboxRuntime } from './sandbox/runtime-install'
 import type { SandboxManager } from './sandbox/sandbox-manager'
+import type { DiveCompanion } from './dive/companion'
 
 /** What deleting a Code session came to (code-routes.ts deleteCodeSessionWithCleanup). */
 export type CodeSessionDeletion =
@@ -99,6 +100,8 @@ export interface Deps {
   sandboxRuntime?: SandboxRuntime
   /** The chats' running Python sandboxes over that runtime (run_python). Built with it; absent where it is. */
   sandbox?: SandboxManager
+  /** Turbo Dive's program (dive/companion.ts). Built by bootDaemon where it can run; absent elsewhere and under tests. */
+  dive?: DiveCompanion
   /** Background agent-task registry (reviewer + skill distill). Surfaced via /status
    *  so the UI can show running bg tasks inline. Optional — absent under tests. */
   agentTasks?: AgentTaskState

@@ -1,0 +1,40 @@
+[package]
+name = "dive-perception"
+description = "Reads the controls of a window through Windows UI Automation."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+dive-core.workspace = true
+rapidfuzz.workspace = true
+tokio.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+# Does not compile without its default features.
+uiautomation = { version = "0.26.0", features = ["event"] }
+windows = { version = "0.101.0", features = [
+    "Foundation",
+    "Foundation_Collections",
+    "Globalization",
+    "Graphics_Imaging",
+    "Media_Ocr",
+    "Storage_Streams",
+    "Win32_Foundation",
+    "Win32_Graphics_Dwm",
+    "Win32_Graphics_Gdi",
+    "Win32_Security",
+    "Win32_Storage_Xps",
+    "Win32_System_StationsAndDesktops",
+    "Win32_System_Threading",
+    "Win32_UI_WindowsAndMessaging",
+] }
+windows-capture = "2.0.1"
+
+# The app is for Windows. This reader exists so that the whole way from a
+# request to a mark on a real program can be tested on a Linux machine.
+[target.'cfg(target_os = "linux")'.dependencies]
+x11rb = "0.13"
+zbus = "5"

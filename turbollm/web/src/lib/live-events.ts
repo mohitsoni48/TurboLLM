@@ -46,7 +46,8 @@ const conversationListHeads: InvalidateQueryFilters = {
 /** Each family key's queries. Literal rather than imported from the *-queries modules, which import this one
  *  (live-events.test.tsx checks they still agree). A routine's runs are announced by their own key. */
 const FAMILY_TARGETS: Record<string, InvalidateQueryFilters[]> = {
-  status: [byPrefix('status')],
+  // Turbo Dive's page names the loaded model.
+  status: [byPrefix('status'), byPrefix('dive', 'model')],
   conversations: [conversationListHeads, byPrefix('folders')],
   memory: [byPrefix('memory-facts')],
   routines: [byPrefix('routines'), byPrefix('routine')],
@@ -57,6 +58,7 @@ const FAMILY_TARGETS: Record<string, InvalidateQueryFilters[]> = {
   settings: [byPrefix('settings')],
   voice: [byPrefix('voice')],
   sandboxRuntime: [byPrefix('sandbox-runtime')],
+  dive: [byPrefix('dive')],
 }
 
 /** Keys naming one entity: `<scope>:<id>`, onto that entity's own queries. */

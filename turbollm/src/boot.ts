@@ -69,7 +69,7 @@ import { RequestLog } from './observability/request-log'
 import { VoiceService } from './voice/voice-service'
 import { VoiceTranscripts } from './chat/voice-transcripts'
 import { syncHarnessModelConfig, CONFIG_FILE_HARNESSES } from './cli-launch'
-import { writePidfile, readPidfile, claimDataDir, releaseDataDirClaim, daemonReachHost } from './daemon-pid'
+import { writePidfile, readPidfile, claimDataDir, releaseDataDirClaim, daemonReachHost, localDaemonOrigin } from './daemon-pid'
 import { createApp, registerCodeRoutesIfSupported, registerSpaFallback } from './server'
 import { registerTerminalWs, closeTerminalSockets, dropStaleTerminalSockets } from './terminal/terminal-routes'
 import { reapStaleTerminals } from './terminal/terminal-manager'
@@ -100,6 +100,8 @@ import { markEverLoadedModel } from './api/onboarding-routes'
 import { SandboxRuntime } from './sandbox/runtime-install'
 import { SandboxManager } from './sandbox/sandbox-manager'
 import { sandboxSupported } from './sandbox/gate'
+import { DiveCompanion } from './dive/companion'
+import { diveSupported, isDiveEnabled } from './dive/gate'
 import { loadCore } from './native/load'
 
 export interface BootOptions {
@@ -388,6 +390,14 @@ export async function bootDaemon(opts: BootOptions): Promise<BootedDaemon> {
   if (sandboxSupported()) {
     deps.sandboxRuntime = new SandboxRuntime({ runtimesDir: () => join(store.dir(), 'runtimes') })
     deps.sandbox = new SandboxManager({ runtime: deps.sandboxRuntime })
+  }
+  // Turbo Dive. Its program starts once the listener is bound (listen below), and only when it is turned on.
+  if (diveSupported()) {
+    deps.dive = new DiveCompanion({
+      dataDir: () => join(store.dir(), 'dive'),
+      openPage: (path) => openBrowser(`${localDaemonOrigin(deps.bindHost, deps.bindPort ?? port)}${path}`),
+    })
+    void deps.dive.turn(isDiveEnabled(deps))
   }
   // One gate per engine process (scalability review 1.1), each sized to ITS running engine's own slot
   // count, re-read on every admission (a model swap changes it). `Infinity` when the engine advertises
@@ -1002,6 +1012,7 @@ export async function bootDaemon(opts: BootOptions): Promise<BootedDaemon> {
       // (initial, retry, rebind, revert), before this listener serves its first request.
       deps.bindHost = host
       deps.bindPort = info.port
+      deps.dive?.listensAt(localDaemonOrigin(host, info.port))
       // A terminal WebSocket from another machine outlives the listener it came in on: after LAN
       // access is turned off, drop it once this bind is no longer LAN-exposed (see the function).
       dropStaleTerminalSockets(deps)
@@ -1262,6 +1273,8 @@ export async function bootDaemon(opts: BootOptions): Promise<BootedDaemon> {
   //      does not reach them). It never rejects and each wsl.exe call is capped at 5 s, so it cannot hold the close.
   //      stopTethered: everything else tethered (routine runs, Code commands, git, …) gets SIGTERM, then its group is
   //      killed after 3 s; engines and tunnels are their owners' to stop.
+  //      dive.turn(false): Turbo Dive's program ends, and stops at once what it was doing. On Windows it is not
+  //      tethered (dive/companion.ts), so this is what ends it;
   //      finalFlush: a shutdown's last telemetry upload, at most 1.5 s, once a load manager.shutdown() cut short has
   //      reported so. Not a restart's: its replacement drains the same queue 3 s after it boots, and an upload still
   //      unanswered here would then be sent twice;
@@ -1283,7 +1296,7 @@ export async function bootDaemon(opts: BootOptions): Promise<BootedDaemon> {
     clearTimeout(bootFlushTimer)
     comfy.stop()
     toolRegistry.disconnectAll()
-    const stopping: Promise<unknown>[] = [manager.shutdown(), modelRouter.shutdownPool(), remote.disableAll(), voice.stop(), releaseAllWslScopes(), stopTethered(), chatTurns.turnsEnded()]
+    const stopping: Promise<unknown>[] = [manager.shutdown(), modelRouter.shutdownPool(), remote.disableAll(), voice.stop(), releaseAllWslScopes(), stopTethered(), deps.dive?.turn(false) ?? Promise.resolve(), chatTurns.turnsEnded()]
     if (forRestart) stopping.push(downloads.pauseAll())
     else stopping.push(finalFlush(store.dir(), telemetryLevel, { after: manager.stoppedLoadReported() }))
     stopping.push(alsoWaitFor())

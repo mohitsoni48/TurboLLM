@@ -23,6 +23,7 @@ import { registerMcpRoutes } from './mcp-routes'
 import { registerModelRoutes } from './models-routes'
 import { registerOnboardingRoutes } from './onboarding-routes'
 import { registerSandboxRuntimeRoutes } from './sandbox-runtime-routes'
+import { registerDiveRoutes } from './dive-routes'
 import { registerSettingsRoutes } from './settings-routes'
 import { registerStatusRoutes } from './status-routes'
 import { registerSystemOneJobRoutes } from './systemone-job'
@@ -69,4 +70,6 @@ export function registerApi(app: Hono, d: Deps): void {
   registerVoiceRoutes(app, d)
   // The Python sandbox's runtime download (GitHub #52).
   registerSandboxRuntimeRoutes(app, d)
+  // Turbo Dive: the command bar that works in the user's other programs.
+  registerDiveRoutes(app, d)
 }

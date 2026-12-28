@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Turbo Dive</title>
+    <link rel="stylesheet" href="style.css" />
+    <script type="module" src="bar.js"></script>
+  </head>
+  <body class="command">
+    <form id="ask" autocomplete="off">
+      <label for="text" class="unseen">What should happen?</label>
+      <input id="text" type="text" spellcheck="false" />
+      <button id="go-on" type="button" hidden>Continue</button>
+      <button id="stop" type="button" class="icon" aria-label="Stop" hidden><svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2" /></svg></button>
+      <button id="mic" type="button" class="icon" aria-label="Speak" aria-pressed="false"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3" /></svg></button>
+    </form>
+    <div id="said" hidden>
+      <p id="answer" role="status"></p>
+      <div id="options" role="group" aria-label="Which one?"></div>
+    </div>
+    <p id="quiet" class="unseen" role="status"></p>
+  </body>
+</html>

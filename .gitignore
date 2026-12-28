@@ -120,3 +120,8 @@ Thumbs.db
 
 # The signup Worker lives in the private docs repo now; keep a stray copy out of this public repo.
 /signup-worker/
+
+# Turbo Dive (the command bar's program) build outputs
+/turbollm/dive/target/
+/turbollm/dive/ui/dist/
+/turbollm/dive/shell/gen/

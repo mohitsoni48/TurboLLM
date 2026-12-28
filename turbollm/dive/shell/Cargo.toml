@@ -1,0 +1,27 @@
+[package]
+name = "turbo-dive"
+description = "Turbo Dive's windows: the command bar, the marks on the screen and the Confirm card. TurboLLM starts and ends it."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+async-trait.workspace = true
+dive-agent.workspace = true
+dive-app.workspace = true
+dive-core.workspace = true
+dive-input.workspace = true
+dive-perception.workspace = true
+dive-runtime.workspace = true
+dive-voice.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+# custom-protocol: the built pages in ui/dist are part of the program.
+tauri = { version = "2.13.1", features = ["custom-protocol"] }
+tauri-plugin-global-shortcut = "2.4.1"
+tokio.workspace = true
