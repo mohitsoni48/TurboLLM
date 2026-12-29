@@ -1,6 +1,7 @@
 // A forced generation send (MGCH-C-010, MGCH-C-016, MGCH-C-023): made once under a fresh request key, resolved as soon
 // as the daemon accepts or refuses it, then followed in the background until its part is stored, without holding the
 // composer or the chat (SF-21). A refusal keeps nothing and carries the daemon's reason and field errors.
+import { requestKey } from '../../lib/request-key'
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import type { ChatFrame } from '../../lib/chat-types'
@@ -47,7 +48,7 @@ export function useForcedSend() {
     const turn = new AbortController()
     setPending(true)
     try {
-      const frames = await sendForcedMessage(convId, { ...body, requestKey: crypto.randomUUID() }, turn.signal)
+      const frames = await sendForcedMessage(convId, { ...body, requestKey: requestKey() }, turn.signal)
       following.current.add(turn)
       void follow(convId, frames, turn)
       return { accepted: true }

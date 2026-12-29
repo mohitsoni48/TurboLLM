@@ -10,6 +10,7 @@ import type { TileActions } from './TileMenu'
 export interface GridPaging {
   hasNextPage: boolean
   isFetchingNextPage: boolean
+  isFetchNextPageError: boolean
   fetchNextPage(): unknown
 }
 
@@ -131,12 +132,18 @@ export function GalleryGrid({ items, selected, unreachableHost, actions, paging,
   )
 }
 
+const NEXT_PAGE_RETRY_MS = 5000
+
 /** Reads the next page once the last loaded tile comes within the window (MGGL-C-003.1). */
-function useNextPageNearEnd(watcher: WindowWatcher, loaded: number, paging: GridPaging): void {
+export function useNextPageNearEnd(watcher: WindowWatcher, loaded: number, paging: GridPaging): void {
   const lastInWindow = useSyncExternalStore(watcher.subscribe, watcher.lastInWindow)
-  const { hasNextPage, isFetchingNextPage, fetchNextPage } = paging
+  const { hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage } = paging
   const nearEnd = loaded > 0 && lastInWindow >= loaded - 1
   useEffect(() => {
-    if (nearEnd && hasNextPage && !isFetchingNextPage) void fetchNextPage()
-  }, [nearEnd, hasNextPage, isFetchingNextPage, fetchNextPage])
+    if (!nearEnd || !hasNextPage || isFetchingNextPage) return
+    // A page that just failed is asked for again after a pause: at once, it would be asked for in a tight loop.
+    if (!isFetchNextPageError) return void fetchNextPage()
+    const retry = setTimeout(() => void fetchNextPage(), NEXT_PAGE_RETRY_MS)
+    return () => clearTimeout(retry)
+  }, [nearEnd, hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage])
 }
