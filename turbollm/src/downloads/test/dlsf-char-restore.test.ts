@@ -1,19 +1,17 @@
 // Characterisation (downloads-safety): contract:dlsf-restart-restores and
 // contract:dlsf-legacy-download-list (DLSF-C-002.1 to .5). base: 731a03c0; runs in both harness modes.
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
-import { existsSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { type TestContext, test } from 'node:test'
-import { fileURLToPath, pathToFileURL } from 'node:url'
-import type { DownloadManager, DownloadRecord } from '../downloads'
+import { fileURLToPath } from 'node:url'
+import type { DownloadRecord } from '../downloads'
 import { DownloadRig, fileSha256, sha256, writeBytes } from './test-support/download-harness'
 import { fileBytes } from './test-support/source-stub'
 
 const MIB = 1024 * 1024
 const here = dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = join(here, '..', '..', '..', '..')
-const BASE_COMMIT = '731a03c0'
 const A = fileBytes(3 * MIB, 'restore-A')
 const B = fileBytes(3 * MIB, 'restore-B')
 const C = fileBytes(MIB, 'restore-C')
@@ -164,26 +162,12 @@ function assertLegacyRows(rows: DownloadRecord[], who: string): void {
   assert.equal(rows[0].fileVersion, undefined, 'a row with no file version is restored as it is')
 }
 
-/** The download manager of the baseline build, loaded from git beside the current one. */
-async function baselineManagerClass(t: TestContext): Promise<new (...args: unknown[]) => DownloadManager> {
-  const source = execFileSync('git', ['show', `${BASE_COMMIT}:turbollm/src/downloads/downloads.ts`], { cwd: REPO_ROOT, encoding: 'utf8' })
-  const path = join(here, '..', `.dlsf-baseline-${process.pid}.ts`)
-  writeBytes(path, Buffer.from(source))
-  t.after(() => rmSync(path, { force: true }))
-  const module = (await import(pathToFileURL(path).href)) as { DownloadManager: new (...args: unknown[]) => DownloadManager }
-  return module.DownloadManager
-}
-
-test('DLSF-C-002.4 a download list written before the refactor is restored with the same three rows paused, and the baseline build reads the list written after (rl-004)', async (t) => {
+// The half that loaded the baseline build from git is gone: that commit is not in the published history.
+test('DLSF-C-002.4 a download list written before the refactor is restored with the same three rows paused (rl-004)', async (t) => {
   const rig = new DownloadRig(t)
   writeLegacyList(rig)
   rig.start()
   assertLegacyRows(rig.manager.list(), 'the candidate')
   await rig.manager.pauseAll()
   await rig.manager.stop()
-  const Baseline = await baselineManagerClass(t)
-  const store = { dir: () => rig.dataDir, snapshot: () => ({ primaryModelDir: rig.modelDir, modelDirs: [rig.modelDir] }), read: () => ({}) }
-  const rolledBack = new Baseline(store, () => undefined, () => ({}))
-  assertLegacyRows(rolledBack.list(), 'the baseline build')
-  await rolledBack.stop()
 })

@@ -1,6 +1,6 @@
 {
-  "comfyui_version": "",
-  "built_in_listing": "",
+  "comfyui_version": "0.50.0",
+  "built_in_listing": "comfyui-built-in-nodes.json",
   "defaults": [
     {
       "id": "default.text_to_image",

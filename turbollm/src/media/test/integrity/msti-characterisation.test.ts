@@ -1,21 +1,16 @@
-// media-store-integrity: the characterisation suite came first, is unchanged since, and reaches the daemon only through
-// its public surface (MSTI-C-001.1, MSTI-C-001.2, MSTI-C-107). inspect:msti-characterisation-first,
-// inspect:msti-characterisation-unchanged and inspect:msti-characterisation-public (checks.md), read from git and the
-// suite's files. Step 3 of the first method (running the suite on base with only the pinned checks added) is a run,
-// not a reading: `git worktree add <dir> <base>`, copy the files listed in msti-char-suite.ts from pinned, and run the
-// commands in its header.
+// media-store-integrity: the characterisation suite names every listed criterion and reaches the daemon only through its
+// public surface (MSTI-C-001.1, MSTI-C-001.2, MSTI-C-107). The checks that read its pinned commit from git are gone:
+// that commit's base is not in the published history.
 //
 // Run: npx tsx --test src/media/test/integrity/msti-characterisation.test.ts
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { CHARACTERISATION_BASE, CHARACTERISATION_CHECK_FILES, CHARACTERISATION_FILES } from '../characterisation/msti-char-suite'
+import { CHARACTERISATION_CHECK_FILES } from '../characterisation/msti-char-suite'
 
 const TURBOLLM = fileURLToPath(new URL('../../../../', import.meta.url))
-const SUITE_FILE = 'src/media/test/characterisation/msti-char-suite.ts'
 const TEST_IDS = fileURLToPath(new URL('../../../../../specs/media-store-integrity/validation/test-ids.json', import.meta.url))
 
 /** The criterion IDs inspect:msti-characterisation-first lists (checks.md, step 2). */
@@ -27,35 +22,13 @@ const PINNED_IDS = [
   ...['003.1', '003.3', '003.5', '003.7', '003.8', '003.9', '004.1', '004.2', '004.3', '004.4', '004.5', '004.6', '004.7', '004.8', '004.11', '004.12', '004.14', '005.1', '005.2', '005.3', '006.4', '006.5'].map((n) => `MSTI-C-${n}`),
 ]
 
-/** Production source: anything under the daemon's or the web UI's source that is not a test or test support. */
-const PRODUCTION = /^turbollm\/(src|web\/src)\//
-const TEST_PATH = /(^|\/)(test|tests|e2e)\/|\.(test|spec|measure|e2e)\.tsx?$/
 /** Modules a characterisation check must not import: the store and its parts, the serve, delete and access code, the
  *  media module's build. */
 const PRIVATE_IMPORT = /from '[^']*\/(store\/|domain\/access|media-module|http\/|transfer\/|api\/videos|api\/http\/)[^']*'/
 
-function git(...args: string[]): string {
-  return execFileSync('git', args, { cwd: TURBOLLM, encoding: 'utf8' }).trim()
-}
-
-function pinned(): string {
-  const added = git('log', '--diff-filter=A', '--format=%H', '--', SUITE_FILE).split('\n').filter(Boolean)
-  assert.equal(added.length, 1, `${SUITE_FILE} was added by exactly one commit: ${added.join(', ')}`)
-  return added[0] as string
-}
-
 function source(file: string): string {
   return readFileSync(join(TURBOLLM, file), 'utf8')
 }
-
-test('MSTI-C-001.1 inspect:msti-characterisation-first the suite was pinned on a descendant of base by commits that change tests only', () => {
-  const pin = pinned()
-  assert.doesNotThrow(() => git('merge-base', '--is-ancestor', CHARACTERISATION_BASE, pin), `pinned ${pin} descends from base ${CHARACTERISATION_BASE}`)
-  const changed = git('diff', '--name-only', CHARACTERISATION_BASE, pin).split('\n').filter(Boolean)
-  assert.deepEqual(changed.filter((path) => PRODUCTION.test(path) && !TEST_PATH.test(path)), [], 'no commit from base to pinned changes production source')
-  const added = git('show', '--name-only', '--format=', pin).split('\n').filter(Boolean)
-  assert.deepEqual(CHARACTERISATION_FILES.filter((file) => !added.includes(`turbollm/${file}`)), [], 'every file of the suite was added in the pinned commit')
-})
 
 test('MSTI-C-001.1 inspect:msti-characterisation-first every listed criterion is named by a characterisation check', () => {
   const names = CHARACTERISATION_CHECK_FILES.map((file) => source(file)).join('\n')
@@ -69,12 +42,6 @@ test('MSTI-C-001.1 inspect:msti-characterisation-first every test ID a browser c
   const selected = browser.flatMap((file) => [...source(file).matchAll(/(?:getByTestId\(\s*'|data-testid=")([a-z][\w.]+)/g)].map((match) => match[1] as string))
   assert.ok(selected.length > 0, 'the browser checks select by test ID')
   assert.deepEqual([...new Set(selected)].filter((id) => !declared.has(id)), [], 'test IDs selected but not declared')
-})
-
-test('MSTI-C-001.2 inspect:msti-characterisation-unchanged no characterisation file changed after the pinned commit', () => {
-  const pin = pinned()
-  const changed = git('diff', '--name-only', pin, '--', ...CHARACTERISATION_FILES)
-  assert.equal(changed, '', 'characterisation files changed since pinned (committed or in the working tree)')
 })
 
 test('MSTI-C-001.1 MSTI-C-001.2 inspect:msti-characterisation-public no characterisation check imports the store, its parts, the serve, delete or access code, or the media module’s build', () => {

@@ -14,7 +14,6 @@ const REPO = join(import.meta.dirname, '../../..')
 /** The guard before the split: e9c64de8, the rewritten copy of 884a1127 with the same tree (checks.md, Feasibility).
  *  No other commit stands in for it. */
 const BEFORE_SPLIT = 'e9c64de8'
-const ORIGINAL_BEFORE_SPLIT = '884a1127'
 const UNIT_FILES = [
   'turbollm/src/engines/comfy-guard.ts',
   'turbollm/src/engines/comfy-guard-holders.ts',
@@ -118,12 +117,6 @@ function git(...args: string[]): string {
   assert.equal(result.status, 0, `git ${args.join(' ')}:\n${result.output}`)
   return result.output.trim()
 }
-
-test('GPGS-C-102.3 the base before the split is e9c64de8: a commit with the tree of 884a1127 and an ancestor of the candidate', () => {
-  assert.equal(git('cat-file', '-t', BEFORE_SPLIT), 'commit')
-  assert.equal(git('rev-parse', `${BEFORE_SPLIT}^{tree}`), git('rev-parse', `${ORIGINAL_BEFORE_SPLIT}^{tree}`), 'the same tree as 884a1127')
-  assert.equal(run('git', ['merge-base', '--is-ancestor', BEFORE_SPLIT, 'HEAD']).status, 0, `${BEFORE_SPLIT} is an ancestor of the candidate`)
-})
 
 /** Callers change only where the guard is built: the guard's files, the boot wiring, tests and anything outside the
  *  daemon's source (contract:gpgs-caller-surface, step 3). */

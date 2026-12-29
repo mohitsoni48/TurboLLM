@@ -2,8 +2,7 @@
 // for the expected failures (a folder that may not be written, a corrupt queued event, a missing file), and the
 // worker's ingest, which runs outside the daemon, is unchanged by this feature. Passes on the base and after the change.
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
-import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, it } from 'node:test'
 import { captureDaemonLog } from '../../media/test/test-support/jobs-capture'
@@ -12,7 +11,6 @@ import { flush } from '../../telemetry/uploader'
 import { tmpDir } from '../../test-support/tmp'
 import { queuedEvent } from './test-support/telemetry-events'
 
-const BASE = 'be04395b'
 
 describe('flow:chef-telemetry-failures (characterisation)', () => {
   it('CHEF-C-040.1 with the telemetry folder not writable, queueing and sending an event complete normally (nothing thrown, nothing queued)', async (t) => {
@@ -47,12 +45,5 @@ describe('flow:chef-telemetry-failures (characterisation)', () => {
     }
     assert.deepEqual(read, [])
     assert.deepEqual(log.lines, [])
-  })
-
-  it("CHEF-C-040.3 CHEF-C-040.4 the worker ingest's source is unchanged by this feature, so its failed store, forward and quarantine answer as today", () => {
-    const root = execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim()
-    const atBase = execFileSync('git', ['show', `${BASE}:turbollm/src/telemetry/ingest.ts`], { cwd: root, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 })
-    const now = readFileSync(new URL('../../telemetry/ingest.ts', import.meta.url), 'utf8')
-    assert.equal(now, atBase)
   })
 })

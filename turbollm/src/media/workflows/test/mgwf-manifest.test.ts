@@ -81,7 +81,7 @@ test('MGWF-C-004.5 negative controls: a missing record, a record without sign-of
   assert.deepEqual(mismatches, ['mgwf_extra.safetensors is in the manifest but not in the decision record'], 'a manifest with one extra file fails')
 })
 
-test('MGWF-C-004.1 measure: on the reference ComfyUI with no custom nodes each shipped default reads ready, and models_missing naming exactly a removed file', async (t) => {
+test('MGWF-C-004.1 measure: on the reference ComfyUI with no custom nodes each shipped default reads ready, and models_missing naming exactly a removed file', { skip: !REFERENCE_COMFYUI && 'a measure on the reference machine: set MGWF_REFERENCE_COMFYUI' }, async (t) => {
   assert.ok(REFERENCE_COMFYUI, 'MGWF-C-004.1 is a measure on the desktop reference machine: set MGWF_REFERENCE_COMFYUI to its ComfyUI address (and MGWF_REFERENCE_COMFYUI_DIR to its install folder) with every shipped model file present')
   const manifest = readManifest(SHIPPED_MANIFEST)
   const w = await worldFor(t, { manifest: SHIPPED_MANIFEST, comfy: 'stopped', models: 'none', comfyAddress: () => REFERENCE_COMFYUI })
@@ -104,7 +104,7 @@ test('MGWF-C-004.1 measure: on the reference ComfyUI with no custom nodes each s
   }
 })
 
-test('MGWF-C-004.4 measure: each shipped default renders its default size (and default length) on a 12 GiB GPU without running out of memory', async () => {
+test('MGWF-C-004.4 measure: each shipped default renders its default size (and default length) on a 12 GiB GPU without running out of memory', { skip: !REFERENCE_COMFYUI && 'a measure on the reference machine: set MGWF_REFERENCE_COMFYUI' }, async () => {
   assert.ok(REFERENCE_COMFYUI, `MGWF-C-004.4 is a measure on a GPU with ${VRAM_GIB} GiB (or ComfyUI capped to it): set MGWF_REFERENCE_COMFYUI to that ComfyUI's address with every shipped model file present`)
   const manifest = readManifest(SHIPPED_MANIFEST)
   const stats = (await (await fetch(`${REFERENCE_COMFYUI}/system_stats`, { signal: AbortSignal.timeout(30_000) })).json()) as { devices?: { vram_total?: number }[] }

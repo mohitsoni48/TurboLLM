@@ -62,11 +62,15 @@ export interface ReplayResult {
   verdict: ReplayVerdict | null
 }
 
+/** Cases whose recorded answer describes the machine it was recorded on (the installed shells), a Mac. */
+const RECORDED_MAC_ONLY = new Set(['cd-shells'])
+const replaysHere = (definition: CaseDefinition): boolean => process.platform === 'darwin' || !RECORDED_MAC_ONLY.has(definition.id)
+
 /** Replays corpus `name`: each case's recorded and replayed answers and the judge's verdict (null when not recorded). */
 export async function replayResults(t: TestContext, name: string, cases: CaseDefinition[], asBase = judgingAsBase(), worldFor: WorldMaker = chatWorld): Promise<ReplayResult[]> {
   const byId = new Map(readCorpus(name).cases.map((recorded) => [recorded.id, recorded]))
   const results: ReplayResult[] = []
-  await answersOf(t, cases, worldFor, (definition, outcome, environment) => {
+  await answersOf(t, cases.filter(replaysHere), worldFor, (definition, outcome, environment) => {
     const recorded = byId.get(definition.id)
     results.push({ definition, recorded, replayed: outcome.answer, environment, verdict: recorded ? judgeReplay(recorded, outcome.answer, environment, asBase) : null })
   })

@@ -1562,11 +1562,11 @@
       },
       {
        "name": "generate_image",
-       "description": "Generate an image from a text prompt, or edit an image of this chat when input_image is given. The user sees the result in the chat; the tool result says what was made."
+       "description": "Generate an image from a text prompt, or edit an image of this chat when input_image is given. The user sees the result in the chat; the tool result says what was made. The media is already shown to the user in the chat. Do not embed it as an image or link to it; refer to it in words."
       },
       {
        "name": "generate_video",
-       "description": "Generate a short video from a text prompt, or animate an image of this chat when input_image is given. The user sees the result in the chat; the tool result says what was made."
+       "description": "Generate a short video from a text prompt, or animate an image of this chat when input_image is given. The user sees the result in the chat; the tool result says what was made. The media is already shown to the user in the chat. Do not embed it as an image or link to it; refer to it in words."
       },
       {
        "name": "list_routines",

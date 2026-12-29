@@ -1,4 +1,4 @@
-// inspect:chef-characterisation-commits and inspect:chef-suites-and-branch (CHEF-C-001.2 to CHEF-C-001.6, CHEF-C-002.3,
+// inspect:chef-characterisation-commits and inspect:chef-suites-and-branch (CHEF-C-001.2 to CHEF-C-001.5,
 // CHEF-C-002.5, CHEF-C-002.6, CHEF-C-100) as scripted checks QA can run at the branch head: they walk every commit
 // reachable from HEAD through every parent (conventions in test-support/chef-history.ts). Three steps run the suites and
 // only when asked: each change's new tests at its test-only commit's parent (CHEF_HISTORY_RUN_BASE=1, CHEF-C-001.3 and
@@ -6,6 +6,7 @@
 // Revision 18 retired CHEF-C-001.1 (replaced by CHEF-C-001.3 to .6) and CHEF-C-002.1 (replaced by CHEF-C-002.5 and .6),
 // whose first-parent walk from the nsfw-blur base could not see the rewritten chef commits. Before revision 18's
 // changes are made, its CHEF-C-001.5 checks fail: no change commit descends from its test-only commit.
+// CHEF-C-001.6 and CHEF-C-002.3 are not checked: they read dexter/* branches that are not in the published history.
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import {
@@ -24,18 +25,13 @@ import {
   LATER_REVISIONS,
   latestRevisionBase,
   listedChanges,
-  MAIN_BRANCH,
   MOVED_PARENT_TESTS,
   MOVED_WORKFLOW_TESTS,
   newTests,
-  NSFW_BLUR_BRANCH,
   noteListing,
   outcomesAt,
-  PRE_REWRITE_REFS,
   replacedByOwnersRevise,
   revisionChange,
-  rewrittenCopies,
-  rewrittenCopy,
   type TestOutcome,
   testBlocks,
 } from './test-support/chef-history'
@@ -106,12 +102,6 @@ describe('inspect:chef-characterisation-commits', () => {
     }
   }
 
-  for (const ref of PRE_REWRITE_REFS) {
-    it(`CHEF-C-001.6 ${ref} is read as exactly one commit reachable from HEAD with its tree, author date and message`, () => {
-      assert.equal(rewrittenCopies(ref).length, 1)
-    })
-  }
-
   it('CHEF-C-001.2 every characterisation test a change alters is listed in its notes with a CHEF fix criterion ID', () => {
     const changeCommits = history.filter(isChangeCommit)
     assert.ok(changeCommits.length > 0, 'the history holds the changes to inspect')
@@ -148,16 +138,6 @@ describe('inspect:chef-suites-and-branch', () => {
     )
 
     assert.deepEqual(violations, [])
-  })
-
-  it('CHEF-C-002.3 the branch descends from the media-generation nsfw-blur branch of the web target and none of its commits is on main', () => {
-    const nsfwBlur = rewrittenCopy(NSFW_BLUR_BRANCH)
-    const own = Number(git('rev-list', '--count', `${nsfwBlur}..HEAD`))
-    const notOnMain = Number(git('rev-list', '--count', `${nsfwBlur}..HEAD`, '--not', MAIN_BRANCH))
-
-    assert.ok(isAncestor(nsfwBlur, 'HEAD'), `HEAD descends from ${NSFW_BLUR_BRANCH} (${nsfwBlur.slice(0, 8)})`)
-    assert.ok(own > 0, 'the branch holds commits of its own')
-    assert.equal(notOnMain, own, `${own - notOnMain} of the branch's commits are reachable from ${MAIN_BRANCH}`)
   })
 })
 
