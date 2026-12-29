@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test'
+import type { ModelsList } from '@contract/models'
 import type { Status } from '@contract/status'
-import { mockLoadRefused, mockModelLoad, mockModelsList, modelEntry } from './fixtures/models-mocks'
+import { mockLoadRefused, mockModelLoad, mockModelsList, modelEntry, RUNNING_SCAN_AT } from './fixtures/models-mocks'
 
 // Models → Library in a real browser: the list the daemon returns is what the page shows, a load
 // the daemon refuses is reported in its own words, and a load that succeeds takes its row from Load to
@@ -49,12 +50,14 @@ test.describe('Models library', () => {
     await load.listening
 
     // What the row shows while the engine starts is not checked here, so the end state is read only once the
-    // page knows the model runs.
+    // page knows the model runs, from the status and from the list read that comes with it.
     const running = page.waitForResponse(async (r) =>
       r.url().endsWith('/api/v1/status') && ((await r.json()) as Status).engine.state === 'running')
+    const runningList = page.waitForResponse(async (r) =>
+      r.url().endsWith('/api/v1/models') && ((await r.json()) as ModelsList).lastScanAt === RUNNING_SCAN_AT)
     await page.getByRole('button', { name: 'Load', exact: true }).click()
     await load.finish()
-    await running
+    await Promise.all([running, runningList])
 
     await expect(page.getByRole('button', { name: 'Eject', exact: true })).toBeEnabled()
     await expect(page.getByRole('button', { name: 'Load', exact: true })).toBeHidden()

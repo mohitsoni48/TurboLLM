@@ -7,16 +7,13 @@
 // key tells them apart.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { createServer } from 'node:http'
-import type { AddressInfo } from 'node:net'
-import { createApp } from './server'
-import { defaultConfig, type ConfigStore } from './config/config'
-import type { Deps } from './deps'
+import { defaultConfig } from './config/config'
 import type { Manager, StartOpts, Status } from './engines/manager'
 import type { Registry } from './engines/registry'
 import { ModelRouter } from './gateway/model-router'
 import type { ModelEntry, Scanner } from './models/scanner'
-import { tmpDir } from './test-support/tmp'
+import { serveEngine, type TestScope } from './test-support/fake-llama-server'
+import { createV1App, idleManager, memoryStore } from './test-support/v1-app'
 
 const QWEN = 'qwen2.5-1.5b-instruct|Q8_0|1894532128'
 const SMOL_Q4 = 'smollm2 135m 8k lc100k mix1 ep2|Q4_K_M|105454432'
@@ -29,36 +26,32 @@ const entry = (key: string, name: string): ModelEntry => ({
 }) as unknown as ModelEntry
 const LIBRARY = [entry(QWEN, 'qwen2.5-1.5b-instruct'), entry(SMOL_Q4, 'Smollm2 135M 8k Lc100K Mix1 Ep2'), entry(SMOL_Q8, 'Smollm2 135M 8k Lc100K Mix1 Ep2')]
 
-type After = { after: (fn: () => unknown) => void }
+/** Fixed, or the router reads this machine's with nvidia-smi and the like. */
+const HARDWARE = { os: 'linux/x64', cpu: '', cores: 4, ramMB: 16000, gpus: [] }
 
 /** One HTTP engine per model, whose reply is the key of the model it runs. */
-async function startEngines(t: After): Promise<Map<string, string>> {
+async function startEngines(t: TestScope): Promise<Map<string, string>> {
   const urls = new Map<string, string>()
   for (const key of KEYS) {
-    const server = createServer((req, res) => {
+    urls.set(key, await serveEngine(t, (req, res) => {
       req.resume().on('end', () => {
         res.setHeader('Content-Type', 'application/json')
         res.end(JSON.stringify({ choices: [{ finish_reason: 'stop', index: 0, message: { role: 'assistant', content: key } }], usage: { prompt_tokens: 5, completion_tokens: 2 } }))
       })
-    })
-    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
-    t.after(() => new Promise<void>((resolve) => {
-      server.close(() => resolve())
-      server.closeAllConnections()
     }))
-    urls.set(key, `http://127.0.0.1:${(server.address() as AddressInfo).port}`)
   }
   return urls
 }
 
 /** The app over the three-model library with nothing loaded. `loads` is every model load, in order. */
-async function setUp(t: After, keepN = 1) {
+async function setUp(t: TestScope, keepN = 1) {
   const urls = await startEngines(t)
   const loads: string[] = []
   /** A Manager whose load only points it at that model's engine: there is no process to spawn. */
   const newManager = (): Manager => {
     let loaded: string | null = null
     return {
+      ...idleManager,
       status: (): Status => ({
         state: loaded ? 'running' : 'stopped', err: null, port: 0, pid: 0, loadElapsedMs: 0,
         model: loaded ? { key: loaded, name: loaded, quant: '', ctx: 4096, vision: false } : null,
@@ -68,44 +61,28 @@ async function setUp(t: After, keepN = 1) {
         loaded = opts.model.key
       },
       target: () => (loaded ? urls.get(loaded)! : null),
-      currentOpts: () => null,
       restartOpts: () => null,
       sessionStats: () => ({ activeRequests: 0 }),
       touch: () => {},
-      generationStart: () => {},
-      generationEnd: () => {},
-      setLiveGen: () => {},
-      recordCompletion: () => {},
     } as unknown as Manager
   }
 
   const cfg = defaultConfig()
   cfg.gateway.keepN = keepN
-  const dir = tmpDir('v1-model-choice-')
-  const store = { snapshot: () => cfg, read: () => cfg, update: (fn: (c: typeof cfg) => void) => fn(cfg), dir: () => dir } as unknown as ConfigStore
+  const store = memoryStore(cfg)
   const engine = { id: 'e1', name: 'llama.cpp', kind: 'llama-server', capabilities: { flags: [], kvTypes: [] } }
   const registry = { list: () => ({ engines: [engine] }), active: () => engine, customSources: () => [] } as unknown as Registry
   const scanner = { list: () => ({ models: LIBRARY, scanning: false, lastScanAt: '' }), get: (key: string) => LIBRARY.find((m) => m.key === key) } as unknown as Scanner
   const manager = newManager()
-  const modelRouter = new ModelRouter(store, registry, manager, scanner, undefined, undefined, newManager, async () => null)
-  const app = createApp({
-    version: 'test', store, registry, scanner, manager, modelRouter,
-    db: new Proxy({}, { get: () => () => [] }),
-    telemetry: { firstUse: () => {}, useFeature: () => {}, harnessFirstSeen: () => {} },
-  } as unknown as Deps)
-
-  const request = (path: string, body?: unknown) => app.request(path, {
-    method: body ? 'POST' : 'GET',
-    headers: { Host: '127.0.0.1:6996', 'Content-Type': 'application/json' },
-    ...(body ? { body: JSON.stringify(body) } : {}),
-  }, { incoming: { socket: { localPort: 6996, remoteAddress: '127.0.0.1', remotePort: 55555, remoteFamily: 'IPv4' } } } as never)
+  const modelRouter = new ModelRouter(store, registry, manager, scanner, undefined, undefined, newManager, async () => null, () => HARDWARE)
+  const { fromThisMachine } = createV1App({ store, registry, scanner, manager, modelRouter })
 
   return {
     gateway: cfg.gateway,
     loads,
     running: () => [...modelRouter.loadedModelKeys()].filter((key) => KEYS.includes(key)).sort(),
-    listedIds: async () => ((await (await request('/v1/models')).json()) as { data: { id: string }[] }).data.map((m) => m.id),
-    send: (path: Path, model: string) => request(path, { model, max_tokens: 16, messages: [{ role: 'user', content: 'Say hello.' }] }),
+    listedIds: async () => ((await (await fromThisMachine({ path: '/v1/models' })).json()) as { data: { id: string }[] }).data.map((m) => m.id),
+    send: (path: Path, model: string) => fromThisMachine({ path, body: { model, max_tokens: 16, messages: [{ role: 'user', content: 'Say hello.' }] } }),
   }
 }
 

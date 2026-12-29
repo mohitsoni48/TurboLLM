@@ -4,125 +4,33 @@
 // the reply it got, as Claude Code does, and an HTTP server that answers as llama-server does. So what breaks the turn
 // (a lost id, a mangled path, a result matched to the wrong call) fails here even when each part looks right alone.
 //
-// The engine's replies follow a recording: llama.cpp b9608 running Qwen2.5-1.5B-Instruct Q8_0, asked to read these files.
-// The chunk shapes and the way the arguments are cut up are the recorded ones, with the fields the gateway ignores left out.
+// The engine's replies follow a recording of a real one (test-support/fake-llama-server.ts).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { createServer, type ServerResponse } from 'node:http'
-import type { AddressInfo } from 'node:net'
-import { createApp } from './server'
-import { defaultConfig } from './config/config'
-import type { Deps } from './deps'
-import { tmpDir } from './test-support/tmp'
+import { callDeltas, delta, readCall, signal, startFakeLlamaServer, USAGE, type Answer, type EngineMessage, type TestScope } from './test-support/fake-llama-server'
+import { createOneModelApp } from './test-support/v1-app'
 
 const MODEL = 'qwen2.5-1.5b-instruct|Q8_0|1894532128'
 
 type Json = Record<string, unknown>
 interface Block { type: string; id?: string; name?: string; input?: unknown; text?: string }
 interface Reply { content: Block[]; stop_reason: string; usage: { input_tokens: number; output_tokens: number } }
-interface EngineMessage { role: string; content?: unknown; tool_call_id?: string; tool_calls?: { id: string; type: string; function: { name: string; arguments: string } }[] }
-interface EngineRequest { model: string; stream: boolean; messages: EngineMessage[]; tools?: { type: string; function: { name: string; parameters: Json } }[] }
 
 // ── What the engine says ────────────────────────────────────────────────────
 
-/** A call as llama-server streams it: the name with the first fragment, then the arguments a token at a time. */
-interface EngineCall { id: string; name: string; fragments: string[] }
-type EngineReply = { calls: EngineCall[] } | { text: string }
-
-const READ_PORT: EngineCall = {
-  id: 'kdTHqZau5JKjVs1n7tL9UdxxBLUdoKuS',
-  name: 'Read',
-  // The backslashes of a Windows path are split over fragments, as the model's tokens were.
-  fragments: ['{', '"', 'file', '_path', '":', ' "', 'C', ':\\\\', 'repo', '\\\\', 'src', '\\\\', 'port', '.ts', '"}'],
-}
+const READ_PORT = readCall('kdTHqZau5JKjVs1n7tL9UdxxBLUdoKuS', 'src', '\\\\', 'port', '.ts')
 const PORT_PATH = 'C:\\repo\\src\\port.ts'
-const readOf = (id: string, ...file: string[]): EngineCall => ({ id, name: 'Read', fragments: ['{', '"', 'file', '_path', '":', ' "', 'C', ':\\\\', 'repo', '\\\\', ...file, '"}'] })
-const READ_A = readOf('lJcDznr16HEGiHvcWUVqi7XAcDRQEb1n', 'a', '.ts')
-const READ_B = readOf('FTz1YggZrZHUAdXytlWxu1cx7Xw8VF5u', 'my', ' notes', '.ts') // a fragment's leading space is part of the path
-
-const chunk = (choices: unknown[], rest: Json = {}) => `data: ${JSON.stringify({ choices, object: 'chat.completion.chunk', ...rest })}\n\n`
-const delta = (d: Json, finish_reason: string | null = null) => chunk([{ finish_reason, index: 0, delta: d }])
-const callDeltas = ({ id, name, fragments: [first, ...rest] }: EngineCall, index: number) => [
-  delta({ tool_calls: [{ index, id, type: 'function', function: { name, arguments: first } }] }),
-  ...rest.map((args) => delta({ tool_calls: [{ index, function: { arguments: args } }] })),
-]
-const USAGE = { prompt_tokens: 272, completion_tokens: 27 }
-
-function writeReply(res: ServerResponse, reply: EngineReply, stream: boolean): void {
-  const finish_reason = 'calls' in reply ? 'tool_calls' : 'stop'
-  if (!stream) {
-    const message = 'calls' in reply
-      ? { role: 'assistant', content: '', tool_calls: reply.calls.map((c) => ({ type: 'function', function: { name: c.name, arguments: c.fragments.join('') }, id: c.id })) }
-      : { role: 'assistant', content: reply.text }
-    res.setHeader('Content-Type', 'application/json')
-    res.end(JSON.stringify({ choices: [{ finish_reason, index: 0, message }], usage: USAGE }))
-    return
-  }
-  res.setHeader('Content-Type', 'text/event-stream')
-  res.write(chunk([{ finish_reason: null, index: 0, delta: { role: 'assistant', content: null } }], { prompt_progress: { total: 272, cache: 0, processed: 272, time_ms: 9 } }))
-  res.write(delta({ role: 'assistant', content: null }))
-  for (const line of 'calls' in reply ? reply.calls.flatMap(callDeltas) : reply.text.split(/(?= )/).map((content) => delta({ content }))) res.write(line)
-  res.write(delta({}, finish_reason))
-  res.write(chunk([], { usage: USAGE }))
-  res.end('data: [DONE]\n\n')
-}
-
-/** What the engine replies, or null when it wrote to the response itself. */
-type Answer = (body: EngineRequest, res: ServerResponse) => EngineReply | Promise<null>
+const READ_A = readCall('lJcDznr16HEGiHvcWUVqi7XAcDRQEb1n', 'a', '.ts')
+const READ_B = readCall('FTz1YggZrZHUAdXytlWxu1cx7Xw8VF5u', 'my', ' notes', '.ts') // a fragment's leading space is part of the path
 
 /** The app with one model loaded, whose engine answers with `answer` and records what it was sent. */
-async function setUp(t: { after: (fn: () => unknown) => void }, answer: Answer) {
-  const requests: EngineRequest[] = []
-  const server = createServer(async (req, res) => {
-    let text = ''
-    for await (const part of req) text += part
-    const body = JSON.parse(text) as EngineRequest
-    requests.push(body)
-    const reply = await answer(body, res)
-    if (reply) writeReply(res, reply, body.stream)
-  })
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
-  t.after(() => new Promise<void>((resolve) => {
-    server.close(() => resolve())
-    server.closeAllConnections()
-  }))
-  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
-
-  const cfg = defaultConfig()
-  const dir = tmpDir('v1-messages-tools-')
-  const routed: string[] = []
-  const app = createApp({
-    version: 'test',
-    store: { snapshot: () => cfg, read: () => cfg, update: (fn: (c: typeof cfg) => void) => fn(cfg), dir: () => dir },
-    db: new Proxy({}, { get: () => () => [] }),
-    telemetry: { firstUse: () => {}, useFeature: () => {}, harnessFirstSeen: () => {} },
-    scanner: { list: () => ({ models: [{ key: MODEL, name: 'Qwen2.5 1.5B', format: 'gguf' }], scanning: false, lastScanAt: '' }) },
-    modelRouter: {
-      targetEntry: () => undefined,
-      loadedModelKeys: () => new Set([MODEL]),
-      route: async (model: string) => {
-        routed.push(model)
-        return { target: url }
-      },
-    },
-    manager: {
-      status: () => ({ state: 'running', model: { key: MODEL, name: 'Qwen2.5 1.5B' } }),
-      target: () => url,
-      currentOpts: () => null,
-      generationStart: () => {},
-      generationEnd: () => {},
-      setLiveGen: () => {},
-      recordCompletion: () => {},
-    },
-    registry: { list: () => ({ engines: [] }), active: () => ({ kind: 'llama-server' }), customSources: () => [] },
-  } as unknown as Deps)
+async function setUp(t: TestScope, answer: Answer) {
+  const { url, requests } = await startFakeLlamaServer(t, answer)
+  const { fromThisMachine, routed } = createOneModelApp(url, { key: MODEL, name: 'Qwen2.5 1.5B' })
 
   const post = async (messages: unknown[], stream: boolean): Promise<Response> => {
-    const res = await app.request('/v1/messages', {
-      method: 'POST',
-      headers: { Host: '127.0.0.1:6996', 'Content-Type': 'application/json', 'anthropic-version': '2023-06-01' },
-      body: JSON.stringify({ model: `claude-${MODEL}`, max_tokens: 1024, system: SYSTEM, tools: TOOLS, messages, stream }),
-    }, { incoming: { socket: { localPort: 6996, remoteAddress: '127.0.0.1', remotePort: 55555, remoteFamily: 'IPv4' } } } as never)
+    const body = { model: `claude-${MODEL}`, max_tokens: 1024, system: SYSTEM, tools: TOOLS, messages, stream }
+    const res = await fromThisMachine({ path: '/v1/messages', body }, { 'anthropic-version': '2023-06-01' })
     assert.equal(res.status, 200)
     return res
   }
@@ -290,13 +198,6 @@ async function* liveEvents(res: Response): AsyncGenerator<StreamEvent> {
     buf = frames.pop()!
     for (const frame of frames) yield parseEvent(frame)
   }
-}
-
-/** A promise the client side resolves, so that the engine waits for what the client has seen and not for a time. */
-function signal(): { given: Promise<void>; give: () => void } {
-  let give!: () => void
-  const given = new Promise<void>((resolve) => { give = resolve })
-  return { given, give }
 }
 
 test('a streamed call reaches the client while the model is still writing it', { timeout: 10_000 }, async (t) => {
