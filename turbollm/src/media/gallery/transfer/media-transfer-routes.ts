@@ -101,7 +101,7 @@ async function forwardedFile(c: Context, forwarded: ForwardedMedia, item: MediaI
     return c.body(null, 502)
   }
   const reachesEnd = !span || span.end === item.bytes - 1
-  const relayed = reachesEnd && rules.onLastByte ? onLastByte(body, rules.onLastByte) : body
+  const relayed = reachesEnd && rules.onLastByte ? onLastByte(body, span ? span.end - span.start + 1 : item.bytes, rules.onLastByte) : body
   return c.body(relayed, span ? 206 : 200, storedFileHeaders(item, rules, span))
 }
 

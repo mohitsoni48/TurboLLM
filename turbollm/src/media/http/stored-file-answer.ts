@@ -43,7 +43,7 @@ export function answerStoredFile(c: Context, store: MediaStore, item: MediaItem,
   if (!file) return null
   const web = Readable.toWeb(file) as ReadableStream<Uint8Array>
   const reachesEnd = !range || range.end === item.bytes - 1
-  const body = reachesEnd && rules.onLastByte ? onLastByte(web, rules.onLastByte) : web
+  const body = reachesEnd && rules.onLastByte ? onLastByte(web, range ? range.end - range.start + 1 : item.bytes, rules.onLastByte) : web
   return c.body(body, range ? 206 : 200, storedFileHeaders(item, rules, range))
 }
 
@@ -94,19 +94,29 @@ function validatorOf(item: Pick<MediaItem, 'id'>): string {
   return `"${item.id}"`
 }
 
-/** `body` passed through unchanged, calling `delivered` once its last chunk has been handed on; a reader that
- *  cancels first (a dropped connection) never calls it. */
-export function onLastByte(body: ReadableStream<Uint8Array>, delivered: () => void): ReadableStream<Uint8Array> {
+/** `body` passed through unchanged, calling `delivered` just before the chunk that completes its `length` bytes is
+ *  handed on; a reader that cancels earlier (a dropped connection) never calls it. Noted any later, a client that
+ *  already had every byte could use a single-use address again. A body that ends short of `length` calls it at its end. */
+export function onLastByte(body: ReadableStream<Uint8Array>, length: number, delivered: () => void): ReadableStream<Uint8Array> {
   const reader = body.getReader()
+  let left = length
+  let isNoted = false
+  const note = () => {
+    if (isNoted) return
+    isNoted = true
+    delivered()
+  }
   return new ReadableStream<Uint8Array>({
     async pull(controller) {
       const next = await reader.read()
-      if (!next.done) {
-        controller.enqueue(next.value)
+      if (next.done) {
+        note()
+        controller.close()
         return
       }
-      controller.close()
-      delivered()
+      left -= next.value.byteLength
+      if (left <= 0) note()
+      controller.enqueue(next.value)
     },
     cancel(reason) {
       return reader.cancel(reason)
