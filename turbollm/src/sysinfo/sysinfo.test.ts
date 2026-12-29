@@ -10,6 +10,8 @@ import {
   pciSlotToKfdIds,
   linuxGpuFromLspci,
   amdApuOnly,
+  parseNvidiaGpus,
+  nvidiaPreTuring,
 } from './sysinfo'
 import type { SysInfo } from './sysinfo'
 
@@ -364,4 +366,17 @@ test('linuxGpuFromLspci: a line that does not parse still yields the old whole-l
   assert.equal(gpu.vendor, 'amd')
   assert.equal(gpu.name, line) // under 80 chars, so unchanged
   assert.equal(gpu.vramMb, 117_037) // the APU fix still applies — it keys off sysfs + KFD, not the name
+})
+
+// #457: the backend choice needs each NVIDIA GPU's compute capability, line by line with the name/VRAM query.
+test('parseNvidiaGpus: pairs each GPU with its compute capability, and leaves it out when unknown', () => {
+  const list = 'Quadro P620, 4096\r\nBroken, [N/A]\r\nNVIDIA GeForce RTX 5090, 32607\r\n'
+  assert.deepEqual(parseNvidiaGpus(list, '6.1\r\n7.0\r\n12.0\r\n').map((g) => [g.name, g.computeCap]), [
+    ['Quadro P620', 6.1],
+    ['NVIDIA GeForce RTX 5090', 12],
+  ])
+  assert.equal(parseNvidiaGpus(list, '')[0].computeCap, undefined)
+  assert.equal(nvidiaPreTuring({ gpus: parseNvidiaGpus(list, '6.1\n\n12.0') } as SysInfo), true)
+  assert.equal(nvidiaPreTuring({ gpus: parseNvidiaGpus(list, '7.5\n\n12.0') } as SysInfo), false)
+  assert.equal(nvidiaPreTuring({ gpus: parseNvidiaGpus(list, '') } as SysInfo), false)
 })

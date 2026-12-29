@@ -32,6 +32,9 @@ published version on npm has a matching `vX.Y.Z` tag in git.
   retry: an Anthropic request with no `messages`, or chat and embeddings bodies that are not JSON (#453).
 - **Report a bug** and **Send feedback** in Settings opened a page that does not exist. They now open TurboLLM's GitHub
   issues and discussions.
+- On Windows, NVIDIA GPUs older than Turing (GTX 10 series, Quadro P series and earlier) got the CUDA 13 build, which
+  cannot run on them: every load crashed with "no kernel image is available". Vulkan is now the recommended build for
+  them, and a load that fails this way says that the CUDA build does not support the GPU.
 
 ## [1.16.8] - 2026-12-24
 

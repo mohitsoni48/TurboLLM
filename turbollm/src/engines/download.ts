@@ -224,12 +224,14 @@ export function availableBackends(tag = LLAMA_BUILD): BackendDef[] {
  *  matrix already excludes most discrete consumer Radeon cards (see enumWindowsGpus's rocm-smi
  *  comment); it excludes integrated Radeon graphics even more consistently, so defaulting an
  *  APU-only box to ROCm reliably picks a backend that can't load a model at all. Vulkan always
- *  works there. Ignored (irrelevant) when a discrete AMD GPU is present. */
+ *  works there. Ignored (irrelevant) when a discrete AMD GPU is present. `preTuring` (sysinfo.ts nvidiaPreTuring)
+ *  likewise skips CUDA: the CUDA 13 build cannot run on such a GPU. */
 export function recommendBackendId(
   vendor: GpuVendor,
   hasGpu: boolean,
   tag = LLAMA_BUILD,
   amdApuOnly = false,
+  preTuring = false,
 ): BackendId {
   const ids = new Set(availableBackends(tag).map((b) => b.id))
   if (plat() === 'darwin') return 'metal'
@@ -237,7 +239,7 @@ export function recommendBackendId(
   let pick: BackendId
   switch (vendor) {
     case 'nvidia':
-      pick = ids.has('cuda') ? 'cuda' : 'vulkan' // no Linux CUDA prebuilt
+      pick = ids.has('cuda') && !preTuring ? 'cuda' : 'vulkan' // no Linux CUDA prebuilt
       break
     case 'amd':
       pick = !amdApuOnly && ids.has('rocm') ? 'rocm' : 'vulkan'

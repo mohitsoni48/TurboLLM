@@ -16,6 +16,9 @@ export interface GpuInfo {
    *  budget must never be *summed* with a discrete card's real VRAM (`detectHardware`), because
    *  they are not two pools: the iGPU's share is the same RAM the box already has. ADR-306. */
   unified?: boolean
+  /** CUDA compute capability (6.1 = Pascal, 7.5 = Turing). NVIDIA GPUs read through nvidia-smi only; absent when it
+   *  does not say. */
+  computeCap?: number
 }
 export interface SysInfo {
   os: string
@@ -98,6 +101,13 @@ export function unifiedMemoryOnly(info: SysInfo = getSysInfo()): boolean {
   return info.gpus.length > 0 && info.gpus.every((g) => g.unified === true)
 }
 
+/** True when an NVIDIA GPU is older than Turing (compute capability below 7.5). CUDA 13 removed those
+ *  architectures, so a CUDA 13 build has no kernels for them: every load dies with "no kernel image is available"
+ *  (GitHub #457). One such card beside newer ones counts. False when the capability is unknown. */
+export function nvidiaPreTuring(info: SysInfo = getSysInfo()): boolean {
+  return info.gpus.some((g) => g.computeCap !== undefined && g.computeCap < 7.5)
+}
+
 export function classifyVendor(name: string): GpuVendor {
   const n = name.toLowerCase()
   if (/nvidia|geforce|rtx|gtx|quadro|tesla/.test(n)) return 'nvidia'
@@ -155,6 +165,26 @@ export function isIntegratedGpuName(name: string): boolean {
   return false
 }
 
+/** The NVIDIA GPUs from nvidia-smi's `name,memory.total` lines and its `compute_cap` lines, which list the GPUs in
+ *  the same order. */
+export function parseNvidiaGpus(list: string, caps: string): GpuInfo[] {
+  const capLines = caps.split('\n')
+  return list
+    .trim()
+    .split('\n')
+    .map((line, i) => {
+      const [name, mb] = line.split(',')
+      const cap = Number.parseFloat(capLines[i] ?? '')
+      return {
+        name: (name ?? '').trim(),
+        vramMb: parseInt((mb ?? '').trim(), 10) || 0,
+        vendor: 'nvidia' as const,
+        ...(Number.isFinite(cap) ? { computeCap: cap } : {}),
+      }
+    })
+    .filter((g) => g.vramMb > 0)
+}
+
 function detectGpus(): GpuInfo[] {
   // 1) NVIDIA (Windows/Linux): nvidia-smi gives exact name + VRAM.
   try {
@@ -162,14 +192,14 @@ function detectGpus(): GpuInfo[] {
       timeout: 8000,
       windowsHide: true,
     }).toString()
-    const gpus = out
-      .trim()
-      .split('\n')
-      .map((line) => {
-        const [name, mb] = line.split(',')
-        return { name: (name ?? '').trim(), vramMb: parseInt((mb ?? '').trim(), 10) || 0, vendor: 'nvidia' as const }
-      })
-      .filter((g) => g.vramMb > 0)
+    // A separate query: a driver too old to know `compute_cap` then costs only that field, not the whole list.
+    let caps = ''
+    try {
+      caps = execFileSync('nvidia-smi', ['--query-gpu=compute_cap', '--format=csv,noheader'], { timeout: 8000, windowsHide: true }).toString()
+    } catch {
+      /* capability unknown */
+    }
+    const gpus = parseNvidiaGpus(out, caps)
     if (gpus.length) {
       // Debug aid: dual-GPU users have reported a lower-than-expected total. Log
       // the raw per-GPU VRAM parsed from nvidia-smi so a future report can tell
