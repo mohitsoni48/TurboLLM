@@ -214,6 +214,8 @@ test('MGEN-C-060.4 characterisation after a hard stop while a job renders and wh
   w.backend.emitLate({ jobId: saving, type: 'stage', stage: 'saving' })
   w.backend.emitLate({ jobId: saving, type: 'outputs', outputs: [half] })
   await half.pulled()
+  // The bytes are pulled before the write of them has opened the file.
+  for (let waited = 0; tempNames(w.daemon.dataDir).length === 0 && waited < 5_000; waited += 20) await new Promise((resolve) => setTimeout(resolve, 20))
   assert.equal(tempNames(w.daemon.dataDir).length, 1, 'precondition: a partial output file is in the temporary folder')
   const savingImage = crashImageOf(w.daemon.dataDir)
   half.finish(new Uint8Array())
