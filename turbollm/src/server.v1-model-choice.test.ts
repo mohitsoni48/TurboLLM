@@ -120,8 +120,6 @@ async function answeredBy(res: Response): Promise<string | undefined> {
 }
 
 const alias = (key: string) => `claude-${key}`
-// The aliases are for Claude Code's /model, which talks to /v1/messages; /v1/chat/completions does not take them (#452).
-const idsFor = (path: Path, ids: string[]) => ids.filter((id) => path === '/v1/messages' || !id.startsWith('claude-'))
 const keyOf = (id: string) => id.replace(/^claude-/, '')
 
 for (const path of PATHS) {
@@ -131,7 +129,7 @@ for (const path of PATHS) {
     assert.deepEqual([...listed].sort(), [...KEYS, ...KEYS.map(alias)].sort())
 
     // Bare ids, then aliases: each request names another model than the one loaded, so none is right by luck.
-    const ids = idsFor(path, listed).sort((a, b) => Number(a.startsWith('claude-')) - Number(b.startsWith('claude-')))
+    const ids = [...listed].sort((a, b) => Number(a.startsWith('claude-')) - Number(b.startsWith('claude-')))
     for (const id of ids) {
       assert.equal(await answeredBy(await send(path, id)), keyOf(id), id)
       assert.deepEqual(running(), [keyOf(id)], 'keep-N 1: the model before it is gone')
@@ -144,7 +142,7 @@ for (const path of PATHS) {
     for (const key of KEYS) await answeredBy(await send(path, key))
     assert.deepEqual(running(), [...KEYS].sort())
 
-    const ids = idsFor(path, await listedIds())
+    const ids = await listedIds()
     const answers = await Promise.all([...ids, ...ids].map(async (id) => [id, await answeredBy(await send(path, id))]))
 
     assert.deepEqual(answers, [...ids, ...ids].map((id) => [id, keyOf(id)]))
