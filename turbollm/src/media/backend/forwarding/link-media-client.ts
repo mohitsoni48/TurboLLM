@@ -3,11 +3,19 @@
 // façade's media event stream. Every call is
 // authorised by the link token, has a deadline, and answers either the host's status and body or `unreachable`; it
 // never throws for a network failure, so a link that drops never fails a local request with an exception.
-import { openAsBlob } from 'node:fs'
+import * as nodeFs from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { buildUpstream, linkHeaders } from '../../../link/link-proxy'
 import type { LinkRecord } from '../../../link/types'
 import { type MediaClock, systemClock } from '../../clock'
 import { StallWatch } from './stall-watch'
+
+/** The file as a Blob for a multipart upload. Node 19.8 added `openAsBlob`, which reads it as it is sent; the Android
+ *  bundle's Node 18 has none (a named import of it stops the bundle loading), so there the file is read whole. */
+async function fileBlob(path: string, type: string): Promise<Blob> {
+  const open = (nodeFs as { openAsBlob?: typeof nodeFs.openAsBlob }).openAsBlob
+  return open ? open(path, { type }) : new Blob([await readFile(path)], { type })
+}
 
 export type HostAnswer<T = Record<string, unknown>> = { kind: 'answer'; status: number; body: T } | { kind: 'unreachable' }
 
@@ -104,7 +112,7 @@ export class LinkMediaClient {
   async register(upload: RegisterUpload): Promise<HostAnswer> {
     const form = new FormData()
     form.set('details', JSON.stringify(upload.details))
-    form.set('file', await openAsBlob(upload.path, { type: upload.mediaType }), 'media')
+    form.set('file', await fileBlob(upload.path, upload.mediaType), 'media')
     return this.send('POST', MEDIA, form, TRANSFER_DEADLINE_MS)
   }
 

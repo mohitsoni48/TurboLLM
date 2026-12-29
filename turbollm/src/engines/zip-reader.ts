@@ -200,11 +200,11 @@ function u64(buf: Buffer, off: number): number {
 
 // CRC-32 (IEEE 802.3): Node's native zlib.crc32 (>= 20.15 / 22.2), read off the namespace since the Android bundle's
 // Node 18 has none, with the table loop as its fallback.
-const nativeCrc32 = (nodeZlib as { crc32?: (data: Buffer, value?: number) => number }).crc32
+const nativeCrc32 = (nodeZlib as { crc32?: (data: Uint8Array, value?: number) => number }).crc32
 const crcTables: { table?: Uint32Array } = {}
 
 /** The CRC-32 of `data`, continuing from `previous` (the CRC of the bytes before it), so a stream is checked chunk by chunk. */
-export function crc32(data: Buffer, previous = 0): number {
+export function crc32(data: Uint8Array, previous = 0): number {
   if (nativeCrc32) return nativeCrc32(data, previous) >>> 0
   const table = (crcTables.table ??= crcTable())
   let c = (previous ^ 0xffffffff) >>> 0

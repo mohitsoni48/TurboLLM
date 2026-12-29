@@ -3,7 +3,7 @@
 // is compressed, nothing is held in memory but one chunk, and the stream fails if an entry's source does not give
 // exactly the bytes the layout planned.
 import { Readable } from 'node:stream'
-import { crc32 } from 'node:zlib'
+import { crc32 } from '../../../engines/zip-reader'
 import { type ArchiveLayout, type EntryLayout, MAX16, MAX32 } from './zip-layout'
 
 /** UTF-8 names, sizes and CRC in the data descriptor. */
