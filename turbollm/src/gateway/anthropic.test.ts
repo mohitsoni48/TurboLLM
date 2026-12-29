@@ -4,7 +4,8 @@
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { test } from 'node:test'
+import { test, type TestContext } from 'node:test'
+import { setImmediate } from 'node:timers/promises'
 import { clampMaxTokens } from '../config/config'
 import { mapToOpenAI, streamToAnthropic, waitOrPing, pingWhilePending, messageStartEvent, type LiveProgress } from './anthropic'
 
@@ -960,6 +961,15 @@ test('waitOrPing: a pending promise that eventually REJECTS still resolves "data
 // engine-slot queue wait and fetch() call, not just streamToAnthropic's own read loop — a
 // queued Task-tool sub-agent is exactly as silent to the client as a slow prefill was) ────────
 
+/** Steps the fake clock 1 ms at a time, and lets the promise chain run between steps (`setImmediate` stays real). */
+async function advance(t: TestContext, ms: number): Promise<void> {
+  for (let i = 0; i < ms; i++) {
+    await setImmediate()
+    t.mock.timers.tick(1)
+  }
+  await setImmediate()
+}
+
 test('pingWhilePending: resolves to the pending value with no pings when it settles well within the window', async () => {
   let pings = 0
   const result = await pingWhilePending(Promise.resolve('ok'), () => { pings++ }, 50)
@@ -967,14 +977,14 @@ test('pingWhilePending: resolves to the pending value with no pings when it sett
   assert.equal(pings, 0)
 })
 
-test('pingWhilePending: pings on a fixed schedule while genuinely queued, then resolves once it settles', async () => {
+test('pingWhilePending: pings on a fixed schedule while genuinely queued, then resolves once it settles', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] })
   let pings = 0
   const pending = new Promise((resolve) => setTimeout(() => resolve('granted'), 90))
-  const result = await pingWhilePending(pending, () => { pings++ }, 20)
-  assert.equal(result, 'granted')
-  // ~90ms of waiting on a 20ms cadence must produce multiple pings — a lower bound, not an exact
-  // count, to avoid the same timer-jitter flakiness the streamToAnthropic ping tests avoid too.
-  assert.ok(pings >= 2, `expected multiple pings while queued, got ${pings}`)
+  const result = pingWhilePending(pending, () => { pings++ }, 20)
+  await advance(t, 90)
+  assert.equal(await result, 'granted')
+  assert.equal(pings, 4, 'one ping each at 20, 40, 60 and 80 ms')
 })
 
 test('pingWhilePending: propagates a rejection (e.g. a gate timeout) rather than swallowing it', async () => {
@@ -982,18 +992,22 @@ test('pingWhilePending: propagates a rejection (e.g. a gate timeout) rather than
   await assert.rejects(() => pingWhilePending(pending, () => {}, 50), /gate_acquire_timeout/)
 })
 
-test('pingWhilePending: a throwing emitPing rejects the whole wait immediately (the connection is gone)', async () => {
+test('pingWhilePending: a throwing emitPing rejects the whole wait immediately (the connection is gone)', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] })
   const pending = new Promise((resolve) => setTimeout(() => resolve('ok'), 45))
   let attempts = 0
-  const result = await pingWhilePending(pending, () => { attempts++; throw new Error('client write failed') }, 20)
+  const settled = pingWhilePending(pending, () => { attempts++; throw new Error('client write failed') }, 20)
     .catch((e: Error) => e.message)
+  await advance(t, 45)
+  const result = await settled
   // A throwing emitPing rejects the whole wait immediately (the SSE write itself failed, so the
   // connection is gone) rather than silently continuing to poll a dead connection.
   assert.equal(result, 'client write failed')
   assert.ok(attempts >= 1)
 })
 
-test('pingWhilePending: a resource `pending` resolves to is drained via onOrphan when emitPing fails first (review-caught leak, ADR-347)', async () => {
+test('pingWhilePending: a resource `pending` resolves to is drained via onOrphan when emitPing fails first (review-caught leak, ADR-347)', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] })
   // Mirrors gateway.ts's real shape: `pending` is a GenerationGate.acquire() that eventually
   // GRANTS a release function, but the client connection died first (emitPing threw) so nothing
   // else will ever call it. Without onOrphan, that grant is silently abandoned — permanently
@@ -1001,12 +1015,14 @@ test('pingWhilePending: a resource `pending` resolves to is drained via onOrphan
   let released = false
   const release = () => { released = true }
   const pending = new Promise<() => void>((resolve) => setTimeout(() => resolve(release), 45))
-  await assert.rejects(
+  const rejected = assert.rejects(
     () => pingWhilePending(pending, () => { throw new Error('client gone') }, 20, (rel) => rel()),
     /client gone/,
   )
-  // The grant lands ~45ms after the ping failure at ~20ms — wait past it before asserting.
-  await new Promise((r) => setTimeout(r, 40))
+  await advance(t, 20)
+  await rejected
+  assert.equal(released, false, 'the ping must fail before the grant')
+  await advance(t, 25) // the grant lands at 45 ms
   assert.equal(released, true, 'the orphaned release must still be called, not leaked')
 })
 
@@ -1038,7 +1054,8 @@ test('streamToAnthropic: skipMessageStart omits the event the caller already sen
   assert.ok(events.includes('content_block_start'), 'the real content must still stream normally')
 })
 
-test('streamToAnthropic emits ping frames while the upstream stalls, before any real data arrives', async () => {
+test('streamToAnthropic emits ping frames while the upstream stalls, before any real data arrives', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] })
   const enc = new TextEncoder()
   const upstream = new ReadableStream<Uint8Array>({
     start(controller) {
@@ -1054,14 +1071,17 @@ test('streamToAnthropic emits ping frames while the upstream stalls, before any 
   })
 
   const events: { event: string; data: string }[] = []
-  // A short interval (20ms) so the test stays fast while still observing several pings during
-  // the simulated 65ms stall.
-  for await (const evt of streamToAnthropic(upstream, 'test-model', 'msg_ping', { pingIntervalMs: 20 })) {
-    events.push(evt)
-  }
+  // A 20ms interval, to observe several pings during the simulated 65ms stall.
+  const drained = (async () => {
+    for await (const evt of streamToAnthropic(upstream, 'test-model', 'msg_ping', { pingIntervalMs: 20 })) {
+      events.push(evt)
+    }
+  })()
+  await advance(t, 65)
+  await drained
 
   const pings = events.filter((e) => e.event === 'ping')
-  assert.ok(pings.length >= 2, `expected several ping frames during the stall, got ${pings.length}`)
+  assert.equal(pings.length, 3, 'one ping each at 20, 40 and 60 ms of the stall')
   for (const p of pings) assert.deepEqual(JSON.parse(p.data), { type: 'ping' })
   // The real turn still streamed through normally after the stall ended.
   const blob = events.map((e) => e.data).join('\n')
