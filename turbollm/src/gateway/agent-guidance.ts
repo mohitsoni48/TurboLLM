@@ -52,7 +52,7 @@ const DEPENDENCY_SEARCH_LOOKBACK = 8
 const SEARCH_TOOL_NAMES = new Set(['websearch', 'search', 'webfetch', 'fetchurl'])
 
 function normalizeToolName(name: string): string {
-  return name.toLowerCase().replace(/[^a-z]/g, '')
+  return String(name).toLowerCase().replace(/[^a-z]/g, '')
 }
 
 /** A tool call recovered from the request history, oldest → newest. */
