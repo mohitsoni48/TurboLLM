@@ -4,6 +4,7 @@
 // contract:mgnb-api-unchanged (media-generation/api's OpenAI-compatible routes, MGAP-C-010, -013, -040 to -042, not
 // built yet: SF-3, owner: written against the contract anyway). The web target drives the same through its screens.
 import assert from 'node:assert/strict'
+import { hasFfmpeg } from '../../gallery/test/test-support/video-tools'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -39,7 +40,7 @@ async function downloaded(gallery: GalleryClient, mediaId: string): Promise<Buff
   return file.bytes
 }
 
-test('MGNB-C-001.3 flow:mgnb-download-unrevealed downloading a flagged image and a flagged video gives bytes identical to the stored files, with no reveal first', async (t) => {
+test('MGNB-C-001.3 flow:mgnb-download-unrevealed downloading a flagged image and a flagged video gives bytes identical to the stored files, with no reveal first', { skip: !hasFfmpeg() && 'this host has no ffmpeg, which writes the video fixtures' }, async (t) => {
   const w = await bootNsfwDaemon(t)
   await setBlur(w.daemon, true)
   const fixture = new ChatFixture(w.daemon, 'MGNB-C-001.3')
@@ -57,7 +58,7 @@ test('MGNB-C-001.3 flow:mgnb-download-unrevealed downloading a flagged image and
   assert.equal((await verdictRead(w.daemon, image)).nsfw_verdict, 'flagged', 'the item is still flagged')
 })
 
-test('MGNB-C-001.5 flow:mgnb-export-unchanged a with-media chat export carries a flagged image and a flagged video byte-identical to the stored files', async (t) => {
+test('MGNB-C-001.5 flow:mgnb-export-unchanged a with-media chat export carries a flagged image and a flagged video byte-identical to the stored files', { skip: !hasFfmpeg() && 'this host has no ffmpeg, which writes the video fixtures' }, async (t) => {
   const w = await bootNsfwDaemon(t)
   await setBlur(w.daemon, true)
   const fixture = new ChatFixture(w.daemon, 'MGNB-C-001.5')
@@ -107,7 +108,8 @@ async function newestItem(w: NsfwWorld): Promise<string> {
 }
 
 for (const blur of [true, false]) {
-  test(`MGNB-C-001.4 contract:mgnb-api-unchanged with the setting ${blur ? 'on' : 'off'} the image and video endpoints return the stored bytes of a flagged item and name no verdict`, async (t) => {
+  test(`MGNB-C-001.4 contract:mgnb-api-unchanged with the setting ${blur ? 'on' : 'off'} the image and video endpoints return the stored bytes of a flagged item and name no verdict`,
+    { skip: !hasFfmpeg() && 'this host has no ffmpeg, which writes the video fixtures' },  async (t) => {
     const w = await bootNsfwDaemon(t)
     await setBlur(w.daemon, blur)
     const image = nsfwImage('image-flagged.png')

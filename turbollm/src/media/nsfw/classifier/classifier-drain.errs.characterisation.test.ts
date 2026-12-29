@@ -7,7 +7,7 @@
 // Run: npx tsx --test --test-concurrency=1 src/media/nsfw/classifier/classifier-drain.errs.characterisation.test.ts
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { judgeTranscript, processTranscript } from '../../../test/test-support/errs/classifier-driver'
+import { judgeTranscript, processTranscript, classifierModelMissing } from '../../../test/test-support/errs/classifier-driver'
 
 test('ERRS-C-013.2 (characterisation) with input closed and nothing pending, the process exits with status 0 (ct-004)', async () => {
   const t2 = await processTranscript([])
@@ -16,7 +16,7 @@ test('ERRS-C-013.2 (characterisation) with input closed and nothing pending, the
   assert.deepEqual(judgeTranscript(t2), [])
 })
 
-test('ERRS-C-013.3 (characterisation) a frame sent with no model loaded is answered ok false with an error, and the requests after it are still answered (ct-006)', async () => {
+test('ERRS-C-013.3 (characterisation) a frame sent with no model loaded is answered ok false with an error, and the requests after it are still answered (ct-006)', { skip: classifierModelMissing() }, async () => {
   const t3 = await processTranscript([
     { id: 1, kind: 'frame' },
     { id: 2, kind: 'other' },

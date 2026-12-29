@@ -4,6 +4,7 @@
 // the fake classifier's record shows by the frame index each frame's green value encodes. Items are judged one after
 // another, so each item's frames are the ones given after the previous item's verdict.
 import assert from 'node:assert/strict'
+import { hasFfmpeg } from '../../gallery/test/test-support/video-tools'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -47,7 +48,7 @@ test('MGNB-C-008.5 in the app an image scoring exactly value:mgnb.threshold read
   assert.deepEqual([at.indices, below.indices], [[0], [0]], 'an image is one frame')
 })
 
-test('MGNB-C-008.1 MGNB-C-008.2 in the app a video flagged only on sampled index 11 reads flagged; one flagged only on unsampled index 4, and an all-low one, read safe; each judged on exactly frames 0, 3, 5, 8, 11, 14, 16, 19', async (t) => {
+test('MGNB-C-008.1 MGNB-C-008.2 in the app a video flagged only on sampled index 11 reads flagged; one flagged only on unsampled index 4, and an all-low one, read safe; each judged on exactly frames 0, 3, 5, 8, 11, 14, 16, 19', { skip: !hasFfmpeg() && 'this host has no ffmpeg, which writes the video fixtures' }, async (t) => {
   assert.equal(videoFrameScores('video-flagged.mp4').length, 20, 'the manifest describes 20 frames')
   const w = await bootNsfwDaemon(t)
   await setBlur(w.daemon, true)
@@ -60,7 +61,7 @@ test('MGNB-C-008.1 MGNB-C-008.2 in the app a video flagged only on sampled index
   for (const video of [flagged, unsampled, safe]) assert.deepEqual([...video.indices].sort((a, b) => a - b), TWENTY_FRAME_SAMPLES)
 })
 
-test('MGNB-C-008.3 in the app a video of 5 frames has frames 0 to 4 judged', async (t) => {
+test('MGNB-C-008.3 in the app a video of 5 frames has frames 0 to 4 judged', { skip: !hasFfmpeg() && 'this host has no ffmpeg, which writes the video fixtures' }, async (t) => {
   const w = await bootNsfwDaemon(t)
   await setBlur(w.daemon, true)
 

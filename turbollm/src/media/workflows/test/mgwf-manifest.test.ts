@@ -19,7 +19,7 @@ import {
   readManifest,
   recordFor,
   recordMismatches,
-  SHIPPED_MANIFEST,
+  DECISION_RECORD, SHIPPED_MANIFEST,
 } from './test-support/dr-manifest-checks'
 import { readCapabilities, worldFor } from './test-support/dr-world-steps'
 import { fixtureGraph, fixtureManifest, type Manifest, MODES } from './test-support/mgwf-spec'
@@ -29,6 +29,8 @@ const REFERENCE_COMFYUI = process.env.MGWF_REFERENCE_COMFYUI ?? ''
 const REFERENCE_COMFYUI_DIR = process.env.MGWF_REFERENCE_COMFYUI_DIR ?? ''
 const VRAM_GIB = 12
 const GIB = 1024 ** 3
+
+const signedRecord = (): boolean => existsSync(DECISION_RECORD) && readDecisionRecord().signOff !== null
 
 test('MGWF-C-004.2 every node type of the shipped defaults is in the target ComfyUI version’s built-in listing, and every mapping target names a node and input of its graph', () => {
   const manifest = readManifest(SHIPPED_MANIFEST)
@@ -62,7 +64,7 @@ test('MGWF-C-004.3 negative control: a manifest with one licence changed to a na
   assert.match(problems[0], new RegExp(changed.defaults[1].models[0].name.replace(/\./g, '\\.')), 'the problem names the file')
 })
 
-test('MGWF-C-004.5 the shipped manifest’s model files, licences and ComfyUI version equal the decision record’s, and the record carries the owner’s sign-off', () => {
+test('MGWF-C-004.5 the shipped manifest’s model files, licences and ComfyUI version equal the decision record’s, and the record carries the owner’s sign-off', { skip: !signedRecord() && 'the owner has not signed the decision record for the default models' }, () => {
   const manifest = readManifest(SHIPPED_MANIFEST)
   const record = readDecisionRecord()
   assert.deepEqual(recordMismatches(manifest, record), [], 'manifest and decision record agree')

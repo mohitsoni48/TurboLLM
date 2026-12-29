@@ -39,6 +39,12 @@ export function requestLine(id: number, kind: RequestKind): string {
   return JSON.stringify({ id, unknown: true })
 }
 
+/** Why a test that loads the shipped model is skipped, or false where the model is there (`npm run build` fetches it). */
+export function classifierModelMissing(): string | false {
+  const manifest = JSON.parse(readFileSync(MANIFEST, 'utf8')) as Record<string, unknown>
+  return !existsSync(join(INSTALL, String(manifest.model))) && 'the shipped classifier model is not here: run `node scripts/fetch-nsfw-classifier.mjs`'
+}
+
 function shippedModel(): { modelPath: string; manifest: Record<string, unknown> } {
   const manifest = JSON.parse(readFileSync(MANIFEST, 'utf8')) as Record<string, unknown>
   const modelPath = join(INSTALL, String(manifest.model))

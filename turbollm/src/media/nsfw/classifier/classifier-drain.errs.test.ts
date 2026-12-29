@@ -10,7 +10,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { loadSeam } from '../../test/test-support/seam'
-import { type Answer, judgeTranscript, processTranscript, requestLine, type Transcript } from '../../../test/test-support/errs/classifier-driver'
+import { type Answer, judgeTranscript, processTranscript, requestLine, type Transcript, classifierModelMissing } from '../../../test/test-support/errs/classifier-driver'
 
 const REQUESTS_MODULE = 'media/nsfw/classifier/classifier-requests.ts'
 
@@ -18,7 +18,7 @@ interface RequestHandler {
   take(line: string): Promise<Answer>
 }
 
-test('ERRS-C-013.1 a load followed by a frame, with input closed straight after, gets both answers in that order, then the process exits with status 0 (ct-001)', async () => {
+test('ERRS-C-013.1 a load followed by a frame, with input closed straight after, gets both answers in that order, then the process exits with status 0 (ct-001)', { skip: classifierModelMissing() }, async () => {
   const t1 = await processTranscript([
     { id: 1, kind: 'load' },
     { id: 2, kind: 'frame' },
@@ -34,7 +34,7 @@ test('ERRS-C-013.1 a load followed by a frame, with input closed straight after,
   assert.equal(typeof t1.answers[1]?.score, 'number', 'the frame is scored')
 })
 
-test('ERRS-C-108.1 two request handlers made in one test answer independently: a model loaded in one leaves the other answering no model loaded (ct-007, ct-009)', async () => {
+test('ERRS-C-108.1 two request handlers made in one test answer independently: a model loaded in one leaves the other answering no model loaded (ct-007, ct-009)', { skip: classifierModelMissing() }, async () => {
   const module = await loadSeam<{ ClassifierRequests?: new () => RequestHandler }>(REQUESTS_MODULE, 'ERRS-C-108.1')
   assert.equal(typeof module.ClassifierRequests, 'function', `ERRS-C-108.1: turbollm/src/${REQUESTS_MODULE} exports no class ClassifierRequests`)
   const Handler = module.ClassifierRequests as new () => RequestHandler
