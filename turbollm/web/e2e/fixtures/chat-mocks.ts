@@ -3,6 +3,7 @@ import { createServer, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import type { Status } from '@contract/status'
 import type { Conversation, Message } from '../../src/lib/chat-types'
+import type { AppUpdate } from '../../src/lib/types'
 
 // Network mocks for sending a chat message. Like code-mocks.ts, only what the specs exercise is
 // mocked: the status poll (so a model reads as loaded and the composer is enabled) and the
@@ -174,12 +175,22 @@ export async function mockChatTurn(page: Page, script: ReplyScript, { holdStaleF
 
 const NEW_REPLY_STATS = { aborted: false }
 
+const NO_UPDATE: AppUpdate = {
+  installed: '0.0.0-test',
+  latest: '0.0.0-test',
+  hasUpdate: false,
+  checkedAt: CREATED_AT,
+  comparable: true,
+  policy: 'off',
+}
+
 /** A chat whose replies the spec writes itself, to act while one is running. */
 export interface LiveChat {
   /** The chat's address, for `page.goto(...)`. */
   path: string
-  /** The bodies of the page's POST .../messages and POST /chat/stop, in order. */
+  /** The bodies of the page's POST .../messages, .../continue and /chat/stop, in order. */
   sent: unknown[]
+  continues: unknown[]
   stops: unknown[]
   /** The query of each GET .../stream the page made: '' when it attaches to the reply that runs. */
   attaches: string[]
@@ -194,10 +205,17 @@ export interface LiveChat {
 /** Mocks one saved, empty chat. What it answers, and in which order, was recorded from a real daemon with a real
  *  model: a read made while a reply runs names it in `runningReplyId`, with no text yet; an attach gets the reply's
  *  `meta`, then its numbered frames from the one it asked for; and Stop saves the text so far, sends `done` and
- *  closes the stream before its own request is answered. Call before `page.goto(...)`. */
+ *  closes the stream before its own request is answered (the recorded order: the daemon does not wait for the stream to
+ *  end, so its answer can also come before `done`). Regenerate is one POST .../continue: the old reply leaves the
+ *  chat and the new one joins its version group. Switching versions takes the messages after the version it leaves out
+ *  of the chat, and brings back the ones it had put aside for the other. Call before `page.goto(...)`. */
 export async function mockLiveChat(page: Page): Promise<LiveChat> {
+  // Every version of every message, as the daemon stores them; the chat shows the active ones.
   const messages: Message[] = []
-  const chat = { sent: [] as unknown[], stops: [] as unknown[], attaches: [] as string[] }
+  const shown = () => messages.filter((m) => m.isActive)
+  /** The messages put aside with a version that is not shown, by that version's id. */
+  const aside = new Map<string, Message[]>()
+  const chat = { sent: [] as unknown[], continues: [] as unknown[], stops: [] as unknown[], attaches: [] as string[] }
   let running: { reply: Message; text: string; meta: string; frames: string[] } | undefined
   const viewers = new Set<ServerResponse>()
 
@@ -216,7 +234,23 @@ export async function mockLiveChat(page: Page): Promise<LiveChat> {
     await Promise.all([...viewers].map((viewer) => new Promise<void>((resolve) => { viewer.end(resolve) })))
   }
 
-  // POST .../messages starts a reply and streams it; GET .../stream follows the one that runs.
+  /** Adds an empty reply to `question` and makes it the running one. */
+  const start = (question: Message, variantGroup: string | null = null) => {
+    const seq = messages.length + 1
+    const reply = { ...message(`${REPLY_MSG_ID}-${seq}`, seq, 'assistant', ''), stats: NEW_REPLY_STATS, variantGroup }
+    messages.push(reply)
+    const ids = { userMessageId: question.id, assistantMessageId: reply.id }
+    running = { reply, text: '', meta: `event: meta\ndata: ${JSON.stringify(ids)}\n\n`, frames: [sseFrame(0, 'meta', ids)] }
+  }
+  const activate = (target: Message) => {
+    const left = messages.find((m) => m.variantGroup === target.variantGroup && m.isActive)!
+    const after = shown().filter((m) => m.seq > left.seq)
+    aside.set(left.id, after)
+    for (const m of [left, ...after]) m.isActive = false
+    for (const m of [target, ...(aside.get(target.id) ?? [])]) m.isActive = true
+  }
+
+  // POST .../messages and .../continue start a reply and stream it; GET .../stream follows the one that runs.
   const sse = createServer((req, res) => {
     req.resume()
     req.on('end', () => {
@@ -234,7 +268,7 @@ export async function mockLiveChat(page: Page): Promise<LiveChat> {
 
   await page.route('**/api/v1/status', (route) => route.fulfill({ json: STATUS }))
   // No update to offer: the "new version" message can cover Send and Stop for several seconds after a page load (#484).
-  await page.route('**/api/v1/app/update', (route) => route.fulfill({ json: { installed: '', latest: '', hasUpdate: false, policy: 'off' } }))
+  await page.route('**/api/v1/app/update', (route) => route.fulfill({ json: NO_UPDATE }))
   await page.route('**/api/v1/chat/stop', async (route) => {
     chat.stops.push(route.request().postDataJSON())
     const stopped = !!running
@@ -250,18 +284,32 @@ export async function mockLiveChat(page: Page): Promise<LiveChat> {
 
       if (call === 'GET ') return route.fulfill({ json: { conversations: [CONVERSATION], nextCursor: null } })
       if (call === `GET /${CONV_ID}`) {
-        return route.fulfill({ json: { ...CONVERSATION, messages, runningReplyId: running?.reply.id ?? null, compacting: false } })
+        return route.fulfill({ json: { ...CONVERSATION, messages: shown(), runningReplyId: running?.reply.id ?? null, compacting: false } })
       }
       if (call === `POST /${CONV_ID}/messages`) {
         const body = req.postDataJSON() as { content: string }
         chat.sent.push(body)
         const seq = messages.length + 1
         const question = message(`${USER_MSG_ID}-${seq}`, seq, 'user', body.content)
-        const reply = { ...message(`${REPLY_MSG_ID}-${seq + 1}`, seq + 1, 'assistant', ''), stats: NEW_REPLY_STATS }
-        messages.push(question, reply)
-        const ids = { userMessageId: question.id, assistantMessageId: reply.id }
-        running = { reply, text: '', meta: `event: meta\ndata: ${JSON.stringify(ids)}\n\n`, frames: [sseFrame(0, 'meta', ids)] }
+        messages.push(question)
+        start(question)
         return route.continue({ url: sseUrl })
+      }
+      if (call === `POST /${CONV_ID}/continue`) {
+        chat.continues.push(req.postDataJSON())
+        const replaced = shown().at(-1)!
+        Object.assign(replaced, { isActive: false, variantGroup: replaced.variantGroup ?? replaced.id })
+        start(shown().at(-1)!, replaced.variantGroup)
+        return route.continue({ url: sseUrl })
+      }
+      const [, id, action] = /\/messages\/([^/]+)\/(variants|activate)$/.exec(url.pathname) ?? []
+      const target = messages.find((m) => m.id === id)
+      if (target && action === 'variants') {
+        return route.fulfill({ json: { variants: messages.filter((m) => m.variantGroup === target.variantGroup) } })
+      }
+      if (target && action === 'activate') {
+        activate(target)
+        return route.fulfill({ json: { messages: shown() } })
       }
       if (call === `GET /${CONV_ID}/stream`) {
         chat.attaches.push(url.search)
