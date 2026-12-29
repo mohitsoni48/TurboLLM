@@ -6,7 +6,7 @@
 //  - a degenerate repo id is rejected rather than silently mis-placed.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, statfsSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, statfsSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { DownloadManager, DownloadError, MAX_FOLDER_FILES, MAX_TERMINAL_RECORDS, setDownloadGetForTests, type DownloadRecord } from './downloads'
 import { Hono } from 'hono'
@@ -967,6 +967,24 @@ test('restore brings back two paused rows for one file: removing one leaves the 
     assert.deepEqual(dm.list().map((r) => r.id), ['dl-a', 'dl-b'])
     assert.equal(dm.remove('dl-b'), true)
     assert.deepEqual(await dm.enqueue({ repo: 'o/r', rfilename: 'y.gguf' }), [], 'the other restored paused row still holds the file')
+  } finally {
+    restore()
+  }
+})
+
+test('enqueue: a raw URL whose file name is already on disk is refused, never replacing that model', async () => {
+  const restore = stubFetch()
+  try {
+    const { modelDir, stateDir } = newDirs()
+    const dest = join(modelDir, 'ggml-model-q4_0.gguf')
+    writeFileSync(dest, 'the model already here')
+    const dm = new DownloadManager(fakeStore(modelDir, stateDir), () => {}, () => ({}))
+    await assert.rejects(
+      dm.enqueue({ url: 'https://other-host.example/ggml-model-q4_0.gguf' }),
+      (e: unknown) => e instanceof DownloadError && e.code === 'file_exists',
+    )
+    assert.deepEqual(dm.list(), [])
+    assert.equal(readFileSync(dest, 'utf8'), 'the model already here')
   } finally {
     restore()
   }
