@@ -9,8 +9,9 @@ import { closeSync, linkSync, openSync, renameSync, statSync, unlinkSync } from 
 /** What taking the name found: `taken`, or `occupied` by a file that is not the download's own. */
 export type FinalName = 'taken' | 'occupied'
 
-/** Errors of a hard link a volume without them answers. */
-const NO_HARD_LINKS = new Set(['EPERM', 'ENOTSUP', 'EOPNOTSUPP', 'ENOSYS'])
+/** Errors of a hard link a volume without them answers. Android answers EACCES: its security policy forbids an app a
+ *  hard link even in its own folder. A folder that may not be written at all still fails, at the exclusive create. */
+const NO_HARD_LINKS = new Set(['EPERM', 'EACCES', 'ENOTSUP', 'EOPNOTSUPP', 'ENOSYS'])
 
 export function takeFinalName(part: string, dest: string): FinalName {
   try {
