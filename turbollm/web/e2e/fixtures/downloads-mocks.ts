@@ -29,6 +29,8 @@ export interface Downloads {
   readonly startBody: unknown
   /** The transfer goes on (or a queued one starts) and has `received` bytes. */
   receive(received: number): void
+  /** The transfer breaks off: the row says why, and keeps what it has. */
+  fail(reason: string): void
   /** The transfer ends and the rescan after it: the row is done, and the models list and the repo have the file. */
   finish(): void
 }
@@ -95,7 +97,11 @@ export async function mockDownloads(
       }
       if (path === `/api/v1/downloads/${DOWNLOAD_ID}/resume`) {
         // Queued first: the daemon reads the part it already has before it asks for the rest.
-        row = { ...current(), status: 'queued' }
+        row = { ...current(), status: 'queued', error: null }
+        return route.fulfill({ json: { ok: true } })
+      }
+      if (path === `/api/v1/downloads/${DOWNLOAD_ID}` && request.method() === 'DELETE') {
+        row = undefined
         return route.fulfill({ json: { ok: true } })
       }
       return route.fulfill({ status: 404, json: { error: { code: 'no_such_download', message: 'No download with that id.' } } })
@@ -106,6 +112,7 @@ export async function mockDownloads(
     writes,
     get startBody() { return startBody },
     receive(bytes) { row = { ...current(), status: 'downloading', received: bytes, bytesPerSec: 4_700_000 } },
+    fail(reason) { row = { ...current(), status: 'error', error: reason, bytesPerSec: 0 } },
     finish() {
       row = { ...current(), status: 'done', received: REPO_FILE.sizeBytes, bytesPerSec: 0, finishedAt: '2026-07-24T10:00:09.000Z' }
     },
