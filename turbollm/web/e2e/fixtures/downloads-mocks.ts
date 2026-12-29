@@ -29,7 +29,7 @@ export interface Downloads {
   readonly startBody: unknown
   /** The transfer goes on (or a queued one starts) and has `received` bytes. */
   receive(received: number): void
-  /** The transfer ends: the row is done, and the models list has the file. */
+  /** The transfer ends and the rescan after it: the row is done, and the models list and the repo have the file. */
   finish(): void
 }
 
@@ -37,9 +37,10 @@ export interface Downloads {
  *  download already running at that many bytes; without it there is none until the page asks for one.
  *  `library` is what the models list holds, and `added` what a finished download adds to it.
  *
- *  No events are sent. The daemon announces a start, a pause, a resume and the end, but not the progress in
- *  between: that the page sees on its next read of the list, which it repeats while a row is queued or
- *  downloading. Call before `page.goto(...)`. */
+ *  The page gets no events: the daemon's stream is cut off, or a real download there would make the page read the
+ *  list again. The daemon announces a start, a pause, a resume and the end, but not the progress in between: that
+ *  the page sees on its next read of the list, which it repeats while a row is queued or downloading. Call before
+ *  `page.goto(...)`. */
 export async function mockDownloads(
   page: Page,
   { received, library = [], added }: { received?: number; library?: ModelEntry[]; added?: ModelEntry } = {},
@@ -52,6 +53,7 @@ export async function mockDownloads(
     return row
   }
 
+  await page.route('**/api/v1/events', (route) => route.abort())
   await page.route('**/api/v1/hf/search?*', (route) => {
     const found: HfSearchRows = {
       results: [{ repo: REPO, downloads: 1000, likes: 10, updatedAt: '2026-07-24T10:00:00.000Z', gated: false, tags: ['gguf'], localCount: 0 }],
@@ -59,7 +61,9 @@ export async function mockDownloads(
     return route.fulfill({ json: found })
   })
   await page.route(`**/api/v1/hf/models/${REPO}`, (route) => {
-    const detail: HfRepoDetail = { repo: REPO, gated: false, license: 'apache-2.0', downloads: 1000, likes: 10, card: '', files: [REPO_FILE] }
+    const local = row?.status === 'done' ? added : undefined
+    const file: HfRepoFile = { ...REPO_FILE, downloaded: !!local, localKey: local?.key ?? null }
+    const detail: HfRepoDetail = { repo: REPO, gated: false, license: 'apache-2.0', downloads: 1000, likes: 10, card: '', files: [file] }
     return route.fulfill({ json: detail })
   })
   await page.route('**/api/v1/models', (route) => {

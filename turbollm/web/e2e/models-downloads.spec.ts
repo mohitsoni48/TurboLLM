@@ -28,6 +28,9 @@ test.describe('Model downloads', () => {
 
     downloads.finish()
     await expect(row).toContainText('added to library')
+    // The repo is still open, and now offers the file it has instead of a second download.
+    await expect(page.getByRole('button', { name: 'Load', exact: true })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Download', exact: true })).toBeHidden()
     await page.getByRole('button', { name: 'Library (2)' }).click()
     await expect(page.getByText(SMOL.name, { exact: true })).toBeVisible()
     expect(downloads.writes).toEqual(['POST /api/v1/downloads'])
