@@ -3,6 +3,7 @@ import { createServer, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import type { Status } from '@contract/status'
 import type { Conversation, Message } from '../../src/lib/chat-types'
+import type { AppUpdate } from '../../src/lib/types'
 
 // Network mocks for sending a chat message. Like code-mocks.ts, only what the specs exercise is
 // mocked: the status poll (so a model reads as loaded and the composer is enabled) and the
@@ -174,6 +175,15 @@ export async function mockChatTurn(page: Page, script: ReplyScript, { holdStaleF
 
 const NEW_REPLY_STATS = { aborted: false }
 
+const NO_UPDATE: AppUpdate = {
+  installed: '0.0.0-test',
+  latest: '0.0.0-test',
+  hasUpdate: false,
+  checkedAt: CREATED_AT,
+  comparable: true,
+  policy: 'off',
+}
+
 /** A chat whose replies the spec writes itself, to act while one is running. */
 export interface LiveChat {
   /** The chat's address, for `page.goto(...)`. */
@@ -195,7 +205,8 @@ export interface LiveChat {
 /** Mocks one saved, empty chat. What it answers, and in which order, was recorded from a real daemon with a real
  *  model: a read made while a reply runs names it in `runningReplyId`, with no text yet; an attach gets the reply's
  *  `meta`, then its numbered frames from the one it asked for; and Stop saves the text so far, sends `done` and
- *  closes the stream before its own request is answered. Regenerate is one POST .../continue: the old reply leaves the
+ *  closes the stream before its own request is answered (the recorded order: the daemon does not wait for the stream to
+ *  end, so its answer can also come before `done`). Regenerate is one POST .../continue: the old reply leaves the
  *  chat and the new one joins its version group. Switching versions takes the messages after the version it leaves out
  *  of the chat, and brings back the ones it had put aside for the other. Call before `page.goto(...)`. */
 export async function mockLiveChat(page: Page): Promise<LiveChat> {
@@ -257,7 +268,7 @@ export async function mockLiveChat(page: Page): Promise<LiveChat> {
 
   await page.route('**/api/v1/status', (route) => route.fulfill({ json: STATUS }))
   // No update to offer: the "new version" message can cover Send and Stop for several seconds after a page load (#484).
-  await page.route('**/api/v1/app/update', (route) => route.fulfill({ json: { installed: '', latest: '', hasUpdate: false, policy: 'off' } }))
+  await page.route('**/api/v1/app/update', (route) => route.fulfill({ json: NO_UPDATE }))
   await page.route('**/api/v1/chat/stop', async (route) => {
     chat.stops.push(route.request().postDataJSON())
     const stopped = !!running
