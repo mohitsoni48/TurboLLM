@@ -309,3 +309,13 @@ test('classifyLoadErrorCode: splits the failReason "other" tail rather than repl
   assert.equal(classifyLoadFailure(err), 'other')
   assert.equal(classifyLoadErrorCode(err), 'engine_exited')
 })
+
+// #457: a CUDA build without kernels for the GPU crashed at warm-up and read as `other`.
+test('classifyLoadFailure: a CUDA build with no kernels for the GPU is unsupported_gpu', () => {
+  const logTail = [
+    'CUDA error: no kernel image is available for execution on the device',
+    '  current device: 0, in function ggml_cuda_kernel_can_use_pdl at common.cuh:1602',
+    '[turbollm] engine process exited unexpectedly (exit 3221226505). The model did NOT load / is no longer loaded.',
+  ]
+  assert.equal(classifyLoadFailure({ code: 'engine_exited', message: 'The engine process exited unexpectedly.', logTail }), 'unsupported_gpu')
+})

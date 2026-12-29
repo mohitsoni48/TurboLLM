@@ -1,5 +1,6 @@
 // Anthropic ↔ OpenAI message translation (spec 06 §2).
 import { randomUUID } from 'node:crypto'
+import { isJsonObject } from './jev-serving'
 
 // ─── Anthropic request types ───────────────────────────────────────────────
 
@@ -160,9 +161,9 @@ function userBlockParts(b: ABlock): { parts: Record<string, unknown>[] } | Unsen
       if (typeof src.content === 'string') return { parts: [asText(src.content)] }
       const parts: Record<string, unknown>[] = []
       for (const inner of Array.isArray(src.content) ? src.content : []) {
-        if (inner.type === 'text') parts.push({ type: 'text', text: inner.text ?? '' })
-        else if (inner.type === 'image' && inner.source?.type === 'base64') parts.push(imagePart(inner.source))
-        else return { error: `a document's content holds a \`${inner.type}\` block, which this gateway cannot send to a local model (text and base64 image blocks only).`, note: unreadable('a document') }
+        if (inner?.type === 'text') parts.push({ type: 'text', text: inner.text ?? '' })
+        else if (inner?.type === 'image' && inner.source?.type === 'base64') parts.push(imagePart(inner.source))
+        else return { error: `a document's content holds a \`${inner?.type}\` block, which this gateway cannot send to a local model (text and base64 image blocks only).`, note: unreadable('a document') }
       }
       if (lead.length > 0) parts.unshift({ type: 'text', text: lead.join('\n\n') })
       return { parts }
@@ -187,6 +188,28 @@ function answeredTurn(messages: AnthropicRequest['messages']): number {
   return -1
 }
 
+/** Why the request cannot be read at all, or null: a list the gateway walks is not one, or holds a null. Each of these
+ *  threw on the way to the engine, a bare 500. A block of another wrong type is left to userBlockParts. */
+export function anthropicShapeError(req: AnthropicRequest): string | null {
+  const isList = (v: unknown): v is unknown[] => Array.isArray(v) && !v.includes(null)
+  if (!Array.isArray(req.messages)) return 'messages: an array of messages is required.'
+  for (const [i, msg] of (req.messages as unknown[]).entries()) {
+    if (!isJsonObject(msg)) return `messages.${i}: a message must be an object.`
+    const content = msg.content
+    if (typeof content === 'string') continue
+    if (!Array.isArray(content)) return `messages.${i}.content: must be a string or an array of content blocks.`
+    for (const [j, b] of content.entries()) {
+      if (b === null) return `messages.${i}.content.${j}: a content block must be an object.`
+      if (b.type === 'tool_result' && b.content != null && typeof b.content !== 'string' && !isList(b.content)) {
+        return `messages.${i}.content.${j}.content: must be a string or an array of content blocks.`
+      }
+    }
+  }
+  if (req.system && typeof req.system !== 'string' && !isList(req.system)) return 'system: must be a string or an array of text blocks.'
+  if (req.tools != null && !isList(req.tools)) return 'tools: must be an array of tool objects.'
+  return null
+}
+
 /** Why /v1/messages (and count_tokens) must refuse the request's content, as Anthropic's API would or because no
  *  engine can be given it, or null. A user turn whose content array is empty is refused as the API refuses it. A block
  *  userBlockParts cannot map is refused, naming it, only when it is in the turn the reply answers and that turn holds
@@ -196,7 +219,8 @@ function answeredTurn(messages: AnthropicRequest['messages']): number {
  *  client keeps no assistant turn for an error and adds the next prompt to the refused turn, so it stayed the last
  *  and was refused again on every prompt after it. Checked before anything routes or swaps a model. */
 export function anthropicContentError(req: AnthropicRequest): string | null {
-  if (!Array.isArray(req.messages)) return null
+  const shapeError = anthropicShapeError(req)
+  if (shapeError) return shapeError
   const answered = answeredTurn(req.messages)
   for (const [i, msg] of req.messages.entries()) {
     if (msg?.role !== 'user' || !Array.isArray(msg.content)) continue

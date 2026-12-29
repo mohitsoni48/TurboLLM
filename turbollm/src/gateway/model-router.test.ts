@@ -895,6 +895,18 @@ test('resolveLocal: exact key, exact name, case-insensitive name, then substring
   assert.equal(r.resolveLocal('gamma'), undefined)
 })
 
+// GET /v1/models lists claude-<key> beside <key>, to every client (#452).
+test('resolveLocal: the claude- alias of a listed key, and only of a key', () => {
+  const r = routingRouter({ models: [ALPHA, BETA], primary: primaryHolding(null) })
+
+  assert.equal(r.resolveLocal('claude-beta-key'), BETA)
+  assert.equal(r.resolveLocal('claude-Alpha Model'), undefined, 'no list offers an alias of a name')
+
+  const real = namedEntry('claude-beta-key', 'A model whose own key starts with claude-')
+  const withReal = routingRouter({ models: [BETA, real], primary: primaryHolding(null) })
+  assert.equal(withReal.resolveLocal('claude-beta-key'), real, 'a real key wins over another model\'s alias')
+})
+
 test('targetEntry: a Turbo Link qualified id is never a local entry', () => {
   const r = routingRouter({ models: [ALPHA], primary: primaryHolding('alpha-key') })
   ;(r as unknown as { catalog: unknown }).catalog = {

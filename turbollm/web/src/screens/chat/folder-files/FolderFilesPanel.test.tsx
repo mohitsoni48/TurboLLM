@@ -74,6 +74,22 @@ describe('FolderFilesPanel list', () => {
   })
 })
 
+describe('FolderFilesPanel long list', () => {
+  // jsdom does no layout, so this checks what the scroll depends on: the box that caps the list's
+  // height must be a flex column, or the list inside it grows to its full height and is cut off.
+  it('passes its height cap on to the scrolling list', async () => {
+    renderPanel()
+    await screen.findByText('brief.md')
+    const list = screen.getByRole('list')
+    const column = list.parentElement as HTMLElement
+    const cap = column.parentElement as HTMLElement
+
+    expect(list).toHaveClass('min-h-0', 'overflow-y-auto')
+    expect(column).toHaveClass('flex', 'flex-col', 'min-h-0')
+    expect(cap).toHaveClass('max-h-[45%]', 'flex', 'flex-col')
+  })
+})
+
 describe('FolderFilesPanel upload', () => {
   it('uploads the picked files, toasts each refusal and selects the first stored file', async () => {
     vi.mocked(uploadFolderFiles).mockResolvedValue({

@@ -130,7 +130,7 @@ test('count_tokens on the SDK engine estimates without calling /tokenize', async
 test('count_tokens on llama.cpp still asks the engine to tokenize', async () => {
   await withRecordingEngine(async (calls) => {
     await gatewayFor('llama-server').request('/v1/messages/count_tokens', { method: 'POST', headers: CLIENT_HEADERS, body: CHAT })
-    assert.deepEqual(calls.map((c) => c.url), [`${ENGINE}/tokenize`])
+    assert.deepEqual(calls.map((c) => c.url), [`${ENGINE}/apply-template`, `${ENGINE}/tokenize`])
   })
 })
 

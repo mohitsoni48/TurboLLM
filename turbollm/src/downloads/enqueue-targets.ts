@@ -69,6 +69,11 @@ export class EnqueueTargets {
       held.push(live)
       return []
     }
+    // The finished file is renamed over dest, and a URL's file name says nothing about whose file is there (two hosts'
+    // ggml-model-q4_0.gguf): saved as this one, the model already in the folder was gone without a word.
+    if (existsSync(dest)) {
+      throw new DownloadError('file_exists', `${filename} is already in this model folder. Delete or rename that file first.`)
+    }
     return [{ name: filename, repo: '', url: u, dest, total: input.size ?? 0, sha256: input.sha256 }]
   }
 

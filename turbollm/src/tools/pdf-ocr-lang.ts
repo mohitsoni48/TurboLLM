@@ -28,6 +28,14 @@ export function ocrCacheDir(dataDir?: string): string {
 
 let inflight: Promise<Uint8Array | null> | null = null
 
+/** After a slow failed download, how long to wait before the next try. Without this, each scanned PDF on a network that
+ *  drops the download waits for the same failure again. A model that appears in the cache is still read at once. */
+const OCR_LANG_RETRY_AFTER_MS = 5 * 60_000
+/** A failure that took at least this long is slow. A quicker one (offline, an HTTP error) can be tried again at once. */
+const OCR_LANG_SLOW_FAILURE_MS = 5_000
+/** When the last slow download failure for each cache folder happened. */
+const failedAt = new Map<string, number>()
+
 /** The English model bytes, from the cache when it verifies, else downloaded and cached once.
  *  A cached file that fails the hash is dropped and re-downloaded once. Never throws; null when
  *  the model is unavailable. Concurrent callers share one download. */
@@ -43,16 +51,23 @@ export function loadOcrLangData(opts?: { cacheDir?: string; fetchImpl?: typeof f
     } catch {
       /* no cache yet */
     }
+    if (Date.now() - (failedAt.get(dir) ?? -Infinity) < OCR_LANG_RETRY_AFTER_MS) return null
+    const startedAt = Date.now()
+    const failed = () => {
+      // A quick failure costs nothing to try again, so only a slow one is remembered.
+      if (Date.now() - startedAt >= OCR_LANG_SLOW_FAILURE_MS) failedAt.set(dir, Date.now())
+      return null
+    }
     try {
       const res = await (opts?.fetchImpl ?? fetch)(OCR_LANG_URL, {
         signal: AbortSignal.timeout(OCR_LANG_DOWNLOAD_TIMEOUT_MS),
       })
-      if (!res.ok) return null
+      if (!res.ok) return failed()
       // Refuse an oversized body before reading it all.
       const declared = Number(res.headers.get('content-length'))
-      if (Number.isFinite(declared) && declared > OCR_LANG_MAX_BYTES) return null
+      if (Number.isFinite(declared) && declared > OCR_LANG_MAX_BYTES) return failed()
       const bytes = new Uint8Array(await res.arrayBuffer())
-      if (bytes.length === 0 || bytes.length > OCR_LANG_MAX_BYTES || sha256(bytes) !== OCR_LANG_SHA256) return null
+      if (bytes.length === 0 || bytes.length > OCR_LANG_MAX_BYTES || sha256(bytes) !== OCR_LANG_SHA256) return failed()
       try {
         await mkdir(dir, { recursive: true })
         const tmp = `${file}.${process.pid}.tmp`
@@ -63,7 +78,7 @@ export function loadOcrLangData(opts?: { cacheDir?: string; fetchImpl?: typeof f
       }
       return bytes
     } catch {
-      return null
+      return failed()
     }
   })()
   inflight = run

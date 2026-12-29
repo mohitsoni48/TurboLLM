@@ -160,6 +160,53 @@ test('extractPdfText: a text PDF with one blank page keeps its text when OCR is 
   }
 })
 
+// On a network that drops the download, the fetch can take its full 60 s. It must not hold one of the two parse slots.
+test('extractPdfText: the OCR model fetch does not hold a parse slot', async () => {
+  let release!: () => void
+  const gate = new Promise<void>((resolve) => { release = resolve })
+  let bothWaiting!: () => void
+  const started = new Promise<void>((resolve) => { bothWaiting = resolve })
+  let waiting = 0
+  const loadLangData = async () => { if (++waiting === 2) bothWaiting(); await gate; return null }
+  const scans = [0, 1].map(() => extractPdfText(new Uint8Array(scannedPdf), { loadLangData }))
+  try {
+    await started
+    const other = await extractPdfText(new Uint8Array(dummyPdf), { queueTimeoutMs: 2000 })
+    assert.equal(other.kind, 'text')
+  } finally {
+    release()
+  }
+  assert.deepEqual(await Promise.all(scans), [{ kind: 'scanned_offline' }, { kind: 'scanned_offline' }])
+})
+
+test('loadOcrLangData: a download that fails at once is tried again by the next load', async () => {
+  const dir = tmpDir('ocr-lang-')
+  const stub = modelStub(null, 503)
+  const load = () => loadOcrLangData({ cacheDir: dir, fetchImpl: stub.fetchImpl })
+  assert.equal(await load(), null)
+  assert.equal(await load(), null)
+  assert.equal(stub.calls.length, 2, 'a quick failure costs nothing to try again')
+})
+
+test('loadOcrLangData: a slow failed download is not tried again for five minutes', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 1_000_000 })
+  const dir = tmpDir('ocr-lang-')
+  let calls = 0
+  // A network that drops the connection: fetch gives up by itself after about 10 s.
+  const fetchImpl = (async () => {
+    calls++
+    t.mock.timers.tick(10_000)
+    throw new TypeError('fetch failed')
+  }) as unknown as typeof fetch
+  const load = () => loadOcrLangData({ cacheDir: dir, fetchImpl })
+  assert.equal(await load(), null)
+  assert.equal(await load(), null)
+  assert.equal(calls, 1, 'the next scan does not wait for the same failing download')
+  t.mock.timers.tick(5 * 60_000)
+  assert.equal(await load(), null)
+  assert.equal(calls, 2, 'after the wait it tries again')
+})
+
 test('ocrCacheDir: follows the data dir it is given', () => {
   assert.equal(ocrCacheDir('/data/tl'), join('/data/tl', 'ocr'))
 })

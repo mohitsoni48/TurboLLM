@@ -21,7 +21,7 @@ export const onboardingProfile = defineEvent({
 })
 
 export const RECOVERY_FAILURES = [
-  'oom', 'no_engine', 'bad_gguf', 'unsupported_arch', 'timeout', 'cancelled', 'other',
+  'oom', 'no_engine', 'bad_gguf', 'unsupported_arch', 'unsupported_gpu', 'timeout', 'cancelled', 'other',
   'network', 'no_asset', 'unsupported_platform', 'disk_full', 'permission_denied',
 ] as const
 
