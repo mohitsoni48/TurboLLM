@@ -81,6 +81,45 @@ describe('VoiceOverlay', () => {
     expect(screen.queryByRole('status')).toBeNull()
   })
 
+  it.each([
+    ['Stop', 'speaking', 'speaking'],
+    ['Resume', 'idle', 'paused'],
+  ] as const)('focuses Collapse when the focused %s button disappears', async (name, phase, label) => {
+    const user = userEvent.setup()
+    render(<VoiceOverlay {...handlers()} level={level} envelope={envelope} />)
+    showPhase(phase, label)
+    await user.tab()
+    await user.tab()
+    const control = screen.getByRole('button', { name })
+    expect(control).toHaveFocus()
+    showPhase('listening', 'listening')
+    expect(control).not.toBeInTheDocument()
+    expect(button(/collapse/i)).toHaveFocus()
+  })
+
+  it('keeps focus on Stop while the reply moves from generating to speaking', () => {
+    render(<VoiceOverlay {...handlers()} level={level} envelope={envelope} />)
+    showPhase('generating', 'thinking')
+    const stop = screen.getByRole('button', { name: /^stop/i })
+    stop.focus()
+    showPhase('speaking', 'speaking')
+    expect(stop).toHaveFocus()
+  })
+
+  it('does not pull focus away from the composer when a reply ends', () => {
+    render(
+      <>
+        <VoiceOverlay {...handlers()} level={level} envelope={envelope} />
+        <textarea aria-label="Message" />
+      </>,
+    )
+    showPhase('speaking', 'speaking')
+    const composer = screen.getByRole('textbox')
+    composer.focus()
+    showPhase('listening', 'listening')
+    expect(composer).toHaveFocus()
+  })
+
   it('every control is a button reachable by Tab, with a name', async () => {
     const user = userEvent.setup()
     render(<VoiceOverlay {...handlers()} level={level} envelope={envelope} />)
