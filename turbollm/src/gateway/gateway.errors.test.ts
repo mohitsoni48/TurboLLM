@@ -695,7 +695,8 @@ for (const path of ['/v1/messages', '/v1/messages/count_tokens'] as const) {
       ]
       const res = await app.request(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model: 'qwen3-8b|Q4|123', max_tokens: 64, stream: false, messages }) })
       assert.equal(res.status, 200, await res.clone().text())
-      assert.equal(seen.length, 1)
+      // count_tokens asks the engine for its templated prompt first; this one has no such route, so /tokenize follows.
+      assert.equal(seen.length, path === '/v1/messages' ? 1 : 2)
       const note = '[a PDF document was attached here; this local model cannot read it]'
       if (path === '/v1/messages') {
         assert.deepEqual((JSON.parse(seen[0]) as { messages: unknown[] }).messages, [
@@ -704,7 +705,7 @@ for (const path of ['/v1/messages', '/v1/messages/count_tokens'] as const) {
           { role: 'user', content: 'Then answer from my question.' },
         ])
       } else {
-        assert.ok((JSON.parse(seen[0]) as { content: string }).content.includes(JSON.stringify(note)), seen[0])
+        assert.ok((JSON.parse(seen[1]) as { content: string }).content.includes(JSON.stringify(note)), seen[1])
         assert.deepEqual(await res.json(), { input_tokens: 3 })
       }
     } finally {
@@ -742,7 +743,8 @@ for (const path of ['/v1/messages', '/v1/messages/count_tokens'] as const) {
       ]
       const res = await app.request(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model: 'qwen3-8b|Q4|123', max_tokens: 64, stream: false, messages }) })
       assert.equal(res.status, 200, await res.clone().text())
-      assert.equal(seen.length, 1)
+      // count_tokens asks the engine for its templated prompt first; this one has no such route, so /tokenize follows.
+      assert.equal(seen.length, path === '/v1/messages' ? 1 : 2)
       const note = '[a PDF document was attached here; this local model cannot read it]'
       if (path === '/v1/messages') {
         assert.deepEqual((JSON.parse(seen[0]) as { messages: unknown[] }).messages.slice(2), [
@@ -750,7 +752,7 @@ for (const path of ['/v1/messages', '/v1/messages/count_tokens'] as const) {
           { role: 'user', content: note },
         ])
       } else {
-        assert.ok((JSON.parse(seen[0]) as { content: string }).content.includes(note), seen[0])
+        assert.ok((JSON.parse(seen[1]) as { content: string }).content.includes(note), seen[1])
       }
     } finally {
       await engine.close()
