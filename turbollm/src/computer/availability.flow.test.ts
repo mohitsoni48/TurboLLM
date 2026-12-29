@@ -150,6 +150,16 @@ test('CU-C-004.1 with a non-vision model loaded no-vision is shown and Start sta
 
 // ── The browser and its profile ────────────────────────────────────────────────────────────────────────────────
 
+test('CU-L-001.1 without a desktop the overview and start refuse without launching a browser', async () => {
+  const h = await createHarness({ ports: () => ({ desktopAvailable: () => false }) })
+  assert.equal((await h.overview()).startAvailable, false)
+  assert.deepEqual((await h.overview()).texts, ['no-desktop'])
+  const res = await h.api('POST', '/runs', { task: 'x' })
+  assert.equal(res.status, 409)
+  assert.equal(res.body.error.code, 'no_desktop')
+  assert.equal(h.browsers.launched.length, 0)
+})
+
 test('CU-C-006.1 with no supported browser installed Start is unavailable and no-browser is shown', async () => {
   const h = await createHarness({ ids: [] })
   h.model.model = { key: 'm', name: 'M', chat: true, vision: true }

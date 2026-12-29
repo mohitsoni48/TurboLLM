@@ -8,7 +8,7 @@ import { RunRepository } from './run-repository'
 import { RunSession, type RunContext, type UserAnswer } from './run-session'
 
 export type ComputerRefusal =
-  | 'busy' | 'no_model' | 'no_browser' | 'browser_removed' | 'request_gone' | 'run_active' | 'not_found'
+  | 'busy' | 'no_model' | 'no_browser' | 'no_desktop' | 'browser_removed' | 'request_gone' | 'run_active' | 'not_found'
 
 export class Refused extends Error {
   constructor(readonly code: ComputerRefusal) {
@@ -135,6 +135,7 @@ export class ComputerService {
 
   private async newSession(task: string): Promise<RunSession> {
     const { availability, choice, installed, primary } = await this.availability()
+    if (availability.texts.includes('no-desktop')) throw new Refused('no_desktop')
     if (!primary?.chat) throw new Refused('no_model')
     const browser = installed.find((b) => b.id === choice.browser)
     if (!browser || !availability.startAvailable) throw new Refused(choice.text === 'browser-removed' ? 'browser_removed' : 'no_browser')
@@ -159,8 +160,7 @@ export class ComputerService {
     const profileBrowser = this.window.profileBrowser()
     const primary = this.ports.model.primary()
     const availability = evaluateAvailability({
-      // A desktop session is only in question on Linux, which is another target.
-      platform: HOST_OS, desktop: true, enabled: this.enabled, installed: ids, profileBrowser, primary,
+      platform: HOST_OS, desktop: this.ports.desktopAvailable(), enabled: this.enabled, installed: ids, profileBrowser, primary,
     })
     return { availability, choice: chooseBrowser({ os: HOST_OS, installed: ids, profileBrowser }), installed, primary }
   }

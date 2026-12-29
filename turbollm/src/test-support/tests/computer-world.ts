@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict'
 import { setTimeout as sleep } from 'node:timers/promises'
 import type { TestContext } from 'node:test'
+import { BrowserGateway } from '../../computer/browser-gateway'
 import { windowArgs } from './browser-windows'
 import { killBrowsers, serveFixtures, waitFor } from './computer-browsers'
 import {
@@ -47,8 +48,16 @@ export async function pageWorld(t: TestContext, options: PageWorldOptions = {}) 
 
   const { hostRules, resolver } = machinesNamed(options.names ?? {})
   // The one resolver goes to both places a rule about names can live: the service's port and the launcher.
+  // The browser goes through the gateway as it does under the daemon. The gateway shares the fixtures' listener on
+  // 6997 and judges by the made-up addresses, but dials the fixtures.
+  const gateway = new BrowserGateway(
+    { ownAddresses: () => ({ appPort: 6996, enginePorts: [], publishedHosts: [], machineNames: [] }), resolver, dial: () => '127.0.0.1' },
+    () => 6997,
+  )
+  gateway.attach(fixtures.server)
+  t.after(() => gateway.close())
   const real: BrowserLauncher = createBrowserLauncher({
-    extraArgs: [...windowArgs(), `--host-resolver-rules=${hostRules}`, ...(options.args ?? [])], resolver,
+    extraArgs: [...windowArgs(), `--host-resolver-rules=${hostRules}`, ...(options.args ?? [])], resolver, gateway,
   })
   const seen: PageObservation[] = []
   let opened: ControlledBrowser | null = null

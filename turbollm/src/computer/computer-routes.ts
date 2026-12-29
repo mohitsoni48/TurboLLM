@@ -11,6 +11,7 @@ const REFUSALS: Record<ComputerRefusal, { status: 404 | 409; message: string }> 
   busy: { status: 409, message: 'A task is already running.' },
   no_model: { status: 409, message: 'Load a model on this computer first.' },
   no_browser: { status: 409, message: 'Install Google Chrome, Microsoft Edge or Chromium to use Computer.' },
+  no_desktop: { status: 409, message: 'A desktop session is needed to use Computer.' },
   browser_removed: { status: 409, message: 'The browser that holds your Computer sign-ins is not installed.' },
   request_gone: { status: 409, message: 'That request is no longer waiting.' },
   run_active: { status: 409, message: 'A task is running. Stop it first.' },
