@@ -41,6 +41,7 @@ export function WorkflowsSection() {
     const folder = items.some((item) => item.webkitGetAsEntry?.()?.isDirectory)
     if (files.length !== 1 || folder) return setNotice(text.t('mgwf.import.drop_one_file'))
     setNotice(null)
+    dialogs.cancelReplace()
     dialogs.takeFile(files[0])
   }
 
@@ -57,7 +58,7 @@ export function WorkflowsSection() {
       <SettingsSectionHeader
         data-testid="mgwf.section.header"
         heading={<SettingsHeading data-testid="mgwf.section.heading">{text.t('mgwf.settings.title')}</SettingsHeading>}
-        action={mayWrite && <ImportControls fileInput={fileInput} label={text.t('mgwf.import.action')} onFile={dialogs.takeFile} />}
+        action={mayWrite && <ImportControls fileInput={fileInput} label={text.t('mgwf.import.action')} onPick={dialogs.cancelReplace} onFile={dialogs.takeFile} />}
       />
       {read?.host && (
         <p data-testid="mgwf.managed_on_host" className="text-[12px] text-muted">
@@ -86,10 +87,13 @@ export function WorkflowsSection() {
   )
 }
 
-function ImportControls({ fileInput, label, onFile }: { fileInput: RefObject<HTMLInputElement | null>; label: string; onFile(file: File): void }) {
+function ImportControls({ fileInput, label, onPick, onFile }: { fileInput: RefObject<HTMLInputElement | null>; label: string; onPick(): void; onFile(file: File): void }) {
   return (
     <>
-      <Button data-testid="mgwf.import.action" variant="outline" size="sm" onClick={() => fileInput.current?.click()}>
+      <Button data-testid="mgwf.import.action" variant="outline" size="sm" onClick={() => {
+        onPick()
+        fileInput.current?.click()
+      }}>
         {label}
       </Button>
       <input

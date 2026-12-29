@@ -48,6 +48,10 @@ export function useSectionDialogs(onError: (error: unknown) => void) {
     close: () => setDialog(null),
     takeFile,
     edit,
+    /** An import or a drop is not the awaited replacement: a cancelled file picker says nothing, so it is dropped here. */
+    cancelReplace: () => {
+      replacing.current = null
+    },
     replaceNext: (mode: WorkflowMode, workflow: WorkflowCapability) => {
       replacing.current = { mode, workflow }
     },

@@ -194,6 +194,17 @@ describe('replacing and deleting an imported workflow', () => {
     expect(saved.mapping.prompt).toEqual([['6', 'text']])
   })
 
+  it('a cancelled Replace file does not leave the next dropped file replacing that workflow', async () => {
+    const { daemon, user } = await session.openSection({ capabilities: withWorkflows(freshCapabilities(), 'text_to_image', [FOX]) })
+    daemon.answer('POST /imports', { status: 200, body: importAnswer('t2i-basic.json', 'fox.json') })
+    await user.click(within(itemNamed(await findRow('text_to_image'), 'Fox')).getByTestId('mgwf.workflow.reimport'))
+    // The picker is dismissed: nothing is chosen. Then a file is dropped on the section.
+    dropOn(await screen.findByTestId('mgwf.section'), [graphFile('t2i-basic.json', 'fox.json')])
+    await screen.findByTestId('mgwf.mapping.dialog', {}, { timeout: 3_000 })
+    expect(sent(daemon, 'POST', '/imports')).toHaveLength(1)
+    expect(sent(daemon, 'POST', '/workflows/wf-fox/replacement')).toEqual([])
+  })
+
   it('MGWF-C-048.1 the delete confirmation names the workflow; dismissing keeps it, accepting sends one DELETE and the row falls back to the default', async () => {
     const capabilities: WorkflowCapabilities = withWorkflows(freshCapabilities(), 'text_to_image', [FOX], 'wf-fox')
     const { daemon, user } = await session.openSection({ capabilities })
