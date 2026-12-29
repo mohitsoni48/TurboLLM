@@ -2,15 +2,19 @@
 
 use crate::desktop::TopWindow;
 use dive_core::{DiveError, Result};
+use std::sync::Once;
+use std::sync::atomic::{AtomicIsize, Ordering};
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, TRUE, WPARAM};
 use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
 use windows::Win32::System::Threading::{
     OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
 };
+use windows::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook};
 use windows::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, GetForegroundWindow, GetWindowTextLengthW, GetWindowTextW,
-    GetWindowThreadProcessId, IsIconic, IsWindowVisible, PostMessageW, WM_CLOSE,
+    DispatchMessageW, EVENT_SYSTEM_FOREGROUND, EnumWindows, GWL_EXSTYLE, GetForegroundWindow,
+    GetMessageW, GetWindowLongW, GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId,
+    IsIconic, IsWindowVisible, MSG, PostMessageW, WINEVENT_OUTOFCONTEXT, WM_CLOSE, WS_EX_TOPMOST,
 };
 use windows::core::{BOOL, PWSTR};
 
@@ -55,9 +59,79 @@ pub fn front_to_back() -> Vec<TopWindow> {
                 GetWindowTextW(hwnd, &mut text)
             };
             let title = String::from_utf16_lossy(&text[..len.max(0) as usize]);
-            (title != "Program Manager").then_some(TopWindow { handle, title, pid })
+            // SAFETY: takes a handle and gives a number.
+            let style = unsafe { GetWindowLongW(hwnd, GWL_EXSTYLE) } as u32;
+            (title != "Program Manager").then_some(TopWindow {
+                handle,
+                title,
+                pid,
+                on_top: style & WS_EX_TOPMOST.0 != 0,
+            })
         })
         .collect()
+}
+
+static LAST_USED: AtomicIsize = AtomicIsize::new(0);
+
+/// The window of another program that last had the keyboard, once
+/// [`follow_use`] was called.
+pub fn last_used() -> Option<isize> {
+    Some(LAST_USED.load(Ordering::SeqCst)).filter(|w| *w != 0)
+}
+
+/// Remembers the window that has the keyboard, now and from now on. This
+/// program's own do not count, so while its bar is open the window before it
+/// is known.
+pub fn follow_use() {
+    // SAFETY: only asks for a handle.
+    note_use(unsafe { GetForegroundWindow() });
+    static ONCE: Once = Once::new();
+    ONCE.call_once(|| {
+        std::thread::spawn(|| {
+            // SAFETY: the hook lives as long as this thread, which then only
+            // hands out messages; the callback takes nothing from them.
+            unsafe {
+                let _hook = SetWinEventHook(
+                    EVENT_SYSTEM_FOREGROUND,
+                    EVENT_SYSTEM_FOREGROUND,
+                    None,
+                    Some(came_to_front),
+                    0,
+                    0,
+                    WINEVENT_OUTOFCONTEXT,
+                );
+                let mut msg = MSG::default();
+                while GetMessageW(&raw mut msg, None, 0, 0).0 > 0 {
+                    DispatchMessageW(&raw const msg);
+                }
+            }
+        });
+    });
+}
+
+unsafe extern "system" fn came_to_front(
+    _: HWINEVENTHOOK,
+    _: u32,
+    window: HWND,
+    _: i32,
+    _: i32,
+    _: u32,
+    _: u32,
+) {
+    note_use(window);
+}
+
+fn note_use(window: HWND) {
+    let mut pid = 0u32;
+    // SAFETY: calls that take a handle; a bad one gives nothing.
+    let named = unsafe {
+        GetWindowThreadProcessId(window, Some(&raw mut pid));
+        GetWindowTextLengthW(window) > 0
+    };
+    // The taskbar and the desktop have the keyboard for a moment, too.
+    if pid != 0 && pid != std::process::id() && named {
+        LAST_USED.store(window.0 as isize, Ordering::SeqCst);
+    }
 }
 
 /// The program a window belongs to, such as `notepad.exe`, in lower case.

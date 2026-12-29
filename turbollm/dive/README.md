@@ -20,7 +20,8 @@ It is a program of its own (Tauri), because a web page cannot appear over other 
 - No route and no message can give it a task. Only the person at the computer can, in the box.
 - Every route is for this computer alone, whatever LAN or remote access allows.
 - What is typed, said, asked or answered is in no file and no log. Pictures of the screen and sound stay in memory.
-- What may delete, send, pay or install waits for a click of the user's own mouse on the card.
+- What may delete, send, pay or install waits for a click of the user's own mouse on the card. So does every button, menu item and link that is not known to be harmless (`crates/safety/src/rules.rs`), and Enter.
+- Spoken words are read before they are done.
 
 ## Building and testing
 

@@ -21,5 +21,7 @@ fn main() {
         eprintln!("Turbo Dive is started by TurboLLM. Turn it on there, on the Turbo Dive page.");
         std::process::exit(2);
     };
+    #[cfg(windows)]
+    dive_input::leave_start_folder();
     shell::run(&url, data.into());
 }

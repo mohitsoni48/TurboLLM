@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { cardText, hintFor, mustBeRead, numberOf, offerFor, spoken } from "./words.ts";
+import { cardText, hintFor, mustBeRead, numberOf, offerFor, readFirst, spoken } from "./words.ts";
 
 test("only what the user must read is shown", () => {
   assert.equal(mustBeRead("done", "do_it", false), false);
@@ -28,4 +28,8 @@ test("words", () => {
   assert.equal(numberOf("2. Save as"), "2");
   assert.equal(numberOf("Click “Save”"), "");
   assert.deepEqual(cardText({ what: "Click “Delete”.", window: "", reason: "" }), { what: "Click “Delete”?", where: "In a window without a name." });
+});
+
+test("spoken words are read before they are done, not before they are shown", () => {
+  assert.deepEqual([readFirst("do_it"), readFirst("show_me")], [true, false]);
 });

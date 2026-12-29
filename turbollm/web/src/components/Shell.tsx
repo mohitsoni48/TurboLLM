@@ -34,7 +34,7 @@ const NAV = [
   { to: '/settings',  label: 'Settings',  icon: Settings2 },
 ] as const
 
-/** Only on the computer that Turbo Dive can work on, so never on a phone's bottom bar. Last, so that it renumbers no
+/** Only while it is on, and on the computer it works on, so never on a phone's bottom bar. Last, so that it renumbers no
  *  shortcut. */
 const DIVE_NAV = { to: '/dive', label: 'Turbo Dive', icon: MousePointerClick } as const
 const NAV_WITH_DIVE = [...NAV, DIVE_NAV]
@@ -184,13 +184,15 @@ function NavRail({
   // must stop polling entirely, not just render as 0: `useRoutinesWithLatestRun` mounts
   // unconditionally here regardless of route, and a hidden feature has no business fetching in
   // the background.
-  const routinesEnabled = useSettings().query.data?.experimental?.routines ?? false
+  const settings = useSettings().query.data
+  const routinesEnabled = settings?.experimental?.routines ?? false
   const { items: routineItems } = useRoutinesWithLatestRun(routinesEnabled)
   const routinesNeedingAttention = routinesEnabled
     ? routineItems.filter((it) => it.latestRun?.status === 'needs_approval').length
     : 0
 
-  const items = useDive().data ? NAV_WITH_DIVE : NAV
+  const diveOn = settings?.experimental?.dive ?? false
+  const items = useDive(diveOn).data && diveOn ? NAV_WITH_DIVE : NAV
 
   // Keyboard shortcuts: Ctrl+1–9 (or Cmd+1–9 on Mac) navigate to the corresponding NAV item
   // (5 entries, 6 with Turbo Dive, so 7–9 are unused headroom). Ignored when focus is in an

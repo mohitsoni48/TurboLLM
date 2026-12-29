@@ -22,6 +22,12 @@ pub fn front_to_back() -> Vec<TopWindow> {
     list().unwrap_or_default()
 }
 
+/// The stacking order is enough here.
+pub fn follow_use() {}
+pub fn last_used() -> Option<isize> {
+    None
+}
+
 fn list() -> Option<Vec<TopWindow>> {
     let (x, screen) = x11rb::connect(None).ok()?;
     let root = x.setup().roots.get(screen)?.root;
@@ -70,6 +76,7 @@ fn list() -> Option<Vec<TopWindow>> {
                 handle: w as isize,
                 title,
                 pid,
+                on_top: false,
             })
         });
     Some(all.collect())

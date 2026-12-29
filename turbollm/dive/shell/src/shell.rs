@@ -223,6 +223,8 @@ pub struct BarLeft(Mutex<Option<Instant>>);
 const JUST_NOW: Duration = Duration::from_millis(400);
 
 fn toggle_bar(app: &AppHandle) {
+    // Before the bar takes the keyboard.
+    dive_perception::desktop::follow_use();
     let just_left = app
         .state::<BarLeft>()
         .0
@@ -310,6 +312,7 @@ pub fn run(url: &str, data_dir: PathBuf) {
         ])
         .setup(move |app| {
             let handle = app.handle().clone();
+            dive_perception::desktop::follow_use();
             app.manage(Arc::new(build(&handle, turbo, data_dir)?));
             let wanted = core(&handle).settings().shortcut;
             if handle.global_shortcut().register(wanted.as_str()).is_err() {

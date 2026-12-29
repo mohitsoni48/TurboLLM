@@ -129,7 +129,9 @@ export function ExperimentalSection() {
   const { query: settingsQ, save } = useSettings()
   const experimental = settingsQ.data?.experimental ?? { memory: false, cloudDeploy: false, routines: false, turboLink: false, remoteAccess: false, sandbox: false, dive: false }
   const busy = save.isPending
-  const diveHere = useDive().data !== undefined
+  // Offered only where its program is, and on that computer itself. While it is on, it can always be turned off.
+  const diveInstalled = useSysInfo().data?.dive ?? false
+  const diveHere = useDive(diveInstalled).data !== undefined || experimental.dive
 
   const setFlag = (key: 'memory' | 'cloudDeploy' | 'routines' | 'turboLink' | 'remoteAccess' | 'sandbox' | 'dive', value: boolean) => {
     save.mutate(
@@ -190,7 +192,7 @@ export function ExperimentalSection() {
         <FeatureRow
           icon={MousePointerClick}
           title="Turbo Dive"
-          description="A bar that opens over any program and shows you where to click, or does it for you once you allow that. Its page is in the menu on the left."
+          description="A bar that opens over any program and shows you where to click, or does it for you once you allow that. Its page is in the menu on the left while it is on."
           checked={experimental.dive}
           onChange={(v) => setFlag('dive', v)}
           disabled={busy}

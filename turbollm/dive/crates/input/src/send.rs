@@ -177,19 +177,30 @@ pub fn click(x: i32, y: i32, button: MouseButton, count: u8) -> Result<()> {
     keeping_pointer(|| send(&inputs))
 }
 
-/// Whether a click at this place reaches the window. A place from its
-/// picture says nothing about what lies over it on the screen.
+/// Whether a click at this place reaches the window, or a menu or list that it
+/// has opened. Another window of the same program does not count, nor does a
+/// message of its own that has come up over it.
 pub fn free_at(window: isize, x: i32, y: i32) -> Result<()> {
+    let window = HWND(window as *mut _);
     // SAFETY: calls that take numbers and handles; bad ones give nothing.
-    let program = |w: HWND| unsafe {
-        {
+    let reaches = unsafe {
+        let there = GetAncestor(WindowFromPoint(POINT { x, y }), GA_ROOT);
+        let program = |w: HWND| {
             let mut pid = 0;
             GetWindowThreadProcessId(w, Some(&raw mut pid));
             pid
-        }
+        };
+        let mut class = [0u16; 16];
+        let len = GetClassNameW(there, &mut class).max(0) as usize;
+        let titled = GetWindowLongW(there, GWL_STYLE) as u32 & WS_CAPTION.0 == WS_CAPTION.0;
+        there == window
+            // Windows' own menus do not say which window opened them.
+            || (class[..len] == MENU && program(there) == program(window))
+            || (!there.is_invalid()
+                && !titled
+                && GetAncestor(there, GA_ROOTOWNER) == GetAncestor(window, GA_ROOTOWNER))
     };
-    let there = unsafe { GetAncestor(WindowFromPoint(POINT { x, y }), GA_ROOT) };
-    if program(there) == program(HWND(window as *mut _)) {
+    if reaches {
         Ok(())
     } else {
         Err(DiveError::other(
@@ -197,6 +208,9 @@ pub fn free_at(window: isize, x: i32, y: i32) -> Result<()> {
         ))
     }
 }
+
+/// The class of menus, `#32768`.
+const MENU: [u16; 6] = [0x23, 0x33, 0x32, 0x37, 0x36, 0x38];
 
 /// Draws lines with the left button down. Asks `permit` all the way, and lets
 /// go of the button whatever happens.

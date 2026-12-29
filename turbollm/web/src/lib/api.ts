@@ -1111,6 +1111,8 @@ export function getConnect(cli: string, opts: { mint?: boolean } = {}): Promise<
 // ── System info (spec 05 §6) ─────────────────────────────────────────────────
 export interface SysInfo {
   os: string
+  /** Turbo Dive's program is there, and this system can run it. */
+  dive?: boolean
   cpu: string
   cores: number
   ramMB: number

@@ -137,10 +137,11 @@ test('on Windows the user\'s programs that it opened outlive TurboLLM: no tether
 })
 
 test('the program is looked for where it was told to be, beside the daemon, then in the source tree', () => {
-  const at = (env: NodeJS.ProcessEnv, there: (p: string) => boolean) => findDiveProgram(env, join('/app', 'dist', 'x'), there)
+  const at = (env: NodeJS.ProcessEnv, there: (p: string) => boolean, here = join('/x', 'node_modules', 'turbollm', 'dist')) => findDiveProgram(env, here, there)
   assert.equal(at({ TURBOLLM_DIVE_PATH: '/my/dive' }, () => true), '/my/dive')
   assert.equal(at({ TURBOLLM_DIVE_PATH: '/gone' }, () => false), null, 'and nothing else is run instead')
   assert.match(at({}, () => true) ?? '', /native.turbo-dive/)
-  assert.match(at({}, (p) => p.includes('release')) ?? '', /dive.target.release.turbo-dive/)
+  assert.equal(at({}, (p) => p.includes('release')), null, 'never from node_modules/dive, which is somebody else\'s')
+  assert.match(at({}, (p) => p.includes('release'), join('/repo', 'turbollm', 'src', 'dive')) ?? '', /turbollm.dive.target.release.turbo-dive/)
   assert.equal(at({}, () => false), null)
 })

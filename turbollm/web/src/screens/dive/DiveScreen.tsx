@@ -88,7 +88,7 @@ function Off({ onTurnOn, busy }: { onTurnOn: () => void; busy: boolean }) {
         <ul className="list-disc space-y-1 pl-5 text-muted">
           <li>It uses the model you have loaded in TurboLLM. Simple commands work without one.</li>
           <li>It looks at the window you are in only when you ask for something. Pictures of your screen are never saved.</li>
-          <li>It asks before it deletes, sends, pays or installs. Move your mouse and it pauses. Press Esc twice and it stops.</li>
+          <li>It asks before it deletes, sends, pays or installs, and before it presses Enter or clicks something it does not know. Move your mouse and it pauses. Press Esc twice and it stops.</li>
         </ul>
         <div><Button disabled={busy} onClick={onTurnOn}>Turn on Turbo Dive</Button></div>
       </div>

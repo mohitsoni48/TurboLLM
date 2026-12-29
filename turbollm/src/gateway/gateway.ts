@@ -25,7 +25,7 @@ import { formatRemoteId } from '../link/model-id'
 import type { ModelEntry } from '../models/scanner'
 import { isTextClassifier, textClassifierKind } from '../models/text-classifier'
 import { extractParams, summarizeRequest, drainOpenAiSseForLog, requestLogConfig, type RequestLogFinal } from '../observability/request-log'
-import { DIVE_HEADER } from '../dive/gate'
+import { isFromDive } from '../dive/gate'
 import { sessionAuth } from '../code/session-auth'
 import type { RemoteTarget } from '../link/link-proxy'
 import { reasoningLevelsOf, type ReasoningLevels } from '../models/reasoning-levels'
@@ -1556,7 +1556,7 @@ export async function gatewayV1Handler(c: Context, d: Deps, opts: GatewayV1Optio
         counts: summarizeRequest(parsedBody),
         // Turbo Dive's questions hold what is on the user's screen: no body of theirs is kept, and finalize() then
         // keeps no answer either.
-        ...(rlCfg.captureBodies && !c.req.header(DIVE_HEADER) ? { requestBody: JSON.stringify(parsedBody) } : {}),
+        ...(rlCfg.captureBodies && !isFromDive(c, d) ? { requestBody: JSON.stringify(parsedBody) } : {}),
       })
     : null
   let logFinalized = false

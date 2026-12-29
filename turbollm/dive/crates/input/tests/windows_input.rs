@@ -79,9 +79,12 @@ fn middle(h: HWND) -> (i32, i32) {
     ((r.left + r.right) / 2, (r.top + r.bottom) / 2)
 }
 
-/// One test, because there is one keyboard and one front window.
+/// There is one keyboard and one front window.
+static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+
 #[test]
 fn clicks_keys_text_and_wheel_arrive_and_the_pointer_goes_back() {
+    let _mine = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     // SAFETY: ordinary window creation with static class names.
     let (window, button, edit) = unsafe {
         let class = WNDCLASSW {
@@ -162,6 +165,46 @@ fn clicks_keys_text_and_wheel_arrive_and_the_pointer_goes_back() {
         send::free_at(window.0 as isize, 700, 500).is_err(),
         "that is beside the window"
     );
+
+    // Something of this same program comes to lie over the button.
+    let over = |style: WINDOW_STYLE, owner: Option<HWND>| {
+        // SAFETY: ordinary window creation with static class names.
+        let w = unsafe {
+            CreateWindowExW(
+                WS_EX_TOPMOST,
+                w!("LdInputTest"),
+                w!("Over it"),
+                style | WS_VISIBLE,
+                x - 60,
+                y - 40,
+                260,
+                120,
+                owner,
+                None,
+                None,
+                None,
+            )
+        }
+        .unwrap();
+        until(|| false_after(200));
+        let reached = send::free_at(window.0 as isize, x, y).is_ok();
+        let floats = dive_perception::desktop::front_to_back()
+            .iter()
+            .any(|t| t.handle == w.0 as isize && t.on_top);
+        assert!(floats, "it is known to stay on top");
+        // SAFETY: a window of this thread.
+        unsafe { DestroyWindow(w) }.unwrap();
+        until(|| false_after(200));
+        reached
+    };
+    assert!(!over(WS_OVERLAPPEDWINDOW, None), "a second window");
+    assert!(
+        !over(WS_POPUP | WS_CAPTION, Some(window)),
+        "a message of its own"
+    );
+    assert!(over(WS_POPUP, Some(window)), "a list that it has opened");
+    assert!(send::free_at(window.0 as isize, x, y).is_ok(), "free again");
+    send::bring_to_front(window.0 as isize).unwrap();
 
     let (x, y) = middle(edit);
     send::click(x, y, MouseButton::Left, 1).unwrap();
@@ -255,6 +298,53 @@ fn clicks_keys_text_and_wheel_arrive_and_the_pointer_goes_back() {
             "it is known to be gone"
         );
     }
+}
+
+/// A program with the same name in the current folder is not taken, and the
+/// window that was used last is known.
+#[test]
+fn programs_come_from_windows_and_the_window_in_use_is_followed() {
+    let _mine = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let trap = std::env::temp_dir().join("dive-trap");
+    std::fs::create_dir_all(&trap).unwrap();
+    std::fs::write(trap.join("notepad.exe"), "not a program").unwrap();
+    std::env::set_current_dir(&trap).unwrap();
+    let real = dive_input::dispatch::system_program("notepad.exe").unwrap();
+    assert!(real.is_absolute() && !real.starts_with(&trap), "{real:?}");
+    assert_eq!(dive_input::dispatch::system_program("chrome.exe"), None);
+    assert_eq!(dive_input::dispatch::system_program("ms-settings:"), None);
+
+    dive_perception::desktop::follow_use();
+    let programs = [("notepad", "notepad.exe")];
+    dive_input::open_program("notepad", &programs, &Permit::always()).unwrap();
+    let used = || {
+        // As when the shortcut is pressed.
+        dive_perception::desktop::follow_use();
+        let used = dive_perception::desktop::last_used();
+        dive_perception::desktop::front_to_back()
+            .into_iter()
+            .find(|w| Some(w.handle) == used)
+    };
+    let is_notepad = || used().is_some_and(|w| w.title.contains("Notepad"));
+    assert!(
+        until(is_notepad) || until(is_notepad),
+        "{:?} of {:?}",
+        used(),
+        dive_perception::desktop::front_to_back()
+    );
+    // SAFETY: the window that was just opened.
+    let _ = unsafe {
+        PostMessageW(
+            Some(HWND(used().unwrap().handle as *mut _)),
+            WM_CLOSE,
+            WPARAM(0),
+            LPARAM(0),
+        )
+    };
+
+    dive_input::leave_start_folder();
+    assert!(!std::env::current_dir().unwrap().starts_with(&trap));
+    std::fs::remove_dir_all(&trap).unwrap();
 }
 
 /// True once `ms` have passed since this was first asked with that number.

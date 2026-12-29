@@ -6,11 +6,15 @@ use dive_core::{
     Action, DiveError, MouseButton, Permit, Result, TargetRef, UiElement, WindowSnapshot,
 };
 use dive_perception::desktop::{WindowReader, front_to_back};
+use std::ffi::OsString;
+use std::os::windows::ffi::OsStringExt;
+use std::path::PathBuf;
 use std::time::{Duration, Instant};
 use uiautomation::UIElement;
 use uiautomation::patterns::*;
 use uiautomation::types::ExpandCollapseState;
 use windows::Win32::Foundation::{HWND, RECT};
+use windows::Win32::System::SystemInformation::{GetSystemDirectoryW, GetSystemWindowsDirectoryW};
 use windows::Win32::UI::Shell::ShellExecuteW;
 use windows::Win32::UI::WindowsAndMessaging::{GetWindowRect, SW_SHOWNORMAL};
 use windows::core::{HSTRING, w};
@@ -173,10 +177,7 @@ fn go(
         (Way::Mouse, Action::Click { button, count, .. }) => {
             send::bring_to_front(window)?;
             let (x, y) = match (target, live, on) {
-                (Some(TargetRef::Point { x, y }), ..) => {
-                    send::free_at(window, x, y)?;
-                    (x, y)
-                }
+                (Some(TargetRef::Point { x, y }), ..) => (x, y),
                 // Where it is now, not where it was.
                 (_, Some(l), _) => l
                     .get_bounding_rectangle()
@@ -194,6 +195,7 @@ fn go(
                     ));
                 }
             };
+            send::free_at(window, x, y)?;
             permit.check()?;
             send::click(x, y, *button, *count)
         }
@@ -229,7 +231,43 @@ pub fn open_program(name: &str, programs: &[(&str, &str)], permit: &Permit) -> R
         .find(|(n, _)| n.eq_ignore_ascii_case(name))
         .ok_or_else(|| DiveError::other(format!("I do not know a program called {name}")))?;
     permit.check()?;
-    open(known.1)
+    // Never one that lies in the folder TurboLLM was started from.
+    match system_program(known.1) {
+        Some(path) => open(&path.to_string_lossy()),
+        None => open(known.1),
+    }
+}
+
+/// The full path of a program that comes with Windows.
+pub fn system_program(file: &str) -> Option<PathBuf> {
+    if !file.ends_with(".exe") {
+        return None;
+    }
+    let mut all = system_folders().into_iter().map(|f| f.join(file));
+    all.find(|p| p.is_file())
+}
+
+/// Where Windows keeps its own programs.
+fn system_folders() -> Vec<PathBuf> {
+    let read = |get: unsafe fn(Option<&mut [u16]>) -> u32| {
+        let mut buffer = [0u16; 260];
+        // SAFETY: a valid buffer, whose length goes with it.
+        let len = unsafe { get(Some(&mut buffer)) } as usize;
+        (len > 0 && len < buffer.len()).then(|| PathBuf::from(OsString::from_wide(&buffer[..len])))
+    };
+    [read(GetSystemDirectoryW), read(GetSystemWindowsDirectoryW)]
+        .into_iter()
+        .flatten()
+        .collect()
+}
+
+/// Leaves the folder this program was started from for one that only Windows
+/// can change. Windows looks for programs in the current folder first, and
+/// that may be one with downloads in it.
+pub fn leave_start_folder() {
+    if let Some(system) = system_folders().first() {
+        let _ = std::env::set_current_dir(system);
+    }
 }
 
 /// Opens a web page in the user's own browser. Nothing but web addresses.
@@ -256,6 +294,12 @@ pub fn switch_to(title: &str, permit: &Permit) -> Result<isize> {
 }
 
 fn open(what: &str) -> Result<()> {
+    let folder = HSTRING::from(
+        system_folders()
+            .first()
+            .map(|f| f.as_os_str().to_os_string())
+            .unwrap_or_default(),
+    );
     // SAFETY: the strings live through the call.
     let r = unsafe {
         ShellExecuteW(
@@ -263,7 +307,7 @@ fn open(what: &str) -> Result<()> {
             w!("open"),
             &HSTRING::from(what),
             None,
-            None,
+            &folder,
             SW_SHOWNORMAL,
         )
     };

@@ -25,8 +25,8 @@ export const diveKeys = {
 
 /** Its state. The daemon announces every change (`dive`, live-events.ts), so nothing polls; no data means that it
  *  cannot be used from here, and then nothing of it is shown. */
-export function useDive() {
-  return useQuery({ queryKey: diveKeys.state, queryFn: () => request<DiveState>('/api/v1/dive'), retry: false })
+export function useDive(enabled = true) {
+  return useQuery({ enabled, queryKey: diveKeys.state, queryFn: () => request<DiveState>('/api/v1/dive'), retry: false })
 }
 
 export function useDiveModel(enabled: boolean) {

@@ -2,7 +2,7 @@
 // is seen in the program itself, so words appear below the box only when the
 // user must read them. A screen reader is told the rest too.
 import { type AgentEvent, type AppEvent, type EarEvent, type Mode, type Model, api, listen } from "./api.ts";
-import { OFFERS, type Offer, hintFor, mustBeRead, offerFor, spoken } from "./words.ts";
+import { OFFERS, type Offer, hintFor, mustBeRead, offerFor, readFirst, spoken } from "./words.ts";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const text = $<HTMLInputElement>("text");
@@ -119,7 +119,8 @@ function send(): void {
   }).catch((e) => { setWorking(false); problem(e); });
 }
 
-// Speaking. The words are carried out as soon as they are written down.
+// Speaking. When it only shows things, the words are carried out as soon as
+// they are written down.
 $("mic").addEventListener("click", () => {
   text.focus();
   if (ear === "writing") return;
@@ -135,7 +136,12 @@ function onEar(e: EarEvent): void {
   if (e.ear === "level") return $("mic").style.setProperty("--level", e.level.toFixed(2));
   if (e.ear === "writing") return setEar("writing");
   setEar("off");
-  if (e.ear === "words") { text.value = spoken(e.text); send(); }
+  if (e.ear === "words") {
+    text.value = spoken(e.text);
+    if (!readFirst(mode)) return send();
+    say("Did I hear that right? Press Enter to do it.", [button("Do it", send)]);
+    text.focus();
+  }
   else say(e.ear === "trouble" ? e.text : "I did not hear anything.");
 }
 function hush(): void { setEar("off"); void api.hush().catch(problem); }

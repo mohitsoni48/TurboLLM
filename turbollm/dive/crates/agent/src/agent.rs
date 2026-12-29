@@ -1039,6 +1039,16 @@ impl Agent<'_> {
                     Gate::Confirm { .. } if self.starts_search(&now.action, &now.window) => {
                         Gate::Allow
                     }
+                    // It only starts to play, whatever its title says.
+                    Gate::Confirm { .. }
+                        if matches!(now.action, Action::Click { .. })
+                            && sites::here(&now.window) == Some("YouTube")
+                            && target_of(&now.action)
+                                .and_then(|id| now.window.element(id))
+                                .is_some_and(crate::videos::is_video) =>
+                    {
+                        Gate::Allow
+                    }
                     gate => gate,
                 };
                 match gate {
@@ -1050,13 +1060,13 @@ impl Agent<'_> {
                         // The user's own time counts for nothing.
                         timer.stop();
                         self.user.mind(false);
-                        let at = target_of(&now.action)
-                            .and_then(|id| now.window.element(id))
-                            .map(|e| e.bounds);
+                        let target = target_of(&now.action).and_then(|id| now.window.element(id));
+                        let at = target.map(|e| e.bounds);
+                        let row = target.and_then(|e| row_shown(&now.window, e));
                         let yes = self
                             .user
                             .confirm(&Confirm {
-                                what: question(&now.action, name.as_deref(), &how),
+                                what: in_row(question(&now.action, name.as_deref(), &how), row),
                                 window: now.window.title.clone(),
                                 reason,
                                 at,
@@ -1077,12 +1087,19 @@ impl Agent<'_> {
                         confirmed_in = Some(now.window.title.clone());
                         rested = true;
                         timer.enter(Phase::Observe);
+                        let before = twins_of(&now);
                         if !self.look_again(&mut now, &mut look, on, &how).await? {
                             return Ok(self.gives_up(
                                 &window,
                                 no_longer_there(name.as_deref()),
                                 timer.finish(tier),
                             ));
+                        }
+                        // Several have this name and they are no longer as
+                        // they were: the yes may have been for another one.
+                        let after = twins_of(&now);
+                        if before.len().max(after.len()) > 1 && before != after {
+                            confirmed_in = None;
                         }
                         continue;
                     }
@@ -1106,12 +1123,17 @@ impl Agent<'_> {
                     return Err(DiveError::Stopped);
                 }
                 timer.enter(Phase::Observe);
+                let before = twins_of(&now);
                 if !self.look_again(&mut now, &mut look, on, &how).await? {
                     return Ok(self.gives_up(
                         &window,
                         no_longer_there(name.as_deref()),
                         timer.finish(tier),
                     ));
+                }
+                let after = twins_of(&now);
+                if before.len().max(after.len()) > 1 && before != after {
+                    confirmed_in = None;
                 }
                 continue;
             }
@@ -1263,14 +1285,25 @@ impl Agent<'_> {
         on: Option<&UiElement>,
         how: &str,
     ) -> Result<bool> {
+        let row = target_of(&now.action)
+            .and_then(|id| now.window.element(id))
+            .map(|e| row_of(&now.window, e))
+            .filter(|row| !row.is_empty());
         if self.screen.barrier(false).await.is_none() {
             now.window = self.screen.observe().await?;
             now.bare = now.window.clone();
         }
         let Some(e) = on else { return Ok(true) };
-        let Some(id) = self.find_again(&mut now.window, look, e).await? else {
+        let Some(mut id) = self.find_again(&mut now.window, look, e).await? else {
             return Ok(false);
         };
+        // Of several with this name, the one whose row says the same.
+        if let Some(row) = row {
+            let mut same = twins(&now.window, e).filter(|t| row_of(&now.window, t) == row);
+            if let (Some(t), None) = (same.next(), same.next()) {
+                id = t.id;
+            }
+        }
         if let Action::Click { target, .. }
         | Action::Type {
             target: Some(target),
@@ -1784,6 +1817,71 @@ fn same_control(window: &WindowSnapshot, e: &UiElement) -> Option<u32> {
         .filter(|o| o.role == e.role && o.name == e.name && o.enabled)
         .min_by_key(|o| far(o))
         .map(|o| o.id)
+}
+
+/// The controls with this kind and name.
+fn twins<'a>(window: &'a WindowSnapshot, e: &'a UiElement) -> impl Iterator<Item = &'a UiElement> {
+    window
+        .elements
+        .iter()
+        .filter(move |o| o.role == e.role && o.name == e.name && o.enabled)
+}
+
+/// What stands beside a control: the names at its height, without its own.
+fn row_of(window: &WindowSnapshot, e: &UiElement) -> Vec<String> {
+    let (_, y) = e.bounds.center();
+    let mut row: Vec<&UiElement> = window
+        .elements
+        .iter()
+        .filter(|o| {
+            // A list or page around it is not beside it.
+            o.name != e.name
+                && !o.name.trim().is_empty()
+                && o.bounds.h <= e.bounds.h.max(1) * 4
+                && (o.bounds.y..o.bounds.y + o.bounds.h.max(1)).contains(&y)
+        })
+        .collect();
+    row.sort_by_key(|o| o.bounds.x);
+    row.iter().map(|o| o.name.trim().to_string()).collect()
+}
+
+/// Every control that shares its name with the one of the action, itself
+/// included: where it is and what stands beside it.
+fn twins_of(now: &Now) -> Vec<(Rect, Vec<String>)> {
+    let Some(e) = target_of(&now.action).and_then(|id| now.window.element(id)) else {
+        return vec![];
+    };
+    twins(&now.window, e)
+        .map(|t| (t.bounds, row_of(&now.window, t)))
+        .collect()
+}
+
+/// The words that tell it from others with the same name, for the card.
+fn row_shown(window: &WindowSnapshot, e: &UiElement) -> Option<String> {
+    if twins(window, e).count() < 2 {
+        return None;
+    }
+    let mut row = row_of(window, e);
+    row.dedup();
+    let row = row.join(", ");
+    let short: String = row.chars().take(60).collect();
+    (!row.is_empty()).then(|| {
+        if short.len() < row.len() {
+            format!("{}\u{2026}", short.trim_end())
+        } else {
+            short
+        }
+    })
+}
+
+fn in_row(what: String, row: Option<String>) -> String {
+    match row {
+        Some(row) => format!(
+            "{} beside \u{201c}{row}\u{201d}.",
+            what.trim_end_matches('.')
+        ),
+        None => what,
+    }
 }
 
 /// Names for the options; those that share a name are told apart by place.

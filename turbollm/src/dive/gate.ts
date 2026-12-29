@@ -1,3 +1,5 @@
+import type { Context } from 'hono'
+import { isLocalRequest } from '../auth'
 import type { Deps } from '../deps'
 
 /** The one predicate every Turbo Dive surface asks before doing anything.
@@ -22,4 +24,10 @@ export function diveSupported(platform: NodeJS.Platform = process.platform, env:
 
 /** Set on the model calls Turbo Dive makes (dive/crates/runtime/src/gateway.rs). They hold what is on the user's
  *  screen and what they asked for, so the request log keeps no bodies of them. */
-export const DIVE_HEADER = 'x-turbo-dive'
+const DIVE_HEADER = 'x-turbo-dive'
+
+/** Whether a model call is Turbo Dive's. Only while it is on and from this computer: nobody else may keep their requests
+ *  out of the log by sending its header. */
+export function isFromDive(c: Context, d: Deps): boolean {
+  return c.req.header(DIVE_HEADER) !== undefined && !!d.dive && isDiveEnabled(d, true) && isLocalRequest(c, d)
+}

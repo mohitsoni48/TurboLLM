@@ -63,6 +63,11 @@ export function registerSettingsRoutes(app: Hono, d: Deps): void {
       const message = 'A custom shell path can only be set as the default from the computer running TurboLLM.'
       return c.json({ error: { code: 'host_only', message, field: 'code.defaultShell' } }, 403)
     }
+    // Nor is it enough to let something use this computer's mouse and keyboard. Turning that off is fine from anywhere.
+    if (turnsDiveOn(stored, parsed) && !isLocalRequest(c, d)) {
+      const message = 'Turbo Dive can only be turned on from the computer it controls.'
+      return c.json({ error: { code: 'host_only', message, field: 'experimental.dive' } }, 403)
+    }
 
     const before = d.store.snapshot()
     d.store.update(parsed.apply)
@@ -79,6 +84,12 @@ function setsCustomDefaultShell(stored: Config, patch: { apply: (cfg: Config) =>
   patch.apply(trial)
   const next = trial.code.defaultShell
   return next !== stored.code.defaultShell && isCustomShellRef(next)
+}
+
+function turnsDiveOn(stored: Config, patch: { apply: (cfg: Config) => void }): boolean {
+  const trial = structuredClone(stored)
+  patch.apply(trial)
+  return trial.daemon.experimental.dive && !stored.daemon.experimental.dive
 }
 
 /** What a save does beyond writing the config, keyed by the effect a SETTINGS row names. The route runs the ones a

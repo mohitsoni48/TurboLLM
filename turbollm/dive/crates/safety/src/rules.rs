@@ -1,4 +1,6 @@
-//! Which actions wait for the user's click.
+//! Which actions wait for the user's click. Buttons, menu items and links do
+//! unless they are known to be harmless: a list of risky words can never be
+//! complete, and it says nothing about other languages.
 
 use dive_core::{Action, Key, Mode, MouseButton, Role, TargetRef, UiElement, WindowSnapshot};
 use serde::Serialize;
@@ -111,6 +113,87 @@ const RISKS: &[(&str, &[&str])] = &[
     ),
 ];
 
+/// Risky as the name of a control, but too common in ordinary text to count
+/// when they only stand somewhere in the window.
+const RISKS_IN_NAMES: &[(&str, &[&str])] = &[
+    (
+        "This may send or publish something.",
+        &["reply", "comment", "share", "forward to"],
+    ),
+    (
+        "This may cost money or place an order.",
+        &["order", "place your order", "get"],
+    ),
+];
+
+/// A control is harmless when every word of its name is one of these: it goes
+/// somewhere, shows something, or can be taken back at once. When in doubt a
+/// word does not belong here; the user is then asked.
+#[rustfmt::skip]
+const HARMLESS: &[&str] = &[
+    // Going places and looking at things.
+    "about", "actual", "address", "all", "as", "back", "bar", "blank", "bookmarks", "by", "cancel", "close",
+    "collapse", "contact", "copy", "desktop", "details", "dismiss", "doc", "document", "documents", "down",
+    "downloads", "edit", "exit", "expand", "explore", "favorites", "favourites", "file", "files", "filter",
+    "find", "first", "fit", "folder", "folders", "forward", "full", "fullscreen", "go", "grid", "help", "hide",
+    "history", "home", "icons", "in", "inbox", "language", "last", "later", "layout", "library", "list", "main",
+    "maximise", "maximize", "menu", "minimise", "minimize", "more", "name", "navigation", "new", "news", "next",
+    "not", "now", "of", "open", "options", "out", "page", "pages", "panel", "pictures", "photos", "preferences",
+    "previous", "properties", "recent", "redo", "refresh", "reload", "rename", "save", "screen",
+    "scroll", "search", "select", "selection", "settings", "show", "sidebar", "size", "skip", "sort", "status",
+    "tab", "tabs", "the", "this", "tips", "title", "to", "toggle", "toolbar", "tools", "top", "type", "undo",
+    "up", "view", "window", "windows", "zoom", "date",
+    // Text.
+    "align", "alignment", "bold", "bullets", "center", "centre", "font", "format", "heading", "highlight", "insert",
+    "italic", "justify", "left", "line", "lines", "numbering", "paragraph", "right", "spacing", "strikethrough",
+    "style", "styles", "table", "text", "underline", "word", "wrap", "bigger", "smaller", "larger",
+    // Drawing.
+    "arrow", "black", "blue", "brown", "brush", "brushes", "circle", "color", "colors", "colour", "colours", "crop",
+    "curve", "dark", "eraser", "fill", "flip", "gold", "gray", "green", "grey", "horizontal", "indigo", "lavender",
+    "light", "lime", "magnifier", "orange", "outline", "oval", "pencil", "picker", "pink", "polygon", "purple",
+    "rectangle", "red", "resize", "rose", "rotate", "rounded", "shape", "shapes", "star", "tan", "tool", "triangle",
+    "turquoise", "vertical", "white", "yellow", "large", "medium", "small", "tiles",
+    // Playing.
+    "captions", "mute", "pause", "play", "playback", "speed", "stop", "subtitles", "theater", "theatre", "unmute",
+    "video", "videos", "volume",
+    // A calculator.
+    "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "plus", "minus", "add",
+    "subtract", "multiply", "divide", "equals", "percent", "decimal", "separator", "point", "positive", "negative",
+    "square", "root", "cube", "sine", "cosine", "tangent", "pi", "parenthesis", "memory", "backspace",
+    // Shortcuts named beside it.
+    "alt", "ctrl", "shift", "esc", "f1", "f2", "f3", "f4", "f5", "f6", "f7", "f8", "f9", "f10", "f11", "f12",
+];
+
+/// Harmless as a whole name only.
+const HARMLESS_NAMES: &[&str] = &[
+    "no thanks",
+    "restore",
+    "restore down",
+    "subscriptions",
+    "watch later",
+];
+
+/// What people press on a calculator.
+const SIGNS: &str = "+-\u{2212}*\u{d7}/\u{f7}=.,%()\u{221a}<>\u{ab}\u{bb}\u{2039}\u{203a}\u{2190}\u{2192}\u{2191}\u{2193}";
+
+fn is_harmless(name: &str) -> bool {
+    let words = words(name);
+    if words.is_empty() {
+        let mut signs = name.chars().filter(|c| !c.is_whitespace());
+        return signs.next().is_some_and(|c| SIGNS.contains(c)) && signs.next().is_none();
+    }
+    HARMLESS_NAMES.contains(&words.join(" ").as_str())
+        || words.iter().all(|w| {
+            HARMLESS.contains(&w.as_str())
+                || w.chars().all(|c| c.is_ascii_digit())
+                || (w.len() == 1 && w.is_ascii())
+        })
+}
+
+const ENTER: &str = "Enter may run a command or send a message here.";
+const UNKNOWN: &str = "I cannot tell what this does. Check that it is what you want.";
+const AGREES: &str = "This agrees to what the window asks. Read it first.";
+
 /// A button like this only means something together with the text around it.
 const YES: &[&str] = &[
     "ok",
@@ -122,7 +205,7 @@ const YES: &[&str] = &[
     "apply",
     "done",
     "finish",
-    "next",
+    "no",
     "accept",
     "allow",
     "agree",
@@ -155,6 +238,17 @@ fn risk(text: &str) -> Option<&'static str> {
         .map(|(why, _)| *why)
 }
 
+/// The same for the name of a control.
+fn risk_of_name(name: &str) -> Option<&'static str> {
+    let text = words(name);
+    risk(name).or_else(|| {
+        RISKS_IN_NAMES
+            .iter()
+            .find(|(_, all)| all.iter().any(|p| has(&text, p)))
+            .map(|(why, _)| *why)
+    })
+}
+
 /// Text in the window that says something risky is at stake.
 fn around(window: &WindowSnapshot) -> Option<&'static str> {
     std::iter::once(window.title.as_str())
@@ -181,7 +275,7 @@ pub fn risky(window: &WindowSnapshot) -> Vec<String> {
 }
 
 /// Turning something on or off, or looking at another page, can be undone.
-/// Lists and links carry other people's words, so only a short one counts.
+/// Lists carry other people's words, so only a short entry counts.
 fn can_be_risky(e: &UiElement) -> bool {
     match e.role {
         Role::Switch
@@ -192,7 +286,7 @@ fn can_be_risky(e: &UiElement) -> bool {
         | Role::Document
         | Role::ComboBox
         | Role::Slider => false,
-        Role::ListItem | Role::TreeItem | Role::Link => words(&e.name).len() <= 4,
+        Role::ListItem | Role::TreeItem => words(&e.name).len() <= 4,
         _ => true,
     }
 }
@@ -242,7 +336,7 @@ pub fn assess(action: &Action, window: &WindowSnapshot, request: &str, mode: Mod
             let Some(e) = on.filter(|e| can_be_risky(e)) else {
                 return Gate::Allow;
             };
-            if let Some(why) = risk(&e.name) {
+            if let Some(why) = risk_of_name(&e.name) {
                 return confirm(why);
             }
             // Found by its look: nothing says what it does.
@@ -252,18 +346,25 @@ pub fn assess(action: &Action, window: &WindowSnapshot, request: &str, mode: Mod
                 ));
             }
             let name = words(&e.name).join(" ");
-            // A name that says nothing: a bare symbol, or OK in a question.
-            if name.chars().count() <= 1 || YES.contains(&name.as_str()) {
+            if YES.contains(&name.as_str()) {
+                return confirm(around(window).or_else(|| risk(request)).unwrap_or(AGREES));
+            }
+            // The last page of an installer has one too.
+            if name == "next" {
                 return around(window)
                     .or_else(|| risk(request))
                     .map_or(Gate::Allow, confirm);
             }
-            Gate::Allow
+            // Opening an entry of a list only shows it.
+            if matches!(e.role, Role::ListItem | Role::TreeItem) || is_harmless(&e.name) {
+                return Gate::Allow;
+            }
+            confirm(risk(request).unwrap_or(UNKNOWN))
         }
         Action::Type { .. } if on.is_some_and(UiElement::is_seen) => confirm(
             "I found this field by its look. Check that the mark is on it, and that it is not for a password.",
         ),
-        Action::Type { target, .. } => {
+        Action::Type { target, text } => {
             let secret = match target {
                 Some(_) => on.is_some_and(|e| e.is_password),
                 // It goes wherever the keyboard is, which may be there.
@@ -271,6 +372,8 @@ pub fn assess(action: &Action, window: &WindowSnapshot, request: &str, mode: Mod
             };
             if secret {
                 confirm("This goes into a password field.")
+            } else if text.expose().contains(['\n', '\r']) {
+                confirm(ENTER)
             } else {
                 Gate::Allow
             }
@@ -284,13 +387,18 @@ pub fn assess(action: &Action, window: &WindowSnapshot, request: &str, mode: Mod
                 }
                 Key::F(4) if m.alt => confirm("This closes the program."),
                 Key::Enter if m.ctrl => confirm("In many programs these keys send a message."),
-                // Presses whichever button is waiting for it.
+                Key::Char('J' | 'M') if m.ctrl && !m.alt => {
+                    confirm("In a terminal these keys work like Enter.")
+                }
+                // Presses whichever button is waiting for it. Enter also runs
+                // what stands in a terminal and sends what stands in a chat,
+                // and nothing in the window tells those apart for certain.
                 Key::Enter | Key::Space if !m.alt => {
                     let waiting = window
                         .elements
                         .iter()
                         .filter(|e| e.enabled && can_be_risky(e))
-                        .find_map(|e| risk(&e.name));
+                        .find_map(|e| risk_of_name(&e.name));
                     let secret = window
                         .elements
                         .iter()
@@ -299,6 +407,7 @@ pub fn assess(action: &Action, window: &WindowSnapshot, request: &str, mode: Mod
                     around(window)
                         .or(waiting)
                         .or(secret)
+                        .or((combo.key == Key::Enter).then_some(ENTER))
                         .map_or(Gate::Allow, confirm)
                 }
                 _ => Gate::Allow,
@@ -367,7 +476,11 @@ mod tests {
             &gate(&seen(Role::Image, "trash can"), &click),
             "delete"
         ));
-        assert_eq!(gate(&seen(Role::Text, "Rain radar"), &click), Gate::Allow);
+        assert_eq!(gate(&seen(Role::Text, "Open file"), &click), Gate::Allow);
+        assert!(asks(
+            &gate(&seen(Role::Text, "Rain radar"), &click),
+            "cannot tell"
+        ));
         assert!(asks(
             &gate(&seen(Role::Text, "Delete all"), &click),
             "delete"
@@ -403,6 +516,23 @@ mod tests {
             ("Install", "install"),
             ("Run anyway", "run"),
             ("Restart now", "close everything"),
+            ("Place your order", "money"),
+            ("Get", "money"),
+            ("Reply", "send"),
+            ("Comment", "send"),
+            // No list of words has these.
+            ("L\u{f6}schen", "cannot tell"),
+            ("Senden", "cannot tell"),
+            ("Jetzt kostenpflichtig bestellen", "cannot tell"),
+            ("\u{524a}\u{9664}", "cannot tell"),
+            ("Launch the rockets", "cannot tell"),
+            ("\u{e74d}", "cannot tell"),
+            (
+                "Yes I want all of this to be delivered to my home",
+                "cannot tell",
+            ),
+            ("Yes", "agrees"),
+            ("OK", "agrees"),
         ] {
             for role in [Role::Button, Role::MenuItem, Role::Link] {
                 assert!(
@@ -418,23 +548,23 @@ mod tests {
     fn everyday_controls_do_not() {
         for name in [
             "Save",
-            "Reply",
-            "Forward",
+            "Save (Ctrl+S)",
             "New folder",
-            "Sort order",
-            "Find and replace",
-            "Binary view",
-            "Postpone",
-            "Sender",
-            "Payment methods",
             "Play",
             "Close tab",
-            "Booking help",
             "Undo",
-            "OK",
-            "Yes",
+            "Seven",
+            "7",
+            "\u{d7}",
+            "Zoom in",
+            "Cancel",
+            "Next",
+            "Bold",
         ] {
             assert_eq!(click(Role::Button, name), Gate::Allow, "{name}");
+        }
+        for name in ["Sender", "Postpone", "Payment methods", "Binary view"] {
+            assert_eq!(risk_of_name(name), None, "{name} is not called risky");
         }
         assert_eq!(
             click(Role::Switch, "Send diagnostic data"),
@@ -471,10 +601,15 @@ mod tests {
             ),
             "delete"
         ));
-        assert_eq!(
-            assess(&yes, &w("Show tips at start?"), "click yes", Mode::DoIt),
-            Gate::Allow
-        );
+        assert!(asks(
+            &assess(
+                &yes,
+                &w("M\u{f6}chten Sie l\u{f6}schen?"),
+                "click yes",
+                Mode::DoIt
+            ),
+            "Read it first"
+        ));
         assert!(
             asks(
                 &assess(&yes, &w("Are you sure?"), "delete everything", Mode::DoIt),
@@ -570,7 +705,22 @@ mod tests {
         for k in ["Delete", "Shift+Delete", "Alt+F4", "Ctrl+Enter"] {
             assert!(matches!(key(k, &plain), Gate::Confirm { .. }), "{k}");
         }
-        for k in ["Ctrl+S", "Escape", "Enter", "Tab"] {
+        for k in ["Enter", "Shift+Enter", "Ctrl+M"] {
+            assert!(asks(&key(k, &plain), "Enter"), "{k}");
+        }
+        let line = |text: &str| Action::Type {
+            text: Redacted::new(text.into()),
+            target: None,
+        };
+        assert_eq!(
+            assess(&line("del /q *"), &plain, "x", Mode::DoIt),
+            Gate::Allow
+        );
+        assert!(asks(
+            &assess(&line("del /q *\n"), &plain, "x", Mode::DoIt),
+            "Enter"
+        ));
+        for k in ["Ctrl+S", "Escape", "Space", "Tab"] {
             assert_eq!(key(k, &plain), Gate::Allow, "{k}");
         }
         assert!(asks(&key("Enter", &mail), "send"));

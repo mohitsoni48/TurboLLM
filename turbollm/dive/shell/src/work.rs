@@ -7,7 +7,9 @@ use dive_agent::{AgentEvent, Mark, Screen};
 use dive_app::Windows;
 use dive_app::requests::Tell;
 use dive_core::{Action, DiveError, Permit, Picture, Rect, Result, WindowSnapshot};
-use dive_perception::desktop::{Desktop, TopWindow, barrier, capture, front_to_back};
+use dive_perception::desktop::{
+    Desktop, TopWindow, barrier, capture, front_to_back, in_use, last_used,
+};
 use dive_perception::ocr::{self, TextSeen};
 use serde::Serialize;
 use std::sync::{Arc, Mutex};
@@ -29,9 +31,17 @@ pub struct FrontWindow {
 /// The window the user is working in, if there is one. This program's own do
 /// not count.
 fn front() -> Option<TopWindow> {
-    front_to_back()
-        .into_iter()
-        .find(|w| w.pid != std::process::id())
+    fronts().0
+}
+
+/// The window in use, and the one that lies in front whoever uses it.
+fn fronts() -> (Option<TopWindow>, Option<TopWindow>) {
+    let mut all = front_to_back();
+    all.retain(|w| w.pid != std::process::id());
+    (
+        in_use(&all, last_used()).cloned(),
+        in_use(&all, None).cloned(),
+    )
 }
 
 async fn aside<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Result<T> {
@@ -111,17 +121,21 @@ impl Front {
         reuses: Option<&str>,
         start: impl FnOnce() -> Result<()> + Send + 'static,
     ) -> Result<()> {
-        let before = aside(front).await?;
+        let before = aside(fronts).await?;
         aside(start).await??;
         let stays = before
+            .0
             .as_ref()
             .is_some_and(|w| reuses == Some(w.title.as_str()));
         let until = Instant::now() + if stays { TURNS_WITHIN } else { OPENS_WITHIN };
         while Instant::now() < until {
             tokio::time::sleep(Duration::from_millis(100)).await;
-            let now = aside(front).await?;
-            if now.is_some() && now != before {
-                return self.move_to(now).await;
+            let now = aside(fronts).await?;
+            // One that opened without taking the keyboard counts as well.
+            for (now, before) in [(now.0, &before.0), (now.1, &before.1)] {
+                if now.is_some() && now != *before {
+                    return self.move_to(now).await;
+                }
             }
         }
         Ok(())

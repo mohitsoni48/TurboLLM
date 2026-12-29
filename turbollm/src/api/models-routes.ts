@@ -170,7 +170,7 @@ export function registerModelRoutes(app: Hono, d: Deps): void {
     return c.json({ ok: true })
   })
 
-  app.get('/api/v1/sysinfo', (c) => c.json(getSysInfo()))
+  app.get('/api/v1/sysinfo', (c) => c.json({ ...getSysInfo(), dive: d.dive?.isInstalled() ?? false }))
 
   // Live CPU/RAM/GPU usage (ADR-383): the freshest sample from the self-stopping sampler.
   // Deliberately NOT folded into status-view.ts — the Turbo Link façade must stay untouched

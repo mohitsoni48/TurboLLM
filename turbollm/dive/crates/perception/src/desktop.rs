@@ -9,10 +9,15 @@ use std::time::Duration;
 use tokio::sync::{Notify, oneshot};
 
 #[cfg(target_os = "linux")]
-pub use crate::linux::{WindowReader, barrier, bring_to_front, capture, front_to_back};
+pub use crate::linux::{
+    WindowReader, barrier, bring_to_front, capture, follow_use, front_to_back, last_used,
+};
 #[cfg(windows)]
 pub use crate::{
-    capture::capture, reader::WindowReader, rights::barrier, windows_list::front_to_back,
+    capture::capture,
+    reader::WindowReader,
+    rights::barrier,
+    windows_list::{follow_use, front_to_back, last_used},
 };
 
 pub(crate) const ADMINISTRATOR: &str = "That program runs as administrator. Windows keeps other programs out of it, so this one is yours to do.";
@@ -24,6 +29,17 @@ pub struct TopWindow {
     pub handle: isize,
     pub title: String,
     pub pid: u32,
+    /// Stays above other windows, in use or not: a floating video, say.
+    pub on_top: bool,
+}
+
+/// The window the user is working in: the one they used last, or else the
+/// front one that does not merely float above the others.
+pub fn in_use(front_to_back: &[TopWindow], last_used: Option<isize>) -> Option<&TopWindow> {
+    let find = |good: &dyn Fn(&TopWindow) -> bool| front_to_back.iter().find(|w| good(w));
+    find(&|w| Some(w.handle) == last_used)
+        .or_else(|| find(&|w| !w.on_top))
+        .or_else(|| front_to_back.first())
 }
 
 /// A program that takes longer than this to answer is given up on.
@@ -138,5 +154,28 @@ impl Desktop {
             self.stirred.notified(),
         )
         .await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_floating_video_is_not_the_window_in_use() {
+        let w = |handle, on_top| TopWindow {
+            handle,
+            title: "x".into(),
+            pid: 1,
+            on_top,
+        };
+        let all = [w(1, true), w(2, false), w(3, false)];
+        let of = |list: &[TopWindow], last| in_use(list, last).map(|w| w.handle);
+        assert_eq!(of(&all, Some(3)), Some(3), "used last, wherever it lies");
+        assert_eq!(of(&all, Some(1)), Some(1), "the video itself was used");
+        assert_eq!(of(&all, None), Some(2));
+        assert_eq!(of(&all, Some(9)), Some(2), "that one is closed");
+        assert_eq!(of(&all[..1], None), Some(1), "there is nothing else");
+        assert_eq!(of(&[], None), None);
     }
 }

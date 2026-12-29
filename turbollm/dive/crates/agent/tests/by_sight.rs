@@ -233,7 +233,7 @@ async fn text_in_the_picture_is_clicked_without_the_model() {
     let (canvas, rt, user, log) = (
         Canvas::new(),
         FakeRuntime::new(),
-        Person::who_says(false),
+        Person::who_says(true),
         Log::default(),
     );
     let end = ask(&canvas, &rt, &user, Mode::DoIt, &log, "click Rain radar").await;
@@ -247,10 +247,12 @@ async fn text_in_the_picture_is_clicked_without_the_model() {
         "the middle of the text, on the screen"
     );
     assert!(
-        looked_for(&rt).is_empty() && rt.choose_calls().is_empty() && user.reasons().is_empty()
+        looked_for(&rt).is_empty() && rt.choose_calls().is_empty() && user.reasons().len() == 1,
+        "only the user is asked, as nothing says what it does"
     );
     assert_eq!(log.steps()[0].clocks.tier, Tier::Direct);
     // What it reads is judged as on any button.
+    let user = Person::who_says(false);
     assert_eq!(
         ask(&canvas, &rt, &user, Mode::DoIt, &log, "click Delete all")
             .await

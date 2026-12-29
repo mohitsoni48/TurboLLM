@@ -8,7 +8,7 @@ import { ExperimentalSection } from './ExperimentalSection'
 
 const save = { mutate: vi.fn(), isPending: false }
 const settings = { experimental: { memory: false, cloudDeploy: false, routines: false, turboLink: false, remoteAccess: false, sandbox: false, dive: false } }
-const sys: { os: string | undefined } = { os: 'win32/x64' }
+const sys: { os: string | undefined; dive?: boolean } = { os: 'win32/x64' }
 type Runtime = import('../../lib/api').SandboxRuntimeState
 const idle: Runtime = { enabled: true, supported: true, installed: null, downloadBytes: 76_654_219, diskBytes: 132_035_580, job: { state: 'idle', doneBytes: 0 } }
 const runtime: { data: Runtime } = { data: idle }
@@ -16,13 +16,13 @@ const actions = { install: { mutate: vi.fn(), isPending: false }, cancel: { muta
 
 vi.mock('../../lib/queries', () => ({
   useSettings: () => ({ query: { data: settings }, save }),
-  useSysInfo: () => ({ data: sys.os === undefined ? undefined : { os: sys.os } }),
+  useSysInfo: () => ({ data: sys.os === undefined ? undefined : { os: sys.os, dive: sys.dive } }),
   useSandboxRuntime: () => runtime,
   useSandboxRuntimeActions: () => actions,
 }))
 
 const dive: { data: object | undefined } = { data: undefined }
-vi.mock('../../lib/dive-queries', () => ({ useDive: () => dive }))
+vi.mock('../../lib/dive-queries', () => ({ useDive: (on: boolean) => (on ? dive : { data: undefined }) }))
 
 beforeEach(() => {
   dive.data = undefined
@@ -30,6 +30,7 @@ beforeEach(() => {
   for (const a of Object.values(actions)) a.mutate.mockClear()
   settings.experimental = { memory: false, cloudDeploy: false, routines: false, turboLink: false, remoteAccess: false, sandbox: false, dive: false }
   sys.os = 'win32/x64'
+  sys.dive = false
   runtime.data = idle
 })
 
@@ -146,10 +147,16 @@ describe('ExperimentalSection: Python sandbox', () => {
     expect(actions.remove.mutate).toHaveBeenCalledTimes(1)
   })
 
-  it('offers Turbo Dive only on a computer that can run it, before Turbo Link', async () => {
-    const { unmount } = render(<ExperimentalSection />)
+  it('offers Turbo Dive only where its program is, and on that computer, before Turbo Link', async () => {
+    dive.data = { enabled: false }
+    const without = render(<ExperimentalSection />)
     expect(screen.queryByText('Turbo Dive')).toBeNull()
-    unmount()
+    without.unmount()
+    sys.dive = true
+    dive.data = undefined
+    const elsewhere = render(<ExperimentalSection />)
+    expect(screen.queryByText('Turbo Dive')).toBeNull()
+    elsewhere.unmount()
     dive.data = { enabled: false }
     render(<ExperimentalSection />)
     const rows = screen.getAllByRole('checkbox') as HTMLInputElement[]

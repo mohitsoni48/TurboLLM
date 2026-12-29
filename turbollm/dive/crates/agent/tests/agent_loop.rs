@@ -208,7 +208,11 @@ impl User for Person {
                 tokio::time::sleep(after).await;
                 Ok(yes)
             }
-            None => std::future::pending().await,
+            // The clock of these tests jumps ahead when nothing else is left.
+            None => {
+                tokio::time::sleep(Duration::from_secs(86_400)).await;
+                panic!("nobody answers the card {ask:?}")
+            }
         }
     }
 }
@@ -710,6 +714,85 @@ async fn nothing_is_sent_before_confirm() {
     assert!(matches!(end, Err(DiveError::Stopped)), "{end:?}");
     tokio::time::sleep(Duration::from_secs(5)).await;
     assert_eq!(desk.acts(), ["click 1 x1"]);
+}
+
+/// A list of files, each with a Delete button of its own.
+fn file_list(files: &[&str]) -> Vec<UiElement> {
+    let mut all = Vec::new();
+    for (i, file) in files.iter().enumerate() {
+        let i = i as i32;
+        let at = |x| Rect::new(x, 100 + 40 * i, 90, 30);
+        all.push(UiElement {
+            bounds: at(10),
+            ..el(2 * i as u32, Role::Text, file, None)
+        });
+        all.push(UiElement {
+            bounds: at(200),
+            ..el(2 * i as u32 + 1, Role::Button, "Delete", None)
+        });
+    }
+    all
+}
+
+/// "Delete" is clicked in the second row, while the list becomes `then`.
+async fn delete_second_while(then: &[&str]) -> (Vec<String>, Vec<Confirm>) {
+    let (desk, user) = (
+        Desk::with("Files", file_list(&["a.txt", "b.txt", "c.txt"])),
+        Person::who_says(true, Duration::from_secs(3)),
+    );
+    let quiet = |_| {};
+    let a = agent(&desk, &user, &quiet);
+    let (stop, second) = (watch::channel(false).1, watch::channel(false).1);
+    let Outcome::Ask(_, pending) = a.run("click Delete", stop).await.unwrap() else {
+        panic!("no question which one")
+    };
+    let (end, ()) = tokio::join!(a.choose(pending, 1, second), async {
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        desk.window.lock().unwrap().elements = file_list(then);
+    });
+    end.unwrap();
+    let asked = user.asked.lock().unwrap().clone();
+    (desk.acts(), asked)
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_list_that_changed_under_the_card_is_asked_about_again() {
+    let what = |file: &str| format!("Click \u{201c}Delete\u{201d} beside \u{201c}{file}\u{201d}.");
+    let cards = |asked: &[Confirm]| asked.iter().map(|c| c.what.clone()).collect::<Vec<_>>();
+
+    let (acts, asked) = delete_second_while(&["a.txt", "b.txt", "c.txt"]).await;
+    assert_eq!(cards(&asked), [what("b.txt")], "nothing changed");
+    assert_eq!(acts, ["click 3 x1"]);
+
+    // A new row on top: where b.txt was, a.txt is now.
+    let (acts, asked) = delete_second_while(&["new.txt", "a.txt", "b.txt", "c.txt"]).await;
+    assert_eq!(cards(&asked), [what("b.txt"), what("b.txt")]);
+    assert_eq!(asked[1].at.unwrap().y, 180, "the mark goes along");
+    assert_eq!(acts, ["click 5 x1"], "still b.txt");
+
+    // It is gone: the card names the one that would be clicked now.
+    let (_, asked) = delete_second_while(&["a.txt", "c.txt"]).await;
+    assert_eq!(cards(&asked), [what("b.txt"), what("c.txt")]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn enter_always_waits_for_a_yes() {
+    let desk = Desk {
+        frozen: true,
+        ..Desk::with(
+            "PowerShell",
+            vec![el(0, Role::Text, "PS C:\\Users\\Sam>", None)],
+        )
+    };
+    let user = Person::who_says(false, Duration::ZERO);
+    let quiet = |_| {};
+    let end = agent(&desk, &user, &quiet)
+        .run("type del /q *.* and press enter", watch::channel(false).1)
+        .await
+        .unwrap();
+    assert!(matches!(end, Outcome::Cannot(_)), "{end:?}");
+    assert_eq!(desk.acts(), ["type"]);
+    assert_eq!(user.asked.lock().unwrap().len(), 1);
 }
 
 #[tokio::test(start_paused = true)]

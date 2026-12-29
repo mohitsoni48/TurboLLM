@@ -23,6 +23,10 @@ export function offerFor(end: End, mode: Mode, marked: boolean, model: Model | n
 /** The empty input box. */
 export const hintFor = (mode: Mode): string => (mode === "do_it" ? "What should I do?" : "What should I show you?");
 
+/** Whether spoken words wait for a yes: speech can be heard wrong, and in this
+ *  mode it would be done and not only shown. */
+export const readFirst = (mode: Mode): boolean => mode === "do_it";
+
 /** Spoken words end in a full stop that nobody said. */
 export const spoken = (text: string): string => text.trim().replace(/(?<![.\s])\.$/, "");
 

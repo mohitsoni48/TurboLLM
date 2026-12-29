@@ -5,7 +5,7 @@
 // it a task: those are typed into the bar, by someone at this computer.
 import { spawn, type ChildProcess, type SpawnOptions } from 'node:child_process'
 import { existsSync, readFileSync, rmSync } from 'node:fs'
-import { join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { eventBus } from '../events/bus'
 import { spawnTethered } from '../util/tether'
@@ -53,10 +53,13 @@ const NAME = process.platform === 'win32' ? 'turbo-dive.exe' : 'turbo-dive'
 /** After its input has ended, how long the program may take to leave. */
 const LEAVES_WITHIN_MS = 2000
 
-/** TURBOLLM_DIVE_PATH, then beside the built daemon (dist/native), then a build in the source tree. */
+/** TURBOLLM_DIVE_PATH, then beside the built daemon (dist/native). Run from source (src/dive), a build in the source tree
+ *  instead: from an installed package that path would lead into another package's folder. */
 export function findDiveProgram(env: NodeJS.ProcessEnv = process.env, here = import.meta.dirname, exists: (path: string) => boolean = existsSync): string | null {
   if (env.TURBOLLM_DIVE_PATH) return exists(env.TURBOLLM_DIVE_PATH) ? env.TURBOLLM_DIVE_PATH : null
-  return [join(here, 'native', NAME), join(here, '..', '..', 'dive', 'target', 'release', NAME)].find(exists) ?? null
+  const fromSource = basename(here) === 'dive' && basename(dirname(here)) === 'src'
+  const path = fromSource ? join(here, '..', '..', 'dive', 'target', 'release', NAME) : join(here, 'native', NAME)
+  return exists(path) ? path : null
 }
 
 /** Starts the program so that what the USER has it open (Notepad, a browser) outlives TurboLLM.
@@ -95,6 +98,11 @@ export class DiveCompanion {
   async turn(on: boolean): Promise<void> {
     this.wanted = on
     await (on ? this.start() : this.stop())
+  }
+
+  /** Whether there is a program to run at all. */
+  isInstalled(): boolean {
+    return (this.opts.program ?? findDiveProgram)() !== null
   }
 
   view(): DiveView {
