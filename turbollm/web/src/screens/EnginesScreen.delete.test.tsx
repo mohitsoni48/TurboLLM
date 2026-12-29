@@ -9,7 +9,7 @@
 //  - The card actions while a build from source runs: the daemon refuses an Enable, Disable or Delete
 //    then, so they are disabled, but the menus (Rename, Auto-update) and Rebuild stay open; a CUDA
 //    Toolkit download or a prereq install leaves them all open.
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -26,6 +26,7 @@ const h = vi.hoisted(() => ({
   add: vi.fn(),
   purge: vi.fn(),
   deleteBuild: vi.fn(),
+  rename: vi.fn(),
   toastSuccess: vi.fn(),
   toastError: vi.fn(),
 }))
@@ -55,7 +56,8 @@ vi.mock('../lib/queries', async (importOriginal) => {
         k === 'add' ? { mutate: h.add, isPending: false }
           : k === 'purge' ? { mutate: h.purge, isPending: false }
             : k === 'deleteBuild' ? { mutate: h.deleteBuild, isPending: false }
-              : noop,
+              : k === 'rename' ? { mutate: h.rename, isPending: false }
+                : noop,
     }),
     useBackendInstall: () => new Proxy({}, { get: () => noop }),
   }
@@ -294,4 +296,22 @@ describe('EnginesScreen — card actions while engine work runs', () => {
       })
     })
   }
+})
+
+describe('EnginesScreen — renaming a custom engine', () => {
+  it('keeps the name field open and focused after Rename is picked from the menu', async () => {
+    h.engines = [{ id: 'fork', name: 'My fork', binPath: '/opt/fork/bin/llama-server', kind: 'llama-server', version: 'b1', capabilities: { kvTypes: [], flags: [] } }]
+    render(tree())
+    await userEvent.click(screen.getByRole('button', { name: 'More actions for My fork' }))
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Rename' }))
+    // The menu gives focus back to its trigger in a timeout after it closes.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)))
+
+    const field = screen.getByDisplayValue('My fork')
+    expect(field).toHaveFocus()
+
+    await userEvent.clear(field)
+    await userEvent.type(field, 'My build{Enter}')
+    expect(h.rename.mock.calls.map((c) => c[0])).toEqual([{ id: 'fork', name: 'My build' }])
+  })
 })
