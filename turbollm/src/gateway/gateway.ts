@@ -18,7 +18,7 @@ import {
 } from '../engines/compat'
 import { litertLmForcedToolChoiceError, litertLmUnappliedParameters, shapeLitertLmRequest } from '../engines/litert-lm-request'
 import { unlistedForLoading } from '../engines/registry'
-import { presentedKey } from '../auth'
+import { isKeylessCrossSite, presentedKey } from '../auth'
 import { noteLocalActivity } from '../link/host-idle'
 import { linkHeaders, proxyStream } from '../link/link-proxy'
 import { formatRemoteId } from '../link/model-id'
@@ -1078,6 +1078,9 @@ export async function gatewayV1Handler(c: Context, d: Deps, opts: GatewayV1Optio
   // /v1/images/... and /v1/videos[/...]: media generation's OpenAI-compatible API (media-generation/api, MGAP-C-001),
   // answered by TurboLLM before any engine is chosen. Not on the Turbo Link façade, which forwards jobs its own way.
   const mediaRoute = opts.origin === 'link' ? null : routeMediaApi(c.req.method, pathname)
+  if (mediaRoute && isKeylessCrossSite(c, d)) {
+    return c.json({ error: { type: 'forbidden', code: 'forbidden', message: 'Cross-site request refused. Send an API key to use this from another site.' } }, 403)
+  }
   if (mediaRoute) return handleMediaApi(c, d, mediaRoute)
 
   // POST /v1/classify, /v1/rerank and /v1/systemone (Jev models, ADR-434 (d), ADR-439) live in their own

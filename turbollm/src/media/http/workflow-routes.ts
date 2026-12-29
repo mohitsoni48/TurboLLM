@@ -12,6 +12,14 @@ import { readWorkflowFile } from './workflow-file-body'
 
 const PATH = '/media-generation/workflows'
 
+/** Whether the caller may change workflows and model files: this machine, or one that presented a key. A credential
+ *  that names no grant reads as the owner (credential.ts), so the access table alone admits an open LAN's stranger. */
+export type MayWrite = (c: Context) => boolean
+
+function keyRequired(c: Context): Response {
+  return c.json({ error: { code: 'api_key_required', category: 'permission_denied', message: 'Changing media workflows or models from another device requires an API key.' } }, 403)
+}
+
 /** The capabilities read, on both mounts. */
 export function registerCapabilitiesRoute(app: Hono, media: MediaModule, mount: MediaMount): void {
   app.get(`${mount.prefix}${PATH}/capabilities`, async (c) => {
@@ -23,11 +31,12 @@ export function registerCapabilitiesRoute(app: Hono, media: MediaModule, mount: 
 }
 
 /** Every workflow write on the daemon's API. A forwarding device has no workflows of its own to change. */
-export function registerWorkflowWrites(app: Hono, media: MediaModule, mount: MediaMount): void {
+export function registerWorkflowWrites(app: Hono, media: MediaModule, mount: MediaMount, mayWrite: MayWrite): void {
   const base = `${mount.prefix}${PATH}`
   const withWorkflows = (handle: (c: Context, workflows: WorkflowsModule) => Promise<Response> | Response) => async (c: Context) => {
     const refusal = denied(c, mount.credentialOf(c), 'availability')
     if (refusal) return refusal
+    if (!mayWrite(c)) return keyRequired(c)
     return media.workflows ? handle(c, media.workflows) : notFound(c)
   }
   app.post(
@@ -55,11 +64,12 @@ export function registerWorkflowWrites(app: Hono, media: MediaModule, mount: Med
 }
 
 /** A mode's default model downloads and their removal (MGWF-C-020-031), on the daemon's API. */
-export function registerModelRoutes(app: Hono, media: MediaModule, mount: MediaMount): void {
+export function registerModelRoutes(app: Hono, media: MediaModule, mount: MediaMount, mayWrite: MayWrite): void {
   const base = `${mount.prefix}${PATH}/models/:mode`
   const forMode = (handle: (c: Context, workflows: WorkflowsModule, mode: Mode) => Promise<Response> | Response) => async (c: Context) => {
     const refusal = denied(c, mount.credentialOf(c), 'availability')
     if (refusal) return refusal
+    if (c.req.method !== 'GET' && !mayWrite(c)) return keyRequired(c)
     const mode = param(c, 'mode')
     return media.workflows && isMode(mode) ? handle(c, media.workflows, mode) : notFound(c)
   }

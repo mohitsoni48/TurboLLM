@@ -4,6 +4,7 @@
 import type { Context, Hono } from 'hono'
 import type { ApiKey, DeepReadonly } from '../../config/config'
 import type { Deps } from '../../deps'
+import { isLocalOrAuthenticated, resolveKey } from '../../auth'
 import type { SwapRecord } from '../queue/swap-record'
 import type { MediaModule } from '../media-module'
 import type { MediaStore } from '../store/media-store'
@@ -52,8 +53,10 @@ export function registerMedia(app: Hono, d: Deps, media: MediaWiring): void {
     registerCapabilitiesRoute(app, media.module, mount)
   }
   if (gallery) registerGallery(app, d, media.module, gallery, { api, facade, linkKeyOf })
-  registerWorkflowWrites(app, media.module, api)
-  registerModelRoutes(app, media.module, api)
+  // A scoped key passed lanAuth's capability check (config:write); it is not an ordinary key, so it is named here.
+  const mayWrite = (c: Context) => isLocalOrAuthenticated(c, d) || resolveKey(c, d)?.grant !== undefined
+  registerWorkflowWrites(app, media.module, api, mayWrite)
+  registerModelRoutes(app, media.module, api, mayWrite)
   registerFacadeEvents(app, media.module, media.clock, facade)
   // A forwarding device's judge lease, on a media host's façade only (media-generation/nsfw-blur SF-5).
   if (media.nsfw?.wants) registerJudgeRoute(app, media.nsfw.wants, facade)

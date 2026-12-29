@@ -954,6 +954,12 @@ function isCrossSite(c: Context): boolean {
   return crossSite(c.req.header('sec-fetch-site'), c.req.header('origin'), c.req.header('host'))
 }
 
+/** A browser request from another site that carries no key of ours: it may not use a route that acts on loopback
+ *  trust alone (media generation's /v1 endpoints, where a GET lists and returns videos and a form POST makes one). */
+export function isKeylessCrossSite(c: Context, d: Deps): boolean {
+  return isCrossSite(c) && resolveKey(c, d) === undefined
+}
+
 /** {@link isCrossSite} on raw header values, for the WebSocket upgrade (isLocalUpgrade). */
 function crossSite(site: string | undefined, origin: string | undefined, host: string | undefined): boolean {
   if (site) return site !== 'same-origin' && site !== 'none'
