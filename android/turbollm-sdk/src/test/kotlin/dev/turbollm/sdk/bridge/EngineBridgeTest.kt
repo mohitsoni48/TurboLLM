@@ -29,6 +29,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -227,6 +228,18 @@ class EngineBridgeTest {
         within { loading.join() }
         assertIs<EngineState.Ready>(successor.state.value)
         assertEquals(EngineState.Idle, first.state.value)
+    }
+
+    // The snapshot follower calls core.nextSnapshot in a loop. When shutdown only asked it to cancel, a caller that
+    // closed the core next could have it call into the destroyed core ("object has already been destroyed"), an
+    // uncaught failure that kotlinx-coroutines-test then reported in whichever runTest ran next (CI, 2026-12-17).
+    @Test
+    fun shutdownReturnsOnlyOnceTheSnapshotFollowerHasStoppedSoTheCoreCanBeClosed() = runBlocking<Unit> {
+        val bridge = bridgeOver(FakeBackend())
+
+        within { bridge.shutdown() }
+
+        assertTrue("the snapshot follower still runs", scope.coroutineContext.job.children.all { it.isCompleted })
     }
 
     private fun bridgeOver(backend: FakeBackend, predecessor: CoreEngines? = null, root: File = folder.newFolder()) =
