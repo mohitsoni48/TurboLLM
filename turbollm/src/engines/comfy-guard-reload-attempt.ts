@@ -79,6 +79,19 @@ export function notRunnableReason(o: StartOpts, now: Engine | undefined, fileExi
   return selectedId === o.engine.id ? null : new Error(notSelected(o.engine.name))
 }
 
+/** Resolves when the engine leaves 'stopping'. A start during the stop is refused as busy, and a refused attempt
+ *  starts again at once: a loop of microtasks in which the engine's exit would never be delivered. */
+export function stopEnded(manager: Pick<Manager, 'onStateChange' | 'status'>): Promise<void> {
+  if (manager.status().state !== 'stopping') return Promise.resolve()
+  return new Promise((resolve) => {
+    const off = manager.onStateChange((state) => {
+      if (state === 'stopping') return
+      off()
+      resolve()
+    })
+  })
+}
+
 /** The ports the pending reload's effects reach: the guard's log and its reload failure listeners. */
 export interface EffectPorts {
   log: ReloadLog

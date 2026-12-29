@@ -7,8 +7,7 @@ import type { ConfigStore, Engine } from '../config/config'
 import type { PromptCacheKeeper } from './comfy-guard-prompt-cache'
 import type { AutoTune, ReloadFailureRecord, ReloadLog, SwapLock } from './comfy-guard-ports'
 import { LOAD_PAUSED } from './comfy-guard-reverse-gate'
-import { type AttemptEnd, attemptEndOf, EngineGoneError, notRunnableReason, type ReloadChoice, type ReloadRun } from './comfy-guard-reload-attempt'
-import { isActive, ReloadStarter, STOPPING_WARNING, targetOf, tellEffects, thrownEndOf } from './comfy-guard-reload-attempt'
+import { type AttemptEnd, attemptEndOf, EngineGoneError, notRunnableReason, type ReloadChoice, type ReloadRun, isActive, ReloadStarter, stopEnded, STOPPING_WARNING, targetOf, tellEffects, thrownEndOf } from './comfy-guard-reload-attempt'
 import type { Manager, StartOpts, State } from './manager'
 import { PendingReload, type PendingReloadEffect, type ReloadTarget } from './pending-reload'
 
@@ -250,6 +249,7 @@ export class ModelReload {
     let started: StartOpts | null = null
     try {
       const c = this.collaborators
+      if (c.manager.status().state === 'stopping') await stopEnded(c.manager)
       const notRunnable = opts && notRunnableReason(opts, c.engineLookup(opts.engine.id), c.fileExists, c.store.snapshot().activeEngineId)
       if (opts && notRunnable) {
         if (choice.kind === 'paused' && !(notRunnable instanceof EngineGoneError)) this.collaborators.manager.clearError()
