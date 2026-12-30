@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import type { Registry } from './registry'
 import type { ConfigStore } from '../config/config'
 import type { ProvisionState } from './provision-state'
-import { amdApuOnly, getSysInfo, primaryVendor, type SysInfo } from '../sysinfo/sysinfo'
+import { amdApuOnly, getSysInfo, nvidiaPreTuring, primaryVendor, type SysInfo } from '../sysinfo/sysinfo'
 import { LLAMA_BUILD, fallbackChain, provisionBackend, recommendBackendId, type BackendId, type ProvisionProgress } from './download'
 import { blocksEveryBuild } from './host-deps'
 import { ProbeError } from './probe'
@@ -102,7 +102,7 @@ export async function seedDefaultEngines(
 /** The backend the first-run seed tries first: the one recommended for this hardware, unless TURBOLLM_SEED_BACKEND sets
  *  it. */
 export function seedBackendId(sys: SysInfo): BackendId {
-  return forcedSeedBackend() ?? recommendBackendId(primaryVendor(sys), sys.gpus.length > 0, LLAMA_BUILD, amdApuOnly(sys))
+  return forcedSeedBackend() ?? recommendBackendId(primaryVendor(sys), sys.gpus.length > 0, LLAMA_BUILD, amdApuOnly(sys), nvidiaPreTuring(sys))
 }
 
 /** What the seed logs about that choice. */

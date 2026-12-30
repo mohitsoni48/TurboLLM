@@ -38,6 +38,16 @@ describe('LoadFailureRecovery', () => {
     expect(screen.getAllByRole('button').length).toBeGreaterThan(0)
   })
 
+  // #457: the banner said "No specific cause detected" and offered only things that could not help.
+  it('says a CUDA build does not support the GPU, and offers Engines only', async () => {
+    renderFor('unsupported_gpu', { launchCommand: 'llama-server -m x' })
+    expect(screen.getByText('This CUDA build does not support your GPU.')).toBeTruthy()
+    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Choose another GPU build'])
+    await userEvent.click(screen.getByRole('button'))
+    expect(navigate).toHaveBeenCalledWith('/engines')
+    expect(trackRecovery).toHaveBeenCalledWith('unsupported_gpu', 'back_to_engine', 'ok')
+  })
+
   it('reports the snake_case telemetry id, not the kebab-case UI id', async () => {
     renderFor('oom')
     await userEvent.click(screen.getByRole('button', { name: 'Choose a smaller quant' }))

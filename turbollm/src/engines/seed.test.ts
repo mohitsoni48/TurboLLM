@@ -48,6 +48,15 @@ test('the seed tries the backend recommended for the hardware first, unless TURB
   assert.match(seedChoiceLine(NVIDIA_BOX), /TURBOLLM_SEED_BACKEND=cpu → backend cpu \(skipping live GPU detection\)/)
 })
 
+// #457: a Quadro P620 (compute capability 6.1) was seeded with the CUDA 13 build, which has no kernels for it.
+test('the seed gives an NVIDIA GPU older than Turing Vulkan, not the CUDA 13 build', { skip: process.platform === 'darwin' && 'no NVIDIA builds on macOS' }, () => {
+  delete process.env.TURBOLLM_SEED_BACKEND
+  const box = (...caps: number[]): SysInfo => ({ ...NVIDIA_BOX, gpus: caps.map((computeCap) => ({ name: 'GPU', vramMb: 4096, vendor: 'nvidia', computeCap })) })
+  assert.equal(seedBackendId(box(6.1)), 'vulkan')
+  assert.equal(seedBackendId(box(12, 6.1)), 'vulkan', 'one old card beside a new one')
+  assert.equal(seedBackendId(box(7.5)), recommendBackendId('nvidia', true), 'Turing keeps the usual choice')
+})
+
 test('an unknown TURBOLLM_SEED_BACKEND is ignored, and the log says so instead of claiming it was used', () => {
   process.env.TURBOLLM_SEED_BACKEND = 'cuda12'
   assert.equal(seedBackendId(NVIDIA_BOX), recommendBackendId('nvidia', true))

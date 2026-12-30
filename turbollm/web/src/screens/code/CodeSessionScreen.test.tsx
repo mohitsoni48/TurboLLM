@@ -48,6 +48,7 @@ const getCodeSessionMock = vi.fn()
 const startCodeRunMock = vi.fn()
 const stopCodeSessionMock = vi.fn()
 const compactCodeSessionMock = vi.fn()
+const execShellCommandMock = vi.fn()
 
 vi.mock('../../lib/code-api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../lib/code-api')>()
@@ -57,6 +58,7 @@ vi.mock('../../lib/code-api', async (importOriginal) => {
     startCodeRun: (...args: unknown[]) => startCodeRunMock(...args),
     stopCodeSession: (...args: unknown[]) => stopCodeSessionMock(...args),
     compactCodeSession: (...args: unknown[]) => compactCodeSessionMock(...args),
+    execShellCommand: (...args: unknown[]) => execShellCommandMock(...args),
   }
 })
 
@@ -393,5 +395,49 @@ describe('CodeSessionScreen — model picker offers chat models only', () => {
     renderScreen()
     await waitFor(() => expect(modelsOfferedByTerminalToolbar.length).toBeGreaterThan(0))
     expect(modelsHiddenFromTerminalToolbar).toEqual({ byEngine: 1, byUser: 0 })
+  })
+})
+
+// The daemon stores a `!command`'s output as a user message. After /clear (or a revert of the first
+// message) it is the only active one, which looks like a new session that waits for its first run.
+// A run started from it would hand the shell output to the agent as a task.
+describe('CodeSessionScreen — first-run auto-start', () => {
+  const userMessage = (content: string, toolCalls: unknown[] = []) =>
+    ({ id: 'm9', convId: 'conv-1', seq: 9, role: 'user', content, reasoning: '', attachments: [], textAttachments: [], toolCalls, stats: {}, createdAt: new Date().toISOString(), variantGroup: null, isActive: true })
+  const shellMessage = userMessage('$ git status\nclean', [{ id: 'shell-1', name: 'shell', args: { command: 'git status' }, result: 'clean' }])
+  const withMessages = (...messages: unknown[]) =>
+    detail({ conversation: { ...detail().conversation, messages } as CodeSessionDetail['conversation'] })
+
+  beforeEach(async () => {
+    getCodeSessionMock.mockReset()
+    startCodeRunMock.mockReset().mockResolvedValue({ steered: false })
+    execShellCommandMock.mockReset().mockResolvedValue({ command: 'git status', output: 'clean', exitCode: 0, timedOut: false })
+    ScreenComp = await importScreen()
+  })
+
+  it('starts the first run of a session that holds only its seeded task', async () => {
+    getCodeSessionMock.mockResolvedValue(withMessages(userMessage('fix the bug')))
+    renderScreen()
+    await waitFor(() => expect(startCodeRunMock).toHaveBeenCalledTimes(1))
+  })
+
+  it('does not start a run when a `!command` output becomes the only message', async () => {
+    getCodeSessionMock.mockResolvedValue(withMessages())
+    const { qc } = renderScreen()
+    const user = userEvent.setup()
+    await user.type(await screen.findByLabelText('composer'), '!git status')
+    getCodeSessionMock.mockResolvedValue(withMessages(shellMessage))
+    await user.click(screen.getByRole('button', { name: 'Send' }))
+    await waitFor(() => expect(execShellCommandMock).toHaveBeenCalled())
+    await waitFor(() => expect(qc.isFetching()).toBe(0))
+    expect(startCodeRunMock).not.toHaveBeenCalled()
+  })
+
+  it('does not start a run when such a session is opened again', async () => {
+    getCodeSessionMock.mockResolvedValue(withMessages(shellMessage))
+    const { qc } = renderScreen()
+    await screen.findByLabelText('composer')
+    await waitFor(() => expect(qc.isFetching()).toBe(0))
+    expect(startCodeRunMock).not.toHaveBeenCalled()
   })
 })

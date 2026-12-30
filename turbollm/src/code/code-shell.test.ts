@@ -77,3 +77,16 @@ test('shellContextText notes a timeout', () => {
   const text = shellContextText({ command: 'sleep 99', output: '', exitCode: null, timedOut: true, truncated: false })
   assert.match(text, /timed out/)
 })
+
+test('runShellCommand keeps a character whose UTF-8 bytes arrive in two chunks', async () => {
+  // "€" is E2 82 AC: two bytes now, the third after a pause, so the pipe delivers it split.
+  const script = 'process.stdout.write(Buffer.from([0xe2, 0x82])); setTimeout(() => process.stdout.write(Buffer.from([0xac])), 300)'
+  const launch: ShellLaunchSpec = {
+    ref: 'custom:test-node',
+    family: 'posix',
+    build: (_command, cwd) => ({ program: process.execPath, args: ['-e', script], spawnCwd: cwd }),
+    describe: null,
+  }
+  const r = await runShellCommand('cat prices.txt', SHELL_CWD, 'test', { launch })
+  assert.equal(r.output, '€')
+})

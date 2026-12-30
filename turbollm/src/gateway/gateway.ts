@@ -30,7 +30,7 @@ import type { RemoteTarget } from '../link/link-proxy'
 import { reasoningLevelsOf, type ReasoningLevels } from '../models/reasoning-levels'
 import { fitReasoningEffort, parseReasoningEffort, reasoningLevelsFor } from '../chat/reasoning-effort'
 import { classifyHarness } from '../telemetry/classify'
-import { anthropicContentError, mapToOpenAI, mapFromOpenAI, streamToAnthropic, messageStartEvent, pingWhilePending, DEFAULT_PING_INTERVAL_MS, type AnthropicRequest, type StreamToolCall } from './anthropic'
+import { anthropicContentError, anthropicShapeError, mapToOpenAI, mapFromOpenAI, streamToAnthropic, messageStartEvent, pingWhilePending, DEFAULT_PING_INTERVAL_MS, type AnthropicRequest, type StreamToolCall } from './anthropic'
 import { analyzeTurn, applyAgentGuidance } from './agent-guidance'
 import { audioEndpointFor, handleAudioRequest } from './audio-endpoints'
 import { classifyGateError, openAiChatGateError } from './gate-errors'
@@ -306,6 +306,9 @@ export function registerGateway(app: Hono, d: Deps, opts: GatewayOptions = {}): 
     // when gateway.autoSwap is on (see /v1/models below), so routing here still honors the
     // user's global auto-swap preference like every other request.
     if (req.model?.startsWith('claude-')) req.model = req.model.slice(7)
+    // Ahead of everything below that walks the messages or the tools (the server-tool path included).
+    const shapeError = anthropicShapeError(req)
+    if (shapeError) return c.json({ type: 'error', error: { type: 'invalid_request_error', message: shapeError } }, 400)
 
     // ── Anthropic SERVER-side tools (see server-tools.ts) ──────────────────────
     // Claude Code's WebSearch executes by calling US back with a `web_search_*` server tool and
@@ -917,31 +920,54 @@ export function registerGateway(app: Hono, d: Deps, opts: GatewayOptions = {}): 
     if (contentError) return c.json({ type: 'error', error: { type: 'invalid_request_error', message: contentError } }, 400)
 
     const target = d.manager.target()
+    // The system text /v1/messages adds to a request with tools is part of what the engine reads, so it is counted.
+    if (req.tools?.length) applyAgentGuidance(req, new URL(c.req.url).origin)
     const oaiBody = mapToOpenAI(req)
-    const promptText = ((oaiBody.messages as Array<Record<string, unknown>>) ?? [])
-      .map((m) => (typeof m.content === 'string' ? m.content : JSON.stringify(m.content)))
+    const { messages, tools, tool_choice, chat_template_kwargs } = oaiBody
+    // What is counted when the engine gives no templated prompt: the text, past tool calls and tool definitions.
+    const rawText = [...(messages as Array<Record<string, unknown>>).flatMap((m) => [m.content, m.tool_calls]), tools]
+      .filter((x) => x !== undefined)
+      .map((x) => (typeof x === 'string' ? x : JSON.stringify(x)))
       .join('\n')
-    const estimate = Math.ceil(promptText.length / 3.5)
+    let promptText = rawText
+    let templated = false
 
     // The in-app SDK engine serves no /tokenize in this version, so its count is the estimate.
     if (target && servingEngineKind(d) !== 'turbollm-sdk') {
+      const post = (path: string, body: Record<string, unknown>) => fetch(`${target}${path}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(5000),
+      })
+      // llama-server renders the messages and tools with the model's chat template here, as for a reply. An engine
+      // without the route, or a template that refuses the request, leaves the raw text. An image keeps it too: the
+      // templated prompt holds only a marker for it, which would count a whole image as a few tokens.
+      if (!carriesImage(oaiBody)) {
+        try {
+          const r = await post('/apply-template', { messages, tools, tool_choice, chat_template_kwargs })
+          const prompt = r.ok ? ((await r.json()) as { prompt?: unknown }).prompt : undefined
+          if (typeof prompt === 'string') {
+            promptText = prompt
+            templated = true
+          }
+        } catch {
+          // count the raw text
+        }
+      }
       try {
-        const r = await fetch(`${target}/tokenize`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ content: promptText }),
-          signal: AbortSignal.timeout(5000),
-        })
+        // add_special adds the BOS, as llama-server does when it tokenizes a templated prompt for a reply.
+        const r = await post('/tokenize', { content: promptText, add_special: templated })
         if (r.ok) {
           const data = (await r.json()) as { tokens?: number[] }
-          return c.json({ input_tokens: data.tokens?.length ?? estimate })
+          if (data.tokens) return c.json({ input_tokens: data.tokens.length })
         }
       } catch {
         // fall through to estimate
       }
     }
 
-    return c.json({ input_tokens: estimate })
+    return c.json({ input_tokens: Math.ceil(promptText.length / 3.5) })
   })
 
   // ── /v1/* OpenAI pass-through (spec 06 §1) ────────────────────────────────
@@ -1112,15 +1138,15 @@ export async function gatewayV1Handler(c: Context, d: Deps, opts: GatewayV1Optio
   // For all other endpoints: skip body parsing and pass through untouched.
   let parsedBody: Record<string, unknown> | null = null
   let embeddingsBodyText: string | null = null
-  // Undefined when the body was not read or is not JSON at all (forwarded as before, for the engine to refuse).
+  // Undefined when the body was not read.
   let parsedJson: unknown
-  if (isChat) {
-    try { parsedJson = await c.req.json() } catch { parsedJson = undefined }
-  } else if (isEmbeddings) {
-    try {
-      embeddingsBodyText = await c.req.text()
-      parsedJson = JSON.parse(embeddingsBodyText)
-    } catch { parsedJson = undefined }
+  // A body that is not JSON is refused here: a chat one was sent on as an empty body, and the engine's parse error for
+  // either came back as a 500, which a client retries.
+  try {
+    if (isChat) parsedJson = await c.req.json()
+    else if (isEmbeddings) parsedJson = JSON.parse((embeddingsBodyText = await c.req.text()))
+  } catch {
+    return c.json({ error: { message: 'Invalid JSON body.', type: 'invalid_request_error', code: 'invalid_json' } }, 400)
   }
   // JSON that is not an object: a number, string or boolean threw at the chat body's first `in` test (a bare 500 from
   // Hono's default handler), and a chat null or array, or any of them for embeddings, was sent on to the engine (a chat
@@ -1129,6 +1155,10 @@ export async function gatewayV1Handler(c: Context, d: Deps, opts: GatewayV1Optio
     return c.json({ error: { message: NOT_A_JSON_OBJECT, type: 'invalid_request_error', code: 'invalid_type' } }, 400)
   }
   if (parsedJson !== undefined) parsedBody = parsedJson as Record<string, unknown>
+  // A null message or tool threw in the agent scaffolding below: a bare 500.
+  if (isChat && [parsedBody?.messages, parsedBody?.tools].some((list) => Array.isArray(list) && list.includes(null))) {
+    return c.json({ error: { message: '`messages` and `tools` must not hold null entries.', type: 'invalid_request_error', code: 'invalid_type' } }, 400)
+  }
   const { token: chatToken, codeSessionId: chatCodeSessionId } = resolveCodeSession(c)
   const chatHarness = resolveHarness(c, d, 'openai')
 

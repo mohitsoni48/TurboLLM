@@ -78,7 +78,7 @@ function PanelBody({ folderId, allowedTools, isDesktop, readOnly }: {
       {hint && <p className="border-b border-border px-3 py-2 text-[12px] text-muted">{hint}</p>}
       {error && <p className="px-3 py-2 text-[12px] text-muted">{error.message}</p>}
       {list && (
-        <div className="max-h-[45%] shrink-0 overflow-hidden">
+        <div className="flex max-h-[45%] shrink-0 flex-col overflow-hidden">
           <FolderFileList
             folderId={folderId}
             list={list}

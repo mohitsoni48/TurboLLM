@@ -28,11 +28,16 @@ published version on npm has a matching `vX.Y.Z` tag in git.
   appears once.
 
 ### Fixed
+- A `/v1` request with an invalid body now gets a 400 that says what is wrong. Before, some got a 500, which clients
+  retry: an Anthropic request with no `messages`, or chat and embeddings bodies that are not JSON (#453).
 - **Report a bug** and **Send feedback** in Settings opened a page that does not exist. They now open TurboLLM's GitHub
   issues and discussions.
 - A draft model (DFlash, EAGLE3, Gemma 4 MTP assistant) was listed as a normal model, and Load failed with "unknown
   model architecture". It is now marked **Draft model**, is left out of `/v1/models` and the model pickers, and
   downloads without the vision projector.
+- On Windows, NVIDIA GPUs older than Turing (GTX 10 series, Quadro P series and earlier) got the CUDA 13 build, which
+  cannot run on them: every load crashed with "no kernel image is available". Vulkan is now the recommended build for
+  them, and a load that fails this way says that the CUDA build does not support the GPU.
 
 ## [1.16.8] - 2026-12-24
 

@@ -15,7 +15,7 @@ import type { LoadFailure } from '../../lib/types'
  *  provably identical to the `LoadFailure` union in `lib/types.ts`, which mirrors the
  *  daemon's own enum. Adding a reason on the daemon side and forgetting it here is a
  *  COMPILE error, the same guarantee the exhaustive `Record` below already gives. */
-export const LOAD_FAILURES = ['oom', 'no_engine', 'bad_gguf', 'unsupported_arch', 'timeout', 'cancelled', 'other'] as const satisfies readonly LoadFailure[]
+export const LOAD_FAILURES = ['oom', 'no_engine', 'bad_gguf', 'unsupported_arch', 'unsupported_gpu', 'timeout', 'cancelled', 'other'] as const satisfies readonly LoadFailure[]
 export const PROVISION_FAILURES = ['network', 'no_asset', 'unsupported_platform', 'disk_full', 'permission_denied'] as const
 
 export type { LoadFailure }
@@ -54,6 +54,8 @@ const MAP: Record<AnyFailure, RecoveryAction[]> = {
   // that supports it", which opened Engines to pick one). An unknown architecture on an old llama.cpp build is fixed by
   // updating that engine, so that is offered, on the Engines screen.
   unsupported_arch: [a('hf-search', 'Choose a different model', true), a('back-to-engine', 'Check for an engine update')],
+  // A retry crashes the same way. Which build to take is the Engines screen's "recommended", not named here.
+  unsupported_gpu: [a('back-to-engine', 'Choose another GPU build', true)],
   timeout: [a('retry', 'Retry', true), a('smaller-quant', 'Choose a smaller model')],
   cancelled: [a('resume', 'Resume', true)],
   other: [a('show-launch-command', 'Show launch command and diagnostics', true), a('retry', 'Retry')],
