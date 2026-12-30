@@ -20,6 +20,7 @@ async function refresh(): Promise<void> {
   ({ model } = v);
   ({ mode } = v.settings);
   dress();
+  if (!pulling) setBox(v.bar);
 }
 /** The box and its buttons, as things are now. */
 function dress(): void {
@@ -36,15 +37,74 @@ function setEar(to: typeof ear): void { ear = to; $("mic").style.setProperty("--
 /** The window is as high as what is in it. */
 let height = 0;
 let resizing: Promise<void> = Promise.resolve();
+/** How high the words below the box are. */
+const wordsHeight = () => $("said").hidden ? 0 : Math.ceil($("answer").offsetHeight + ($("options").childElementCount ? $("options").offsetHeight + 8 : 0) + 14);
 function fit(): void {
-  const said = $("said");
-  const words = said.hidden ? 0 : $("answer").offsetHeight + ($("options").childElementCount ? $("options").offsetHeight + 8 : 0) + 14;
-  const to = Math.ceil($("ask").offsetHeight + words + 2);
+  const to = Math.ceil(box[1] + wordsHeight());
   if (to === height) return;
   height = to;
   // One after the other, so that the last one is what stays.
   resizing = resizing.then(() => (to === height ? api.fitBar(to) : undefined)).catch(() => undefined);
 }
+/** How wide and high the box is. */
+let box: [number, number] = [440, 46];
+function setBox(to: [number, number]): void {
+  box = to;
+  document.body.style.setProperty("--box", `${to[1]}px`);
+  fit();
+}
+/** The user pulls at the box now. */
+let pulling = false;
+/** `both`: the height too, not only the width. */
+function pull(handle: HTMLElement, both: boolean): void {
+  // Not pointer events: the page never hears that the button was let go after
+  // the window was dragged, and the next press is then no "pointerdown".
+  handle.addEventListener("mousedown", (down) => {
+    if (down.button !== 0 || pulling) return;
+    // The keyboard stays in the box.
+    down.preventDefault();
+    pulling = true;
+    const [wide, high] = box;
+    let sent: Promise<void> = Promise.resolve();
+    let waiting = false;
+    const tell = (done: boolean) => {
+      waiting = true;
+      sent = sent.then(() => { waiting = false; return api.sizeBar(...box, wordsHeight(), done); }).catch(problem);
+    };
+    const move = (e: MouseEvent) => {
+      // Let go where nobody saw it.
+      if (!(e.buttons & 1)) return end();
+      const limit = (v: number, least: number, most: number) => Math.round(Math.min(Math.max(v, least), most));
+      // The same limits as in the program (dive/shell/src/bar.rs).
+      box = [limit(wide + e.clientX - down.clientX, 260, 1400), both ? limit(high + e.clientY - down.clientY, 40, 90) : high];
+      document.body.style.setProperty("--box", `${box[1]}px`);
+      if (!waiting) tell(false);
+    };
+    const end = () => {
+      removeEventListener("mousemove", move);
+      removeEventListener("mouseup", end);
+      tell(true);
+      void sent.then(() => { pulling = false; height = 0; fit(); });
+    };
+    addEventListener("mousemove", move);
+    addEventListener("mouseup", end);
+  });
+}
+pull($("side"), false);
+pull($("corner"), true);
+// The window is dragged once the mouse moves, not when it is pressed: Windows
+// takes the mouse over then, and a double click would never be heard of.
+let held: MouseEvent | null = null;
+$("grip").addEventListener("mousedown", (e) => { e.preventDefault(); if (e.button === 0) held = e; });
+addEventListener("mouseup", () => { held = null; });
+addEventListener("mousemove", (e) => {
+  if (!held || Math.hypot(e.clientX - held.clientX, e.clientY - held.clientY) < 3) return;
+  const { clientX, clientY } = held;
+  held = null;
+  if (e.buttons & 1) api.dragBar(clientX, clientY).catch(problem);
+});
+$("grip").addEventListener("dblclick", () => { api.resetBar().then(refresh).catch(problem); });
+
 function button(name: string, press: () => void): HTMLButtonElement {
   const b = Object.assign(document.createElement("button"), { type: "button", textContent: name });
   b.addEventListener("click", () => { press(); text.focus(); });
@@ -168,7 +228,8 @@ document.addEventListener("keyup", (e) => { down.delete(e.code); if (leaving) hi
 // for a moment in the middle of a word.
 addEventListener("blur", () => { down.clear(); leaving = false; text.focus(); setTimeout(() => { if (!document.hasFocus()) text.select(); }, 250); });
 void listen("bar-leave", hide);
-void listen("bar-shown", () => { if (!working && !asking) say(""); void refresh().catch(problem); });
+// A size that was set while the window was not there yet may not have been kept.
+void listen("bar-shown", () => { height = 0; fit(); if (!working && !asking) say(""); void refresh().catch(problem); });
 void api.onEvent(onEvent);
 void api.onEar(onEar);
 text.focus();

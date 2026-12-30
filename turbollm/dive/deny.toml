@@ -1,0 +1,36 @@
+# Checked by .github/workflows/dive-build.yml, as core/deny.toml is for the Rust core.
+[graph]
+# What is shipped. The Linux side is only for tests.
+targets = ["x86_64-pc-windows-msvc"]
+
+[advisories]
+version = 2
+
+[licenses]
+version = 2
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "Unicode-3.0",
+]
+# Tauri brings these, unchanged. MPL-2.0 covers each of their own files and nothing around them.
+exceptions = [
+    { allow = ["MPL-2.0"], crate = "cssparser" },
+    { allow = ["MPL-2.0"], crate = "cssparser-macros" },
+    { allow = ["MPL-2.0"], crate = "dtoa-short" },
+    { allow = ["MPL-2.0"], crate = "option-ext" },
+    { allow = ["MPL-2.0"], crate = "selectors" },
+]
+
+# The workspace's own crates are FSL-1.1-ALv2 and never published (publish = false): only third-party licenses are checked.
+[licenses.private]
+ignore = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-git = []

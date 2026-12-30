@@ -224,6 +224,13 @@ fn go(
     }
 }
 
+/// Brings the window to the front and says whether the keyboard is in this
+/// field of it.
+pub fn keyboard_in(reader: &WindowReader, window: isize, field: &UiElement) -> Result<bool> {
+    send::bring_to_front(window)?;
+    Ok(reader.keyboard_in(field))
+}
+
 /// `programs` maps the names people use to what Windows can start.
 pub fn open_program(name: &str, programs: &[(&str, &str)], permit: &Permit) -> Result<()> {
     let known = programs

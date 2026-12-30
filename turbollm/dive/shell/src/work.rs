@@ -1,12 +1,13 @@
 //! The window a request is about, and the marks drawn on the screen.
 
+use crate::{bar, link};
 use async_trait::async_trait;
 use dive_agent::known::NO_WINDOW;
 use dive_agent::resolve::programs;
 use dive_agent::{AgentEvent, Mark, Screen};
 use dive_app::Windows;
 use dive_app::requests::Tell;
-use dive_core::{Action, DiveError, Permit, Picture, Rect, Result, WindowSnapshot};
+use dive_core::{Action, DiveError, Permit, Picture, Rect, Result, UiElement, WindowSnapshot};
 use dive_perception::desktop::{
     Desktop, TopWindow, barrier, capture, front_to_back, in_use, last_used,
 };
@@ -197,6 +198,17 @@ impl Screen for Front {
             None
         };
         aside(move || barrier(window)).await.ok().flatten()
+    }
+
+    async fn keyboard_in(&self, field: &UiElement) -> bool {
+        let (Place::Other(window), Ok(desktop)) = (self.place(), self.desktop()) else {
+            return false;
+        };
+        let field = field.clone();
+        desktop
+            .with(move |r| dive_input::keyboard_in(r, window, &field))
+            .await
+            .unwrap_or(false)
     }
 
     fn has_picture(&self) -> bool {
@@ -395,9 +407,29 @@ fn clear(app: &AppHandle) -> tauri::Result<()> {
         .lock()
         .unwrap_or_else(|e| e.into_inner()) = None;
     set(app, Drawing::default())?;
+    bar_goes_home(app);
     match app.get_webview_window(OVERLAY) {
         Some(w) => w.hide(),
         None => Ok(()),
+    }
+}
+
+/// Back to where the user wants it, after it has made way for a mark. Not
+/// while a task goes on: the next mark may be there as well.
+pub fn bar_goes_home(app: &AppHandle) {
+    let marked = app
+        .state::<Current>()
+        .1
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .is_some();
+    if let Some(w) = app.get_webview_window("bar")
+        && !marked
+        && !link::is_working()
+        && !bar::is_moving(app)
+        && w.is_visible().unwrap_or(false)
+    {
+        let _ = bar::put(app, &w);
     }
 }
 
@@ -425,7 +457,7 @@ fn make_way(
         screen,
     );
     if to != at.y {
-        bar.set_position(PhysicalPosition::new(at.x, to))
+        bar::put_at(app, &bar, at.x, to)
     } else {
         Ok(())
     }

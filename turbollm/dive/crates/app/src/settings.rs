@@ -16,6 +16,11 @@ pub struct Settings {
     /// The user has read once what "Do it" means and turned it on.
     pub do_it_agreed: bool,
     pub pace: Pace,
+    /// Where the user has put the bar, and how large they made it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bar_at: Option<(i32, i32)>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bar_size: Option<(f64, f64)>,
 }
 
 impl Default for Settings {
@@ -25,6 +30,8 @@ impl Default for Settings {
             mode: Mode::ShowMe,
             do_it_agreed: false,
             pace: Pace::Balanced,
+            bar_at: None,
+            bar_size: None,
         }
     }
 }

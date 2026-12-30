@@ -22,8 +22,10 @@ pub mod way;
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(windows)]
-pub use dispatch::{can_do, dispatch, leave_start_folder, open_program, open_site, switch_to};
+pub use dispatch::{
+    can_do, dispatch, keyboard_in, leave_start_folder, open_program, open_site, switch_to,
+};
 #[cfg(target_os = "linux")]
-pub use linux::{Watch, can_do, dispatch, open_program, open_site, switch_to};
+pub use linux::{Watch, can_do, dispatch, keyboard_in, open_program, open_site, switch_to};
 #[cfg(windows)]
 pub use takeover::Watch;

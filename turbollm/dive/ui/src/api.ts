@@ -18,7 +18,7 @@ export type End = "done" | "answered" | "shown" | "ask" | "cannot" | "failed" | 
 export type Next = { then: "hide" } | { then: "say"; text: string } | { then: "wait" };
 /** The model that TurboLLM has loaded. */
 export type Model = { name: string; sees: boolean };
-export type View = { model: Model | null; settings: { mode: Mode } };
+export type View = { model: Model | null; settings: { mode: Mode }; /** How wide and high the box is. */ bar: [number, number] };
 /** From the microphone button. */
 export type EarEvent = { ear: "level"; level: number } | { ear: "writing" } | { ear: "words"; text: string } | { ear: "nothing" } | { ear: "trouble"; text: string };
 export type AppEvent = { event: "changed" } | { event: "agent"; agent: AgentEvent } | { event: "answer"; said: string; options: string[]; end: End } | { event: "working"; on: boolean }
@@ -35,6 +35,11 @@ export const api = {
   /** False: the notice about "Do it" was opened instead. */
   setMode: (mode: Mode) => invoke<boolean>("set_mode", { mode }),
   fitBar: (height: number) => invoke<void>("fit_bar", { height }),
+  /** The mouse holds the handle, taken at this point: the window follows it. */
+  dragBar: (x: number, y: number) => invoke<void>("drag_bar", { x, y }),
+  sizeBar: (width: number, height: number, words: number, done: boolean) => invoke<void>("size_bar", { width, height, words, done }),
+  /** Back to the first place and size. */
+  resetBar: () => invoke<void>("reset_bar"),
   agreeToDoIt: (yes: boolean) => invoke<void>("agree_to_do_it", { yes }),
   /** Listens to one request, or ends the one that is being spoken. */
   listen: () => invoke<"on" | "finishing" | "not_set_up">("listen"),

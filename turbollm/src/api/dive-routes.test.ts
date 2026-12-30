@@ -14,6 +14,7 @@ function mk({ on = true, running = true, dive = true, bindHost = '127.0.0.1', mo
   cfg.daemon.experimental.dive = on
   const asked: (DiveAsk | string)[] = []
   const companion = {
+    isInstalled: () => true,
     view: () => ({ ...VIEW, running }),
     ask: (a: DiveAsk) => { asked.push(a); return running },
     history: () => [{ at: 1, mode: 'do_it', action: 'click', target: 'Save', window: 'Notepad', result: 'done' }],
@@ -53,6 +54,20 @@ test('only on Windows, or where a developer points at the program; off unless it
 test('a machine that cannot run it says so', async () => {
   const r = await mk({ dive: false }).call('GET', '')
   assert.deepEqual([r.status, r.body.error.code], [501, 'dive_unsupported'])
+})
+
+test('whether it is installed is told to the app on this computer; all others hear no, without an error', async () => {
+  const ask = async (opts: Parameters<typeof mk>[0], headers?: Record<string, string>) => {
+    const r = await mk(opts).call('GET', '/installed', undefined, headers)
+    assert.equal(r.status, 200)
+    return r.body.installed
+  }
+  assert.equal(await ask({}), true)
+  assert.equal(await ask({}, { 'sec-fetch-site': 'same-origin' }), true)
+  assert.equal(await ask({ dive: false }), false)
+  assert.equal(await ask({ bindHost: '0.0.0.0' }), false)
+  assert.equal(await ask({}, { 'sec-fetch-site': 'cross-site' }), false)
+  assert.equal(await ask({}, { host: 'evil.example', origin: 'http://evil.example' }), false)
 })
 
 test('every route is for this computer only', async () => {

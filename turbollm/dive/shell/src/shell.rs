@@ -1,6 +1,6 @@
 //! The windows, the global shortcut and the life of the program.
 
-use crate::{card, commands, ear, link, work};
+use crate::{bar, card, commands, ear, link, work};
 use async_trait::async_trait;
 use dive_app::{App, Event, Models, Parts};
 use dive_runtime::{ModelRuntime, TurboLlm};
@@ -11,9 +11,6 @@ use tauri::{
     AppHandle, Emitter, Manager, RunEvent, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
 };
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
-
-/// Only the input box. It grows when there is something the user must read.
-const BAR: (f64, f64) = (560.0, 58.0);
 
 /// Why the global shortcut does not work, when it does not.
 #[derive(Default)]
@@ -51,7 +48,10 @@ fn build(handle: &AppHandle, turbo: Arc<TurboLlm>, data_dir: PathBuf) -> dive_co
     App::new(parts, move |e: Event| {
         match &e {
             Event::Changed => link::state(&screens),
-            Event::Working { on } => link::working(&screens, *on),
+            Event::Working { on } => {
+                link::working(&screens, *on);
+                work::bar_goes_home(&screens);
+            }
             Event::Agent { agent } => work::on_event(&screens, agent),
             Event::Confirm { ask } => card::show(&screens, ask),
             Event::ConfirmGone => card::hide(&screens),
@@ -99,6 +99,7 @@ pub fn show_agree(app: &AppHandle) -> tauri::Result<()> {
 pub fn hide_bar(app: &AppHandle) {
     // It never listens unseen.
     app.state::<ear::Ear>().close();
+    bar::keep(app);
     if let Some(w) = app.get_webview_window("bar") {
         let _ = w.hide();
     }
@@ -114,23 +115,6 @@ fn show_paused(app: &AppHandle) {
     }
 }
 
-/// Makes the bar as high as what it says, within limits. `wanted` is in the
-/// page's own pixels.
-pub fn fit_bar(app: &AppHandle, wanted: f64) -> tauri::Result<()> {
-    const HIGHEST: f64 = 420.0;
-    let Some(bar) = app.get_webview_window("bar") else {
-        return Ok(());
-    };
-    let height = if wanted.is_finite() {
-        wanted.clamp(BAR.1, HIGHEST)
-    } else {
-        BAR.1
-    };
-    bar.set_size(tauri::LogicalSize::new(BAR.0, height))?;
-    // It may have grown over what is marked.
-    work::keep_clear(app, height * bar.scale_factor()?)
-}
-
 /// How long the bar's page may take before the bar is shown without it.
 const PAGE_WITHIN: Duration = Duration::from_secs(3);
 /// Between making one window and the next. Making one can keep the whole
@@ -140,7 +124,7 @@ const REST: Duration = Duration::from_secs(2);
 /// Makes the windows before they are needed, hidden and one after the other,
 /// so that the first press of the shortcut finds the bar there.
 fn prepare(app: &AppHandle) {
-    let bar = |app: &AppHandle| bar(app).map(drop);
+    let bar = |app: &AppHandle| the_bar(app).map(drop);
     for make in [
         &bar as &dyn Fn(&AppHandle) -> tauri::Result<()>,
         &work::prepare,
@@ -157,17 +141,20 @@ fn prepare(app: &AppHandle) {
 }
 
 /// The bar's window. It is made once and then only shown and hidden.
-fn bar(app: &AppHandle) -> tauri::Result<WebviewWindow> {
+fn the_bar(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
     let _making = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(w) = app.get_webview_window("bar") {
         return Ok(w);
     }
+    let size = bar::size(app);
     let (loaded, page) = std::sync::mpsc::channel();
     let w = WebviewWindowBuilder::new(app, "bar", WebviewUrl::App("bar.html".into()))
         .title("Turbo Dive")
-        .inner_size(BAR.0, BAR.1)
-        .resizable(false)
+        .inner_size(size.0, size.1)
+        // The page's own corner does that. GTK never makes a fixed window
+        // smaller than it was at first.
+        .resizable(cfg!(not(windows)))
         .decorations(false)
         .always_on_top(true)
         .skip_taskbar(true)
@@ -187,7 +174,9 @@ fn bar(app: &AppHandle) -> tauri::Result<WebviewWindow> {
             api.prevent_close();
             hide_bar(hidden.app_handle());
         }
+        tauri::WindowEvent::Moved(to) => bar::moved(hidden.app_handle(), *to),
         tauri::WindowEvent::Focused(false) => {
+            bar::keep(hidden.app_handle());
             *hidden
                 .state::<BarLeft>()
                 .0
@@ -200,13 +189,10 @@ fn bar(app: &AppHandle) -> tauri::Result<WebviewWindow> {
 }
 
 pub fn show_bar(app: &AppHandle) -> tauri::Result<()> {
-    let bar = bar(app)?;
-    if let Some(m) = app.primary_monitor()? {
-        let (scale, at, size) = (m.scale_factor(), m.position(), m.size());
-        let x = f64::from(at.x) + (f64::from(size.width) - BAR.0 * scale) / 2.0;
-        let y = f64::from(at.y) + f64::from(size.height) * 0.16;
-        bar.set_position(tauri::PhysicalPosition::new(x, y))?;
-    }
+    let bar = the_bar(app)?;
+    bar::put(app, &bar)?;
+    // Said again each time: another program may have come above it since.
+    bar.set_always_on_top(true)?;
     bar.show()?;
     bar.set_focus()?;
     // The page inside it too: a window can have the keyboard without its page.
@@ -290,6 +276,7 @@ pub fn run(url: &str, data_dir: PathBuf) {
         .manage(Brain(turbo.clone()))
         .manage(ShortcutProblem::default())
         .manage(BarLeft::default())
+        .manage(bar::Moves::default())
         .manage(work::Current::default())
         .manage(card::Asked::default())
         .manage(ear::Ear::default())
@@ -297,7 +284,10 @@ pub fn run(url: &str, data_dir: PathBuf) {
             commands::view,
             commands::open_page,
             commands::hide_bar,
-            commands::fit_bar,
+            bar::fit_bar,
+            bar::drag_bar,
+            bar::size_bar,
+            bar::reset_bar,
             commands::submit,
             commands::choose,
             commands::stop,

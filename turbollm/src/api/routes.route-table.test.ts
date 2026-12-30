@@ -156,6 +156,7 @@ test('registerApi mounts every /api/v1 route in its original registration order'
     'DELETE /api/v1/sandbox/runtime',
     'GET /api/v1/dive',
     'GET /api/v1/dive',
+    'GET /api/v1/dive/installed',
     'GET /api/v1/dive/model',
     'GET /api/v1/dive/model',
     'GET /api/v1/dive/history',

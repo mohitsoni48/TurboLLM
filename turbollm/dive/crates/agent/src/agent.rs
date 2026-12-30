@@ -7,7 +7,7 @@ use crate::resolve::{self, Resolved, action_on, resolve};
 use crate::{paint, question, sites};
 use async_trait::async_trait;
 use dive_core::{
-    Action, Direction, DiveError, Mode, Permit, Phase, Picture, Rect, Result, StepClocks,
+    Action, Direction, DiveError, Mode, Permit, Phase, Picture, Rect, Result, Role, StepClocks,
     StepTimer, TargetRef, Tier, UiElement, WindowSnapshot,
 };
 use dive_perception::change::{changed_at, share_changed, still_there};
@@ -47,6 +47,11 @@ pub trait Screen: Send + Sync {
     /// Carries out one action. `window` is what it was decided on. Asks
     /// `permit` right before anything is sent, and sends nothing without it.
     async fn act(&self, action: &Action, window: &WindowSnapshot, permit: &Permit) -> Result<()>;
+    /// Whether what is typed now goes into this field. The window comes to
+    /// the front for it. Where nobody can say, it does not.
+    async fn keyboard_in(&self, _: &UiElement) -> bool {
+        false
+    }
     /// Why nothing can be done here at all, such as a program that runs as
     /// administrator. Asked before the window is read and before each action. `leaving`: the action
     /// only opens or goes to another window, so this one does not matter.
@@ -1036,7 +1041,7 @@ impl Agent<'_> {
                         })
                         .and_then(unusual)
                         .map_or(Gate::Allow, |reason| Gate::Confirm { reason }),
-                    Gate::Confirm { .. } if self.starts_search(&now.action, &now.window) => {
+                    Gate::Confirm { .. } if self.starts_search(&now.action, &now.window).await => {
                         Gate::Allow
                     }
                     // It only starts to play, whatever its title says.
@@ -1087,7 +1092,7 @@ impl Agent<'_> {
                         confirmed_in = Some(now.window.title.clone());
                         rested = true;
                         timer.enter(Phase::Observe);
-                        let before = twins_of(&now);
+                        let before = About::of(&now);
                         if !self.look_again(&mut now, &mut look, on, &how).await? {
                             return Ok(self.gives_up(
                                 &window,
@@ -1095,10 +1100,8 @@ impl Agent<'_> {
                                 timer.finish(tier),
                             ));
                         }
-                        // Several have this name and they are no longer as
-                        // they were: the yes may have been for another one.
-                        let after = twins_of(&now);
-                        if before.len().max(after.len()) > 1 && before != after {
+                        // The yes was for what stood there then.
+                        if !About::of(&now).is_still(&before) {
                             confirmed_in = None;
                         }
                         continue;
@@ -1123,7 +1126,7 @@ impl Agent<'_> {
                     return Err(DiveError::Stopped);
                 }
                 timer.enter(Phase::Observe);
-                let before = twins_of(&now);
+                let before = About::of(&now);
                 if !self.look_again(&mut now, &mut look, on, &how).await? {
                     return Ok(self.gives_up(
                         &window,
@@ -1131,8 +1134,7 @@ impl Agent<'_> {
                         timer.finish(tier),
                     ));
                 }
-                let after = twins_of(&now);
-                if before.len().max(after.len()) > 1 && before != after {
+                if !About::of(&now).is_still(&before) {
                     confirmed_in = None;
                 }
                 continue;
@@ -1240,19 +1242,30 @@ impl Agent<'_> {
     }
 
     /// Whether this is the Enter that starts the search just typed.
-    fn starts_search(&self, action: &Action, window: &WindowSnapshot) -> bool {
+    async fn starts_search(&self, action: &Action, window: &WindowSnapshot) -> bool {
+        match self.search_field(action, window) {
+            // The user or the page may have moved on to a chat box since.
+            Some(field) => self.screen.keyboard_in(&field).await,
+            None => false,
+        }
+    }
+
+    /// The field of the search that this Enter would start.
+    fn search_field(&self, action: &Action, window: &WindowSnapshot) -> Option<UiElement> {
         let last = self.searching.lock().unwrap_or_else(|e| e.into_inner());
         let enter = matches!(action, Action::Key { combo } if *combo == dive_core::KeyCombo::plain(dive_core::Key::Enter));
-        enter
-            && last.as_ref().is_some_and(|l| {
-                l.at.elapsed() < SEARCH_WITHIN
-                    && l.window == window.title
-                    && same_control(window, &l.field).is_some()
-                    && !window.elements.iter().any(|e| e.is_password && e.enabled)
-                    && dive_safety::risky(window)
-                        .iter()
-                        .all(|r| l.risky.contains(r))
-            })
+        let l = last.as_ref().filter(|l| {
+            enter
+                && l.at.elapsed() < SEARCH_WITHIN
+                && l.window == window.title
+                && !window.elements.iter().any(|e| e.is_password && e.enabled)
+                && dive_safety::risky(window)
+                    .iter()
+                    .all(|r| l.risky.contains(r))
+        })?;
+        same_control(window, &l.field)
+            .and_then(|id| window.element(id))
+            .cloned()
     }
 
     fn remember_search(&self, action: &Action, on: Option<&UiElement>, window: &WindowSnapshot) {
@@ -1842,18 +1855,131 @@ fn row_of(window: &WindowSnapshot, e: &UiElement) -> Vec<String> {
         })
         .collect();
     row.sort_by_key(|o| o.bounds.x);
-    row.iter().map(|o| o.name.trim().to_string()).collect()
+    row.iter()
+        .map(|o| without_clock(&o.name))
+        .filter(|name| !name.is_empty())
+        .collect()
 }
 
-/// Every control that shares its name with the one of the action, itself
-/// included: where it is and what stands beside it.
-fn twins_of(now: &Now) -> Vec<(Rect, Vec<String>)> {
-    let Some(e) = target_of(&now.action).and_then(|id| now.window.element(id)) else {
-        return vec![];
+/// What an action is about, to tell whether a yes still fits.
+#[derive(Debug, PartialEq)]
+struct About {
+    /// What stands beside the control. Empty when there is none.
+    row: Vec<String>,
+    /// How many have its name, and how many of those have this row.
+    twins: usize,
+    alike: usize,
+    /// What it can be about without standing beside it: the text nearby, such
+    /// as the name of the photo, and what is selected anywhere.
+    around: Vec<String>,
+}
+
+impl About {
+    fn of(now: &Now) -> About {
+        let window = &now.window;
+        let on = target_of(&now.action).and_then(|id| window.element(id));
+        let row = on.map(|e| row_of(window, e)).unwrap_or_default();
+        let rows: Vec<_> = on
+            .map(|e| twins(window, e).map(|t| row_of(window, t)).collect())
+            .unwrap_or_default();
+        About {
+            twins: rows.len(),
+            alike: rows.iter().filter(|r| **r == row).count(),
+            around: around(window, on),
+            row,
+        }
+    }
+
+    /// Of several with one name only the row of this one counts: others may
+    /// change by themselves. A row that is empty or not the only one of its
+    /// kind says nothing, and then everything around must be the same.
+    fn is_still(&self, before: &About) -> bool {
+        let told_apart = |a: &About| a.twins > 1 && a.alike == 1 && !a.row.is_empty();
+        if told_apart(self) && told_apart(before) {
+            self.row == before.row
+        } else {
+            self == before
+        }
+    }
+}
+
+/// The texts nearest to the control, or all without one, and what is selected.
+fn around(window: &WindowSnapshot, on: Option<&UiElement>) -> Vec<String> {
+    const NEAREST: usize = 12;
+    let says = |e: &UiElement| {
+        let value = e
+            .value
+            .as_deref()
+            .filter(|_| e.role == Role::Edit)
+            .unwrap_or_default();
+        without_clock(&format!("{} {value}", e.name))
     };
-    twins(&now.window, e)
-        .map(|t| (t.bounds, row_of(&now.window, t)))
-        .collect()
+    let mut texts: Vec<(i64, String)> = window
+        .elements
+        .iter()
+        .filter(|e| {
+            matches!(
+                e.role,
+                Role::Text | Role::Image | Role::Document | Role::Edit
+            )
+        })
+        .map(|e| (on.map_or(0, |on| gap(&on.bounds, &e.bounds)), says(e)))
+        .filter(|(_, t)| !t.is_empty())
+        .collect();
+    if on.is_some() {
+        texts.sort_by_key(|(far, _)| *far);
+        texts.truncate(NEAREST);
+    }
+    let selected = window
+        .elements
+        .iter()
+        .filter(|e| e.value.as_deref() == Some("selected"))
+        .map(|e| format!("selected {}", without_clock(&e.name)));
+    texts.into_iter().map(|(_, t)| t).chain(selected).collect()
+}
+
+/// How far two places are apart, squared. Nothing when they touch.
+fn gap(a: &Rect, b: &Rect) -> i64 {
+    let x = (b.x - (a.x + a.w)).max(a.x - (b.x + b.w)).max(0);
+    let y = (b.y - (a.y + a.h)).max(a.y - (b.y + b.h)).max(0);
+    i64::from(x).pow(2) + i64::from(y).pow(2)
+}
+
+/// The words without the parts that change by themselves: "12:04", "2 minutes
+/// ago". Other numbers stay, because they may be the name of a photo.
+fn without_clock(text: &str) -> String {
+    const UNITS: &[&str] = &[
+        "s", "sec", "second", "m", "min", "minute", "h", "hr", "hour",
+    ];
+    let words: Vec<&str> = text.split_whitespace().collect();
+    let bare = |w: &str| {
+        w.trim_matches(|c: char| !c.is_alphanumeric())
+            .to_lowercase()
+    };
+    let is_number = |w: &str| !w.is_empty() && w.chars().all(|c| c.is_ascii_digit());
+    let is_unit =
+        |w: &str| UNITS.contains(&w) || w.strip_suffix('s').is_some_and(|w| UNITS.contains(&w));
+    let is_time = |w: &str| w.contains(':') && w.split(':').all(is_number);
+    // "5m" and "5 minutes", when "ago" or "left" follows.
+    let mut kept: Vec<&str> = Vec::new();
+    let mut i = 0;
+    while i < words.len() {
+        let next = |n: usize| words.get(i + n).map(|w| bare(w)).unwrap_or_default();
+        let ends = |w: String| matches!(w.as_str(), "ago" | "left" | "remaining");
+        let glued = next(0);
+        let digits = glued.trim_start_matches(|c: char| c.is_ascii_digit());
+        if is_time(&next(0)) {
+            i += 1;
+        } else if is_number(&next(0)) && is_unit(&next(1)) && ends(next(2)) {
+            i += 3;
+        } else if digits.len() < glued.len() && is_unit(digits) && ends(next(1)) {
+            i += 2;
+        } else {
+            kept.push(words[i]);
+            i += 1;
+        }
+    }
+    kept.join(" ")
 }
 
 /// The words that tell it from others with the same name, for the card.

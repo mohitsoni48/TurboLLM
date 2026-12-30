@@ -167,11 +167,28 @@ impl WindowReader {
             .map(|(_, e)| e))
     }
 
-    /// Whether what is typed now would go into a text. Where Windows cannot
-    /// say, it is taken for granted: some editors draw everything themselves.
-    pub fn keyboard_takes_text(&self) -> bool {
+    /// Whether the keyboard is in this text field.
+    pub fn keyboard_in(&self, field: &UiElement) -> bool {
+        let Some(e) = self.focused() else {
+            return false;
+        };
+        let takes_text = matches!(
+            e.get_control_type(),
+            Ok(ControlType::Edit | ControlType::ComboBox)
+        );
+        takes_text
+            && e.get_bounding_rectangle().is_ok_and(|r| {
+                field.bounds.contains(
+                    (r.get_left() + r.get_right()) / 2,
+                    (r.get_top() + r.get_bottom()) / 2,
+                )
+            })
+    }
+
+    /// What has the keyboard, in another program.
+    fn focused(&self) -> Option<UIElement> {
         // The window that has just come to the front may need a moment.
-        let focused = (0..10).find_map(|i| {
+        (0..10).find_map(|i| {
             if i > 0 {
                 std::thread::sleep(Duration::from_millis(30));
             }
@@ -179,8 +196,13 @@ impl WindowReader {
                 .get_focused_element()
                 .ok()
                 .filter(|e| e.get_process_id().is_ok_and(|p| p != std::process::id()))
-        });
-        let Some(e) = focused else { return true };
+        })
+    }
+
+    /// Whether what is typed now would go into a text. Where Windows cannot
+    /// say, it is taken for granted: some editors draw everything themselves.
+    pub fn keyboard_takes_text(&self) -> bool {
+        let Some(e) = self.focused() else { return true };
         let read_only = || {
             e.get_pattern::<UIValuePattern>()
                 .and_then(|p| p.is_readonly())

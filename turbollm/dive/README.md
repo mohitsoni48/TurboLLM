@@ -1,6 +1,6 @@
 # Turbo Dive
 
-A small box that opens over any program (Ctrl+Shift+Space). Type or say what should happen, and it marks where to click or, once you allow that, clicks and types for you. Turned on in Settings → Experimental or on the Turbo Dive page. Windows only for now.
+A small box that opens over any program (Ctrl+Shift+Space). It can be dragged anywhere by its dots and resized at its corner, and stays there; a double click on the dots puts it back. Type or say what should happen, and it marks where to click or, once you allow that, clicks and types for you. Turned on in Settings → Experimental or on the Turbo Dive page. Windows only for now.
 
 It is a program of its own (Tauri), because a web page cannot appear over other programs or use the mouse. The daemon starts it while the feature is on and ends it with itself (`src/dive/companion.ts`). It brings no model: it asks the one that TurboLLM has loaded, and TurboLLM's own speech-to-text writes down what is said.
 
@@ -20,7 +20,10 @@ It is a program of its own (Tauri), because a web page cannot appear over other 
 - No route and no message can give it a task. Only the person at the computer can, in the box.
 - Every route is for this computer alone, whatever LAN or remote access allows.
 - What is typed, said, asked or answered is in no file and no log. Pictures of the screen and sound stay in memory.
-- What may delete, send, pay or install waits for a click of the user's own mouse on the card. So does every button, menu item and link that is not known to be harmless (`crates/safety/src/rules.rs`), and Enter.
+- What may delete, send, pay or install waits for a click of the user's own mouse on the card. So does everything that is not known to be harmless (`crates/safety/src/rules.rs`): buttons, links, switches and entries of lists, a double click, keys such as Enter, Space and Alt+S, and a right click where it may paste.
+- Enter starts a search without a card only while the keyboard is still in the search field.
+- A yes is for what stood there when the card opened. When the row of the control, or the text around it, is another one by then, the card comes again.
+- Only the app on this computer is told that Turbo Dive is installed.
 - Spoken words are read before they are done.
 
 ## Building and testing

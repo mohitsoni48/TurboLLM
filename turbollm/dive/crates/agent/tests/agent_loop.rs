@@ -25,6 +25,8 @@ struct Desk {
     later: Mutex<Option<(u32, UiElement)>>,
     /// What the browser shows after a site was opened.
     page: Option<WindowSnapshot>,
+    /// The name of the field that has the keyboard.
+    keyboard: Mutex<String>,
 }
 
 fn el(id: u32, role: Role, name: &str, value: Option<&str>) -> UiElement {
@@ -67,6 +69,7 @@ impl Desk {
             closes_on: None,
             later: Mutex::default(),
             page: None,
+            keyboard: Mutex::default(),
         }
     }
 
@@ -91,6 +94,9 @@ impl Desk {
 
 #[async_trait]
 impl Screen for Desk {
+    async fn keyboard_in(&self, field: &UiElement) -> bool {
+        *self.keyboard.lock().unwrap() == field.name
+    }
     async fn barrier(&self, leaving: bool) -> Option<String> {
         self.barrier.lock().unwrap().clone().filter(|_| !leaving)
     }
@@ -764,15 +770,77 @@ async fn a_list_that_changed_under_the_card_is_asked_about_again() {
     assert_eq!(cards(&asked), [what("b.txt")], "nothing changed");
     assert_eq!(acts, ["click 3 x1"]);
 
-    // A new row on top: where b.txt was, a.txt is now.
+    // A new row on top: where b.txt was, a.txt is now. The yes was for b.txt.
     let (acts, asked) = delete_second_while(&["new.txt", "a.txt", "b.txt", "c.txt"]).await;
-    assert_eq!(cards(&asked), [what("b.txt"), what("b.txt")]);
-    assert_eq!(asked[1].at.unwrap().y, 180, "the mark goes along");
+    assert_eq!(cards(&asked), [what("b.txt")], "other rows do not matter");
     assert_eq!(acts, ["click 5 x1"], "still b.txt");
 
     // It is gone: the card names the one that would be clicked now.
     let (_, asked) = delete_second_while(&["a.txt", "c.txt"]).await;
     assert_eq!(cards(&asked), [what("b.txt"), what("c.txt")]);
+}
+
+/// "Delete" is clicked in a window that becomes `then` under the first card.
+/// How often the user was asked.
+async fn cards_while(first: Vec<UiElement>, then: Vec<UiElement>) -> usize {
+    let (desk, user) = (
+        Desk::with("Photos", first),
+        Person::who_says(true, Duration::from_secs(3)),
+    );
+    let quiet = |_| {};
+    let a = agent(&desk, &user, &quiet);
+    let (end, ()) = tokio::join!(a.run("click Delete", watch::channel(false).1), async {
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        desk.window.lock().unwrap().elements = then;
+    });
+    end.unwrap();
+    assert_eq!(desk.acts().len(), 1);
+    user.asked.lock().unwrap().len()
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_yes_for_one_item_is_not_a_yes_for_the_next() {
+    let photo = |name: &str, more: &str| {
+        vec![
+            el(0, Role::Text, name, None),
+            el(1, Role::Text, more, None),
+            el(5, Role::Button, "Delete", None),
+        ]
+    };
+    let same = "Taken by Sam";
+    assert_eq!(
+        cards_while(photo("IMG_1.jpg", same), photo("IMG_1.jpg", same)).await,
+        1
+    );
+    assert_eq!(
+        cards_while(photo("IMG_1.jpg", same), photo("IMG_2.jpg", same)).await,
+        2,
+        "the next photo"
+    );
+    for (before, after) in [
+        ("Opened 2 minutes ago", "Opened 3 minutes ago"),
+        ("0:41 / 3:20", "0:44 / 3:20"),
+    ] {
+        assert_eq!(
+            cards_while(photo("IMG_1.jpg", before), photo("IMG_1.jpg", after)).await,
+            1,
+            "time passes by itself"
+        );
+    }
+    // The button in the bar on top is about what is selected.
+    let list = |chosen: usize| {
+        let row = |i: usize| {
+            let value = if i == chosen {
+                "selected"
+            } else {
+                "not selected"
+            };
+            el(i as u32, Role::ListItem, ["a.txt", "b.txt"][i], Some(value))
+        };
+        vec![row(0), row(1), el(5, Role::Button, "Delete", None)]
+    };
+    assert_eq!(cards_while(list(0), list(0)).await, 1);
+    assert_eq!(cards_while(list(0), list(1)).await, 2);
 }
 
 #[tokio::test(start_paused = true)]
@@ -1497,13 +1565,17 @@ async fn enter_after_a_search_needs_no_card_and_elsewhere_it_does() {
     assert_eq!(run("press enter").await.said(), "I did not do it.");
     // The page's search has its value kept in a field of this test's desk.
     run("type whales into search").await;
+    let keyboard = |field: &str| *desk.keyboard.lock().unwrap() = field.into();
+    keyboard("Add a comment");
+    assert_eq!(run("press enter").await.said(), "I did not do it.");
+    keyboard("Search");
     assert!(
         run("press enter")
             .await
             .said()
             .starts_with("Pressed Enter.")
     );
-    assert_eq!(person.asked.lock().unwrap().len(), 1);
+    assert_eq!(person.asked.lock().unwrap().len(), 2);
     assert_eq!(
         run("press enter").await.said(),
         "I did not do it.",

@@ -1,0 +1,121 @@
+name: Dive build
+
+# Lints, tests and builds Turbo Dive's own program (turbollm/dive, Rust). Reusable only: ci.yml calls it on every PR.
+# It uploads nothing. Third-party actions are pinned to full commit shas (the tag is in the comment), as in
+# core-build.yml. Its structure is pinned by turbollm/core/scripts/workflows.test.ts.
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_DENY_VERSION: 0.20.2
+
+jobs:
+  checks:
+    name: Dive (Rust checks)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      # The Linux side is there for the tests: a window needs WebKitGTK, and the microphone ALSA.
+      - name: Libraries for the Linux side
+        run: sudo apt-get update -q && sudo apt-get install -y -q libwebkit2gtk-4.1-dev libasound2-dev
+
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install
+        working-directory: turbollm/dive
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: turbollm/dive
+
+      - uses: taiki-e/install-action@4a76afe23f9e08d2d9550fb56e556444e8611d21 # v2.90.4
+        with:
+          tool: cargo-deny@${{ env.CARGO_DENY_VERSION }}
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: turbollm/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+        working-directory: turbollm
+
+      - name: Typecheck the pages
+        run: npx tsc -p dive/ui
+        working-directory: turbollm
+
+      # The program takes the pages in when it is compiled.
+      - name: Build the pages
+        run: node dive/scripts/build-ui.mjs
+        working-directory: turbollm
+
+      - name: Format
+        run: cargo fmt --all --check
+        working-directory: turbollm/dive
+
+      - name: Clippy
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings
+        working-directory: turbollm/dive
+
+      - name: Rust tests
+        run: cargo test --locked --workspace
+        working-directory: turbollm/dive
+
+      - name: Licenses, sources and bans
+        run: cargo deny check bans licenses sources
+        working-directory: turbollm/dive
+
+      # A new advisory only warns on a PR, as in core-build.yml.
+      - name: Advisories
+        continue-on-error: true
+        run: cargo deny check advisories
+        working-directory: turbollm/dive
+
+  # The program that is shipped. Most of what it does to other programs exists only here.
+  windows:
+    name: Dive (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install
+        working-directory: turbollm/dive
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: turbollm/dive
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: turbollm/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+        working-directory: turbollm
+
+      - name: Build the pages
+        run: node dive/scripts/build-ui.mjs
+        working-directory: turbollm
+
+      - name: Clippy
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings
+        working-directory: turbollm/dive
+
+      - name: Rust tests
+        run: cargo test --locked --workspace
+        working-directory: turbollm/dive
+
+      - name: Build the program
+        run: cargo build --release --locked -p turbo-dive
+        working-directory: turbollm/dive

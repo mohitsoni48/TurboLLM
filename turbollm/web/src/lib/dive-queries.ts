@@ -18,9 +18,15 @@ export interface DiveStep { at: number; mode: DiveMode; action: string; target: 
 export type DiveAsk = { do: 'open' } | { do: 'stop' } | { do: 'mode'; mode: DiveMode } | { do: 'pace'; pace: DivePace } | { do: 'shortcut'; keys: string }
 
 export const diveKeys = {
+  installed: ['dive', 'installed'] as const,
   state: ['dive', 'state'] as const,
   model: ['dive', 'model'] as const,
   history: ['dive', 'history'] as const,
+}
+
+/** Whether it can be offered here: its program is there, and this is the computer it runs on. */
+export function useDiveInstalled() {
+  return useQuery({ queryKey: diveKeys.installed, queryFn: async () => (await request<{ installed: boolean }>('/api/v1/dive/installed')).installed, retry: false }).data ?? false
 }
 
 /** Its state. The daemon announces every change (`dive`, live-events.ts), so nothing polls; no data means that it

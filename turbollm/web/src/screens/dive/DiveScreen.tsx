@@ -82,7 +82,7 @@ function Off({ onTurnOn, busy }: { onTurnOn: () => void; busy: boolean }) {
     <Card>
       <div className="flex max-w-prose flex-col gap-3 text-[13px] text-ink">
         <p>
-          Turbo Dive is a small bar that opens over any program when you press a shortcut. Type or say what you want, such as “click Save”,
+          Turbo Dive is a small bar that opens over any program when you press a shortcut. Drag it where you like, and pull its corner to resize it. Type or say what you want, such as “click Save”,
           “open YouTube” or “where do I change the font?”, and it shows you where to click. If you allow it, it clicks and types for you.
         </p>
         <ul className="list-disc space-y-1 pl-5 text-muted">

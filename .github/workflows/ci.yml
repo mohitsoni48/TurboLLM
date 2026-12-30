@@ -42,6 +42,11 @@ jobs:
       pr_checks: true
       macos_only: true
 
+  # Turbo Dive's own program (turbollm/dive): lint, licences, tests, and that it builds on Windows. No other job needs it.
+  dive:
+    name: Dive
+    uses: ./.github/workflows/dive-build.yml
+
   # Fast gate: the checks that need no test run.
   test:
     name: Typecheck & Lint

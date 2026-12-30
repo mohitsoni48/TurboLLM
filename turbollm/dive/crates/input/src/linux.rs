@@ -3,7 +3,9 @@
 //! Controls are told directly. Only a place in the picture is clicked with
 //! the pointer, and those events are marked as the app's own.
 
-use dive_core::{Action, DiveError, MouseButton, Permit, Result, TargetRef, WindowSnapshot};
+use dive_core::{
+    Action, DiveError, MouseButton, Permit, Result, TargetRef, UiElement, WindowSnapshot,
+};
 use dive_perception::desktop::{WindowReader, bring_to_front, front_to_back};
 use dive_safety::Hand;
 use std::sync::Arc;
@@ -28,6 +30,11 @@ pub fn can_do(action: &Action) -> bool {
             | Action::OpenSite { .. }
             | Action::SwitchWindow { .. }
     )
+}
+
+/// Keys are not sent here, so nobody needs to know.
+pub fn keyboard_in(_: &WindowReader, _: isize, _: &UiElement) -> Result<bool> {
+    Ok(false)
 }
 
 pub fn dispatch(

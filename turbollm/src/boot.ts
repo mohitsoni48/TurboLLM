@@ -7,7 +7,7 @@ import { createShellCatalog } from './code/shells/catalog'
 import { releaseAllWslScopes } from './code/shells/wsl-reaper'
 import { spawn } from 'node:child_process'
 import { serve } from '@hono/node-server'
-import { dirname, join } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import {
   type ConfigStore,
@@ -394,7 +394,8 @@ export async function bootDaemon(opts: BootOptions): Promise<BootedDaemon> {
   // Turbo Dive. Its program starts once the listener is bound (listen below), and only when it is turned on.
   if (diveSupported()) {
     deps.dive = new DiveCompanion({
-      dataDir: () => join(store.dir(), 'dive'),
+      // Absolute: the program may start in another folder, and refuses a path that depends on it.
+      dataDir: () => resolve(store.dir(), 'dive'),
       openPage: (path) => openBrowser(`${localDaemonOrigin(deps.bindHost, deps.bindPort ?? port)}${path}`),
     })
     void deps.dive.turn(isDiveEnabled(deps))

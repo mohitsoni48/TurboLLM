@@ -1,6 +1,6 @@
 import { FlaskConical, Rocket, Brain, AlarmClock, MousePointerClick, Network, Globe, Terminal } from 'lucide-react'
 import { useSandboxRuntime, useSandboxRuntimeActions, useSettings, useSysInfo } from '../../lib/queries'
-import { useDive } from '../../lib/dive-queries'
+import { useDiveInstalled } from '../../lib/dive-queries'
 import { ApiError, type SandboxRuntimeState } from '../../lib/api'
 import { isAndroidOs } from '../../lib/platform'
 import { Badge } from '../../components/ui/badge'
@@ -130,8 +130,8 @@ export function ExperimentalSection() {
   const experimental = settingsQ.data?.experimental ?? { memory: false, cloudDeploy: false, routines: false, turboLink: false, remoteAccess: false, sandbox: false, dive: false }
   const busy = save.isPending
   // Offered only where its program is, and on that computer itself. While it is on, it can always be turned off.
-  const diveInstalled = useSysInfo().data?.dive ?? false
-  const diveHere = useDive(diveInstalled).data !== undefined || experimental.dive
+  const diveInstalled = useDiveInstalled()
+  const diveHere = diveInstalled || experimental.dive
 
   const setFlag = (key: 'memory' | 'cloudDeploy' | 'routines' | 'turboLink' | 'remoteAccess' | 'sandbox' | 'dive', value: boolean) => {
     save.mutate(

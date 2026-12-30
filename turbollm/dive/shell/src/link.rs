@@ -70,6 +70,11 @@ pub fn working(app: &AppHandle, on: bool) {
     state(app);
 }
 
+/// As was last said to TurboLLM.
+pub fn is_working() -> bool {
+    WORKING.load(Ordering::SeqCst)
+}
+
 pub fn state(app: &AppHandle) {
     // The first events come before everything is in its place.
     let Some(core) = app.try_state::<std::sync::Arc<dive_app::App>>() else {

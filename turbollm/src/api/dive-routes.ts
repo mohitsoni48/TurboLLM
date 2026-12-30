@@ -1,7 +1,7 @@
 // Turbo Dive: read its state and its history, change its settings, show its bar, and tell its program which model is
 // loaded. Every one of these is for this computer alone. There is no route that gives it a task, so nobody who reaches
 // the API, an agent included, can have it click or type.
-import type { Hono, MiddlewareHandler } from 'hono'
+import type { Context, Hono, MiddlewareHandler } from 'hono'
 import type { Deps } from '../deps'
 import { isLocalRequest } from '../auth'
 import type { DiveAsk } from '../dive/companion'
@@ -19,17 +19,21 @@ export function readAsk(b: unknown): DiveAsk | null {
 }
 
 export function registerDiveRoutes(app: Hono, d: Deps): void {
+  const isFromApp = (c: Context) => ['same-origin', 'none', undefined].includes(c.req.header('sec-fetch-site'))
   const guard: MiddlewareHandler = async (c, next) => {
     if (!d.dive) return err(c, 501, 'dive_unsupported', 'Turbo Dive needs Windows.')
     if (!isLocalRequest(c, d)) return err(c, 403, 'forbidden', 'Turbo Dive can only be used on the computer it controls.')
     // Reads too: the history holds the titles of windows.
-    const site = c.req.header('sec-fetch-site')
-    if (site && site !== 'same-origin' && site !== 'none') return err(c, 403, 'forbidden', 'This must come from the TurboLLM app itself.')
+    if (!isFromApp(c)) return err(c, 403, 'forbidden', 'This must come from the TurboLLM app itself.')
     await next()
   }
   const view = () => ({ enabled: isDiveEnabled(d, true), ...d.dive!.view() })
 
   app.get('/api/v1/dive', guard, (c) => c.json(view()))
+
+  // Whether to offer it at all. Never an error, because every settings page asks. Anyone but the app on this computer
+  // hears "no": what is installed here is not theirs to know.
+  app.get('/api/v1/dive/installed', (c) => c.json({ installed: isLocalRequest(c, d) && isFromApp(c) && (d.dive?.isInstalled() ?? false) }))
 
   // Asked by the program with every request (TurboLlm in dive/crates/runtime/src/gateway.rs).
   app.get('/api/v1/dive/model', guard, (c) => {

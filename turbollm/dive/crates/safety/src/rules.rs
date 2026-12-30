@@ -2,7 +2,9 @@
 //! unless they are known to be harmless: a list of risky words can never be
 //! complete, and it says nothing about other languages.
 
-use dive_core::{Action, Key, Mode, MouseButton, Role, TargetRef, UiElement, WindowSnapshot};
+use dive_core::{
+    Action, Key, KeyCombo, Mode, MouseButton, Role, TargetRef, UiElement, WindowSnapshot,
+};
 use serde::Serialize;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -124,6 +126,10 @@ const RISKS_IN_NAMES: &[(&str, &[&str])] = &[
         "This may cost money or place an order.",
         &["order", "place your order", "get"],
     ),
+    (
+        "This opens a file, and a file can be a program.",
+        &["open file", "open the file"],
+    ),
 ];
 
 /// A control is harmless when every word of its name is one of these: it goes
@@ -131,6 +137,10 @@ const RISKS_IN_NAMES: &[(&str, &[&str])] = &[
 /// word does not belong here; the user is then asked.
 #[rustfmt::skip]
 const HARMLESS: &[&str] = &[
+    // Pages of Windows' own settings.
+    "accessibility", "accounts", "apps", "battery", "bluetooth", "devices", "display", "internet", "keyboard", "mode",
+    "mouse", "network", "night", "notifications", "personalisation", "personalization", "power", "privacy",
+    "security", "sound", "storage", "system", "taskbar", "themes", "time", "touchpad", "vpn",
     // Going places and looking at things.
     "about", "actual", "address", "all", "as", "back", "bar", "blank", "bookmarks", "by", "cancel", "close",
     "collapse", "contact", "copy", "desktop", "details", "dismiss", "doc", "document", "documents", "down",
@@ -173,25 +183,102 @@ const HARMLESS_NAMES: &[&str] = &[
     "watch later",
 ];
 
-/// What people press on a calculator.
-const SIGNS: &str = "+-\u{2212}*\u{d7}/\u{f7}=.,%()\u{221a}<>\u{ab}\u{bb}\u{2039}\u{203a}\u{2190}\u{2192}\u{2191}\u{2193}";
+/// What people press on a calculator. Elsewhere a cross deletes and a number
+/// is a price or a choice.
+const SIGNS: &str = "0123456789+-\u{2212}*\u{d7}/\u{f7}=.,%()\u{221a}<>\u{ab}\u{bb}\u{2039}\u{203a}\u{2190}\u{2192}\u{2191}\u{2193}";
 
 fn is_harmless(name: &str) -> bool {
     let words = words(name);
-    if words.is_empty() {
-        let mut signs = name.chars().filter(|c| !c.is_whitespace());
-        return signs.next().is_some_and(|c| SIGNS.contains(c)) && signs.next().is_none();
+    if HARMLESS_NAMES.contains(&words.join(" ").as_str()) {
+        return true;
     }
-    HARMLESS_NAMES.contains(&words.join(" ").as_str())
-        || words.iter().all(|w| {
+    // A price beside harmless words is still a price.
+    let plain = |c: char| {
+        c.is_alphanumeric()
+            || c.is_whitespace()
+            || (c.is_ascii_punctuation() && c != '$' && c != '%')
+            || "\u{2019}\u{2013}\u{2014}\u{2026}\u{201c}\u{201d}".contains(c)
+    };
+    name.chars().all(plain)
+        && words.iter().any(|w| HARMLESS.contains(&w.as_str()))
+        && words.iter().all(|w| {
             HARMLESS.contains(&w.as_str())
                 || w.chars().all(|c| c.is_ascii_digit())
                 || (w.len() == 1 && w.is_ascii())
         })
 }
 
+/// One key of a calculator that is there as a whole.
+fn is_calculator_key(name: &str, window: &WindowSnapshot) -> bool {
+    let has = |name: &str| {
+        window
+            .elements
+            .iter()
+            .any(|e| matches!(e.role, Role::Button | Role::Switch) && e.name.trim() == name)
+    };
+    let mut signs = name.trim().chars();
+    signs.next().is_some_and(|c| SIGNS.contains(c))
+        && signs.next().is_none()
+        && ["1", "5", "9", "="].into_iter().all(has)
+}
+
+/// Files that only show or play something. One click in a list selects them.
+const SHOWN_FILES: &[&str] = &[
+    "txt", "md", "csv", "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "odt", "ods", "png",
+    "jpg", "jpeg", "gif", "webp", "bmp", "heic", "mp3", "wav", "flac", "m4a", "mp4", "mkv", "mov",
+    "avi",
+];
+
+fn is_shown_file(name: &str) -> bool {
+    name.trim()
+        .rsplit_once('.')
+        .is_some_and(|(_, end)| SHOWN_FILES.contains(&end.to_lowercase().as_str()))
+}
+
+/// Keys that move about, or whose work can be taken back. All others ask.
+fn is_harmless_key(combo: &KeyCombo) -> bool {
+    let m = combo.modifiers;
+    let moves = matches!(
+        combo.key,
+        Key::Up
+            | Key::Down
+            | Key::Left
+            | Key::Right
+            | Key::Home
+            | Key::End
+            | Key::PageUp
+            | Key::PageDown
+            | Key::Tab
+    );
+    match (m.ctrl, m.shift, m.alt, m.win) {
+        (false, _, false, false) => {
+            moves
+                || matches!(
+                    combo.key,
+                    Key::Escape | Key::Backspace | Key::F(1 | 2 | 3 | 11)
+                )
+        }
+        (true, false, false, false) => {
+            moves || matches!(combo.key, Key::Char(c) if "ABCFILNOPSTUXYZ0+-=".contains(c))
+        }
+        (true, true, false, false) => {
+            moves || matches!(combo.key, Key::Char('N' | 'S' | 'T' | 'Z'))
+        }
+        // Back and forward, and the next window.
+        (false, _, true, false) => matches!(combo.key, Key::Left | Key::Right | Key::Tab),
+        (false, false, false, true) => {
+            moves || matches!(combo.key, Key::Char('D' | 'E' | 'I' | 'M'))
+        }
+        _ => false,
+    }
+}
+
 const ENTER: &str = "Enter may run a command or send a message here.";
 const UNKNOWN: &str = "I cannot tell what this does. Check that it is what you want.";
+const OPENS: &str = "A double click opens it, and it may be a program.";
+const PASTES: &str = "In a terminal this pastes, and what is pasted may run at once.";
+const SPACE: &str = "Space presses whatever is selected there.";
+const KEYS: &str = "I cannot tell what these keys do in this program.";
 const AGREES: &str = "This agrees to what the window asks. Read it first.";
 
 /// A button like this only means something together with the text around it.
@@ -274,21 +361,35 @@ pub fn risky(window: &WindowSnapshot) -> Vec<String> {
         .collect()
 }
 
-/// Turning something on or off, or looking at another page, can be undone.
-/// Lists carry other people's words, so only a short entry counts.
+/// Filling in a form, or looking at another page, can be undone. A switch is
+/// not here: "Follow" and "Like" are switches as well.
 fn can_be_risky(e: &UiElement) -> bool {
-    match e.role {
-        Role::Switch
-        | Role::CheckBox
-        | Role::RadioButton
-        | Role::TabItem
-        | Role::Edit
-        | Role::Document
-        | Role::ComboBox
-        | Role::Slider => false,
-        Role::ListItem | Role::TreeItem => words(&e.name).len() <= 4,
-        _ => true,
-    }
+    !matches!(
+        e.role,
+        Role::CheckBox
+            | Role::RadioButton
+            | Role::TabItem
+            | Role::Edit
+            | Role::Document
+            | Role::ComboBox
+            | Role::Slider
+    )
+}
+
+/// Whether a right click here opens a menu. In a text it may paste instead,
+/// as in some terminals.
+fn has_menu(e: &UiElement) -> bool {
+    !e.is_seen()
+        && matches!(
+            e.role,
+            Role::Button
+                | Role::Link
+                | Role::Image
+                | Role::ListItem
+                | Role::TreeItem
+                | Role::TabItem
+                | Role::MenuItem
+        )
 }
 
 fn confirm(reason: &str) -> Gate {
@@ -327,11 +428,30 @@ pub fn assess(action: &Action, window: &WindowSnapshot, request: &str, mode: Mod
         Action::Click {
             button: MouseButton::Right,
             ..
-        } => Gate::Allow,
+        } => {
+            if on.is_some_and(has_menu) {
+                Gate::Allow
+            } else {
+                confirm(PASTES)
+            }
+        }
         Action::Click {
             target: TargetRef::Point { .. },
             ..
+            // No request leads to a bare place. The agent itself plans one,
+            // on the paper in Paint, to write there.
         } => risk(request).map_or(Gate::Allow, confirm),
+        // Windows hides the ".exe" of a name, so no name is safe. In a text it
+        // only selects a word.
+        Action::Click { count, .. }
+            if *count > 1 && !on.is_some_and(|e| matches!(e.role, Role::Edit | Role::Document)) =>
+        {
+            confirm(
+                on.and_then(|e| risk_of_name(&e.name))
+                    .or_else(|| risk(request))
+                    .unwrap_or(OPENS),
+            )
+        }
         Action::Click { .. } => {
             let Some(e) = on.filter(|e| can_be_risky(e)) else {
                 return Gate::Allow;
@@ -355,8 +475,11 @@ pub fn assess(action: &Action, window: &WindowSnapshot, request: &str, mode: Mod
                     .or_else(|| risk(request))
                     .map_or(Gate::Allow, confirm);
             }
-            // Opening an entry of a list only shows it.
-            if matches!(e.role, Role::ListItem | Role::TreeItem) || is_harmless(&e.name) {
+            let in_list = matches!(e.role, Role::ListItem | Role::TreeItem);
+            if is_harmless(&e.name)
+                || is_calculator_key(&e.name, window)
+                || (in_list && is_shown_file(&e.name))
+            {
                 return Gate::Allow;
             }
             confirm(risk(request).unwrap_or(UNKNOWN))
@@ -404,13 +527,21 @@ pub fn assess(action: &Action, window: &WindowSnapshot, request: &str, mode: Mod
                         .iter()
                         .any(|e| e.is_password && e.enabled)
                         .then_some("There is a password field here, and this may send it.");
-                    around(window)
-                        .or(waiting)
-                        .or(secret)
-                        .or((combo.key == Key::Enter).then_some(ENTER))
-                        .map_or(Gate::Allow, confirm)
+                    around(window).or(waiting).or(secret).map_or_else(
+                        || {
+                            confirm(if combo.key == Key::Enter {
+                                ENTER
+                            } else {
+                                SPACE
+                            })
+                        },
+                        confirm,
+                    )
                 }
-                _ => Gate::Allow,
+                Key::Char('V') if m.ctrl && !m.alt => confirm(PASTES),
+                Key::Insert if m.shift => confirm(PASTES),
+                _ if is_harmless_key(combo) => Gate::Allow,
+                _ => confirm(KEYS),
             }
         }
         _ => Gate::Allow,
@@ -476,7 +607,7 @@ mod tests {
             &gate(&seen(Role::Image, "trash can"), &click),
             "delete"
         ));
-        assert_eq!(gate(&seen(Role::Text, "Open file"), &click), Gate::Allow);
+        assert_eq!(gate(&seen(Role::Text, "Open folder"), &click), Gate::Allow);
         assert!(asks(
             &gate(&seen(Role::Text, "Rain radar"), &click),
             "cannot tell"
@@ -525,6 +656,13 @@ mod tests {
             ("Senden", "cannot tell"),
             ("Jetzt kostenpflichtig bestellen", "cannot tell"),
             ("\u{524a}\u{9664}", "cannot tell"),
+            ("\u{d7}", "cannot tell"),
+            ("X", "cannot tell"),
+            ("7", "cannot tell"),
+            ("$4.99", "cannot tell"),
+            ("4,99", "cannot tell"),
+            ("Save now \u{20ac}20", "cannot tell"),
+            ("Open file", "program"),
             ("Launch the rockets", "cannot tell"),
             ("\u{e74d}", "cannot tell"),
             (
@@ -534,7 +672,14 @@ mod tests {
             ("Yes", "agrees"),
             ("OK", "agrees"),
         ] {
-            for role in [Role::Button, Role::MenuItem, Role::Link] {
+            for role in [
+                Role::Button,
+                Role::MenuItem,
+                Role::Link,
+                Role::ListItem,
+                Role::TreeItem,
+                Role::Switch,
+            ] {
                 assert!(
                     asks(&click(role, name), about),
                     "{name}: {:?}",
@@ -554,8 +699,6 @@ mod tests {
             "Close tab",
             "Undo",
             "Seven",
-            "7",
-            "\u{d7}",
             "Zoom in",
             "Cancel",
             "Next",
@@ -566,21 +709,69 @@ mod tests {
         for name in ["Sender", "Postpone", "Payment methods", "Binary view"] {
             assert_eq!(risk_of_name(name), None, "{name} is not called risky");
         }
-        assert_eq!(
-            click(Role::Switch, "Send diagnostic data"),
-            Gate::Allow,
-            "a switch can be turned back"
-        );
+        assert_eq!(click(Role::Switch, "Dark mode"), Gate::Allow);
+        assert!(asks(&click(Role::Switch, "Follow"), "cannot tell"));
         assert_eq!(click(Role::TabItem, "Trash"), Gate::Allow);
-        assert_eq!(
-            click(Role::ListItem, "Anna: did you delete the old photos yet?"),
-            Gate::Allow,
-            "opening a message"
-        );
+        assert_eq!(click(Role::ListItem, "Bluetooth & devices"), Gate::Allow);
+        assert_eq!(click(Role::ListItem, "holiday plan.pdf"), Gate::Allow);
+        assert!(asks(&click(Role::ListItem, "setup.exe"), "cannot tell"));
+    }
+
+    #[test]
+    fn signs_and_numbers_are_harmless_only_on_a_calculator() {
+        let keys = ["1", "5", "9", "=", "\u{d7}", "7"];
+        let gate = |role: Role, names: &[&str], id: u32| {
+            let all = names.iter().enumerate();
+            let all = all.map(|(i, n)| el(i as u32, role, n)).collect();
+            assess(
+                &Action::click(TargetRef::Element { id }),
+                &window("W", all),
+                "x",
+                Mode::DoIt,
+            )
+        };
+        // Some calculators have keys that stay down.
+        for role in [Role::Button, Role::Switch] {
+            assert_eq!(gate(role, &keys, 4), Gate::Allow);
+            assert_eq!(gate(role, &keys, 5), Gate::Allow);
+        }
+        let gate = |names, id| gate(Role::Button, names, id);
+        assert!(asks(&gate(&keys[4..], 0), "cannot tell"), "closes a chip");
         assert!(
-            asks(&click(Role::ListItem, "Delete"), "delete"),
-            "a menu made of list items"
+            asks(&gate(&["1", "5", "9", "7"], 3), "cannot tell"),
+            "a code is entered"
         );
+    }
+
+    #[test]
+    fn double_and_right_clicks_are_judged_by_what_is_there() {
+        let gate = |role, name: &str, button, count| {
+            assess(
+                &Action::Click {
+                    target: TargetRef::Element { id: 0 },
+                    button,
+                    count,
+                },
+                &window("W", vec![el(0, role, name)]),
+                "x",
+                Mode::DoIt,
+            )
+        };
+        let (left, right) = (MouseButton::Left, MouseButton::Right);
+        for name in ["setup.exe", "setup", "invoice.pdf", "Documents"] {
+            assert!(
+                asks(&gate(Role::ListItem, name, left, 2), "program"),
+                "{name}"
+            );
+        }
+        assert_eq!(gate(Role::Document, "Text", left, 2), Gate::Allow);
+        assert_eq!(gate(Role::ListItem, "setup.exe", right, 1), Gate::Allow);
+        for role in [Role::Document, Role::Edit, Role::Text, Role::Pane] {
+            assert!(
+                asks(&gate(role, "Text Area", right, 1), "pastes"),
+                "{role:?}"
+            );
+        }
     }
 
     #[test]
@@ -720,8 +911,22 @@ mod tests {
             &assess(&line("del /q *\n"), &plain, "x", Mode::DoIt),
             "Enter"
         ));
-        for k in ["Ctrl+S", "Escape", "Space", "Tab"] {
+        for k in [
+            "Ctrl+S",
+            "Escape",
+            "Tab",
+            "Shift+Tab",
+            "Ctrl+Z",
+            "PageDown",
+            "Alt+Left",
+        ] {
             assert_eq!(key(k, &plain), Gate::Allow, "{k}");
+        }
+        assert!(asks(&key("Space", &plain), "Space presses"));
+        assert!(asks(&key("Ctrl+V", &plain), "pastes"));
+        // Alt+S sends in Outlook, and F9 gets and sends.
+        for k in ["Alt+S", "Alt+Enter", "F9", "Ctrl+Shift+P", "Win+R"] {
+            assert!(matches!(key(k, &plain), Gate::Confirm { .. }), "{k}");
         }
         assert!(asks(&key("Enter", &mail), "send"));
     }

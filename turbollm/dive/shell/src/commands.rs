@@ -1,18 +1,14 @@
 //! What the pages may call. Each one passes straight on to [`dive_app::App`]
 //! or to the shell.
 
-use crate::link;
 use crate::shell::{self, Brain, core};
+use crate::{bar, link};
 use dive_app::Settings;
 use dive_app::bar::{Builtin, HELP, builtin};
 use serde::Serialize;
 use tauri::{AppHandle, Manager};
 
 type Reply<T> = Result<T, String>;
-
-fn say(e: impl std::fmt::Display) -> String {
-    e.to_string()
-}
 
 /// The model as the bar names it.
 #[derive(Serialize)]
@@ -26,6 +22,8 @@ pub struct View {
     /// `None`: none is loaded.
     model: Option<Model>,
     settings: Settings,
+    /// How wide and high the box is.
+    bar: (f64, f64),
 }
 
 #[tauri::command]
@@ -38,6 +36,7 @@ pub async fn view(app: AppHandle) -> View {
     View {
         model,
         settings: core(&app).settings(),
+        bar: bar::size(&app),
     }
 }
 
@@ -50,12 +49,6 @@ pub fn open_page(page: String) {
 #[tauri::command]
 pub fn hide_bar(app: AppHandle) {
     shell::hide_bar(&app);
-}
-
-/// Makes the bar as high as what it says.
-#[tauri::command]
-pub async fn fit_bar(app: AppHandle, height: f64) -> Reply<()> {
-    shell::fit_bar(&app, height).map_err(say)
 }
 
 /// What the bar does after something was typed.
