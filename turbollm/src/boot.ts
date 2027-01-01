@@ -51,6 +51,7 @@ import { seedDefaultModelDir } from './models/hf-cache'
 import { HashStore } from './models/hashes'
 import { configuredCtx, estimateVram } from './models/profile'
 import { getSysInfo } from './sysinfo/sysinfo'
+import { bootEnvironment } from './util/boot-env'
 import { daemonTick } from './util/daemon-ticks'
 import { ConversationStore } from './chat/db'
 import { announceChatStoreChanges } from './events/chat-store-announcer'
@@ -250,7 +251,9 @@ export async function bootDaemon(opts: BootOptions): Promise<BootedDaemon> {
     },
   })
   void androidEngineSetup
-    .then(() => seedDefaultEngines(registry, enginesDir, provision, store))
+    .then(() => bootEnvironment().engineDeclined
+      ? provision.decline()
+      : seedDefaultEngines(registry, enginesDir, provision, store))
     .then(() => registry.ensureProbed())
   const manager = new Manager(store)
   // The idle unload (Settings → Idle timeout) waits while a chat needs the model (chatTurns.holdsEngine). The engine's
@@ -369,7 +372,8 @@ export async function bootDaemon(opts: BootOptions): Promise<BootedDaemon> {
   // checker the route answers "no update" (it already did for this case). Termux is an npm
   // install and keeps it. Nor in a test daemon (checkAppUpdates false), which reaches nothing beyond loopback.
   const checkAppUpdates = opts.checkAppUpdates !== false
-  const appUpdates = packagedAndroidApp() || !checkAppUpdates ? undefined : new AppUpdateChecker(version)
+  // Nor in the Microsoft Store app: the Store updates it, often some days after the npm release.
+  const appUpdates = packagedAndroidApp() || bootEnvironment().storeApp || !checkAppUpdates ? undefined : new AppUpdateChecker(version)
   // Pluggable chat storage (spec 27 §4.5): compose the tenant-dispatching router here. A
   // misconfigured adapter must stop the daemon with a message the operator can act on —
   // never surface later as mysterious per-request failures, and never silently fall back

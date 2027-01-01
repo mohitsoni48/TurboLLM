@@ -8,7 +8,7 @@ import { beforeEach, describe, it, expect, vi } from 'vitest'
 import { EngineProvisionBanner } from './EngineProvisionBanner'
 import type { Status } from '../lib/types'
 
-const { install, backends, onboarding, trackSpy, toastError } = vi.hoisted(() => {
+const { install, backends, engines, onboarding, trackSpy, toastError } = vi.hoisted(() => {
   const idle = () => ({ mutate: vi.fn(), isPending: false })
   return {
     install: {
@@ -19,6 +19,7 @@ const { install, backends, onboarding, trackSpy, toastError } = vi.hoisted(() =>
     backends: {
       data: undefined as { recommended: string; seedBackend: string } | undefined, isFetching: false, refetch: vi.fn(),
     },
+    engines: { data: { engines: [] as unknown[] } },
     onboarding: { data: undefined as { status: string; everLoadedModel: boolean } | undefined },
     trackSpy: vi.fn(),
     toastError: vi.fn(),
@@ -28,6 +29,7 @@ const { install, backends, onboarding, trackSpy, toastError } = vi.hoisted(() =>
 vi.mock('../lib/queries', () => ({
   useBackendInstall: () => install,
   useEngineBackends: () => backends,
+  useEngines: () => engines,
 }))
 vi.mock('../lib/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../lib/api')>()),
@@ -41,6 +43,7 @@ beforeEach(() => {
   backends.data = { recommended: 'cuda', seedBackend: 'cuda' }
   backends.refetch.mockReset()
   onboarding.data = undefined
+  engines.data = { engines: [] }
   trackSpy.mockClear()
   toastError.mockClear()
 })
@@ -214,5 +217,33 @@ describe('EngineProvisionBanner — Cancel', () => {
     expect(screen.queryByRole('button', { name: /Cancel/ })).toBeNull()
     view.rerender(<EngineProvisionBanner status={running(true)} />)
     expect(screen.getByRole('button', { name: /Cancel/ })).toBeTruthy()
+  })
+})
+
+describe('EngineProvisionBanner: the user declined the first engine', () => {
+  const declined = {
+    engineProvision: { active: false, phase: 'declined', backend: '', pct: 0, error: null },
+  } as unknown as Status
+
+  it('says calmly that none is installed, and installs the one for this hardware', async () => {
+    backends.data = { recommended: 'cuda', seedBackend: 'vulkan' }
+    render(<EngineProvisionBanner status={declined} />)
+    expect(screen.getByText('No engine is installed yet. TurboLLM needs one to run a model.')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Install engine' }))
+
+    expect(install.backend.mutate.mock.calls[0][0]).toBe('vulkan')
+  })
+
+  it('is gone once dismissed, or once any engine is there', async () => {
+    const { unmount } = render(<EngineProvisionBanner status={declined} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
+    expect(screen.queryByText(/No engine is installed yet/)).toBeNull()
+    unmount()
+
+    engines.data = { engines: [{ id: 'mine' }] }
+    render(<EngineProvisionBanner status={declined} />)
+    expect(screen.queryByText(/No engine is installed yet/)).toBeNull()
   })
 })

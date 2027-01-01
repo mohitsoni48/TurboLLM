@@ -25,7 +25,7 @@ test('a lifeline and a keeper are honoured only when they name this process\'s p
   try {
     const env: NodeJS.ProcessEnv = { TURBOLLM_LIFELINE: 'stdin:4242', TURBOLLM_SUPERVISOR: 'keeper:4242', TURBOLLM_DESKTOP: '1', KEEP: 'x' }
     const { boot, logged } = take(env)
-    assert.deepEqual({ ...boot }, { stdinLifeline: true, keeperPid: 4242, desktop: true, testStallRestart: false, testSlowShutdownMs: 0 })
+    assert.deepEqual({ ...boot }, { stdinLifeline: true, keeperPid: 4242, desktop: true, storeApp: false, engineDeclined: false, testStallRestart: false, testSlowShutdownMs: 0 })
     assert.deepEqual(env, { KEEP: 'x' }, 'removed, so no child inherits them')
     assert.deepEqual(logged, [])
 
@@ -43,6 +43,21 @@ test('a lifeline and a keeper are honoured only when they name this process\'s p
     }
     assert.equal(take({ TURBOLLM_LIFELINE: 'stdin' }).boot.stdinLifeline, false, 'an unbound value is not honoured')
     assert.deepEqual(take({}).logged, [], 'nothing set: nothing to log')
+  } finally {
+    _resetBootEnvironment()
+  }
+})
+
+test('the Microsoft Store app\'s two notes are honoured only as 1, and removed', () => {
+  try {
+    const env: NodeJS.ProcessEnv = { TURBOLLM_STORE_APP: '1', TURBOLLM_ENGINE_DECLINED: '1' }
+    const { boot } = take(env)
+    assert.equal(boot.storeApp, true)
+    assert.equal(boot.engineDeclined, true)
+    assert.deepEqual(env, {}, 'removed, so no child inherits them')
+    const other = take({ TURBOLLM_STORE_APP: 'true', TURBOLLM_ENGINE_DECLINED: 'yes' }).boot
+    assert.equal(other.storeApp, false)
+    assert.equal(other.engineDeclined, false)
   } finally {
     _resetBootEnvironment()
   }

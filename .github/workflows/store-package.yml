@@ -1,0 +1,60 @@
+# Does the desktop app work as a Microsoft Store package (wrapper/electron-builder.store.cjs)? Builds it, installs it on
+# the runner and uses it (wrapper/store/test-package.ps1). Publishes and uploads nothing: submitting to the Store is
+# done by hand in Partner Center.
+name: Store package
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'wrapper/store/**'
+      - 'wrapper/store-app.js'
+      - 'wrapper/electron-builder.store.cjs'
+      - 'wrapper/build/appx/**'
+      - '.github/workflows/store-package.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: store-package-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  store-package:
+    name: Store package (windows-latest)
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: turbollm/package-lock.json
+
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install
+        working-directory: turbollm/core
+
+      - name: Install desktop wrapper dependencies
+        run: npm ci
+        working-directory: wrapper
+
+      # A CI run is not a user: nothing from it may reach the real telemetry.
+      - name: Turn telemetry off in this build
+        shell: bash
+        run: |
+          { echo "process.env.TURBOLLM_TELEMETRY = 'off'"; cat wrapper/main.js; } > main.tmp
+          mv main.tmp wrapper/main.js
+
+      # Installs the daemon's dependencies and builds the core, the daemon and the web UI first (prepare-daemon.js).
+      - name: Build the Store package
+        run: npm run package:store
+        working-directory: wrapper
+
+      - name: Install and test it
+        shell: pwsh
+        run: ./wrapper/store/test-package.ps1

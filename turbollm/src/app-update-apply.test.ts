@@ -51,6 +51,7 @@ function signals(over: Partial<InstallSignals> = {}): InstallSignals {
     androidApp: false,
     entry: '/opt/somewhere/turbollm/bin/turbollm.mjs',
     desktopEnv: false,
+    storeApp: false,
     inContainer: false,
     npmGlobalRoot: null,
     globalInstallWritable: true,
@@ -202,6 +203,14 @@ test('classifyInstall: macOS desktop users are told to download the .dmg, not th
 
   const win = classifyInstall(signals({ platform: 'win32', desktopEnv: true }))
   assert.match(win.note, /in the background/)
+})
+
+test('classifyInstall: a Microsoft Store install is updated by the Store, not by the app', () => {
+  const store = classifyInstall(signals({ platform: 'win32', desktopEnv: true, storeApp: true }))
+  assert.equal(store.method, 'electron')
+  assert.equal(store.canSelfUpdate, false)
+  assert.match(store.note, /Microsoft Store/)
+  assert.doesNotMatch(store.note, /in the background/)
 })
 
 test('classifyInstall: a container refuses and shows a rebuild command', () => {

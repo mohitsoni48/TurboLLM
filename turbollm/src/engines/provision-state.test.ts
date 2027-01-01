@@ -77,6 +77,19 @@ test('an engine that turns out to be installed clears the failure it answers, an
 
 // A backend download runs for minutes with nothing else telling an open page it moved: the state announces the
 // run's start, its end, and each progress milestone (a phase, an archive, a tenth of the download), not every chunk.
+test('a declined first engine is neither a run nor a failure, and is over once an engine is there', () => {
+  const state = new ProvisionState()
+  let settled = 0
+  state.onSettled = () => { settled++ }
+
+  state.decline()
+
+  assert.deepEqual([state.get().active, state.get().phase, state.get().error], [false, 'declined', null])
+  assert.equal(settled, 0)
+  state.clearFailureOf('cpu')
+  assert.equal(state.get().phase, 'idle')
+})
+
 test('announces status at start, at each progress milestone, and when the run settles', () => {
   const heard: string[] = []
   const state = new ProvisionState((key) => heard.push(key))

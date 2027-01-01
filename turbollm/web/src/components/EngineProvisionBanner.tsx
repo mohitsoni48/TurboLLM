@@ -3,7 +3,8 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { Download, X } from 'lucide-react'
 import type { Status } from '../lib/types'
 import { useFirstRunPending } from '../lib/onboarding/useFirstRunPending'
-import { useBackendInstall, useEngineBackends } from '../lib/queries'
+import { useBackendInstall, useEngines } from '../lib/queries'
+import { useRecommendedEngineInstall } from '../lib/useRecommendedEngineInstall'
 import { track } from '../lib/api'
 import { Button } from './ui/button'
 import { toast } from './ui/sonner'
@@ -70,10 +71,13 @@ export function EngineProvisionBanner({ status }: { status: Status | undefined }
   // new run seen starting clears it too (all an older daemon, which sends no startedAt, allows).
   const errorKey = p?.phase === 'error' ? `${p.startedAt ?? ''}\n${p.backend}\n${p.error ?? ''}` : null
   const [dismissedError, setDismissedError] = useState<string | null>(null)
+  const [noEngineDismissed, setNoEngineDismissed] = useState(false)
   useEffect(() => {
     if (p?.active) setDismissedError(null)
   }, [p?.active])
   if (!p) return null
+
+  if (p.phase === 'declined') return noEngineDismissed ? null : <NoEngineYet onDismiss={() => setNoEngineDismissed(true)} />
 
   if (p.phase === 'error') {
     if (dismissedError === errorKey) return null
@@ -84,14 +88,7 @@ export function EngineProvisionBanner({ status }: { status: Status | undefined }
       >
         <span className="flex-1">{p.error ?? 'Could not set up the default engine.'}</span>
         <FailureAction {...p} />
-        <button
-          type="button"
-          onClick={() => { track('engines', 'dismiss_engine_provision_error'); setDismissedError(errorKey) }}
-          className="grid h-6 w-6 place-items-center rounded text-muted hover:text-ink"
-          aria-label="Dismiss"
-        >
-          <X size={14} />
-        </button>
+        <DismissButton onDismiss={() => { track('engines', 'dismiss_engine_provision_error'); setDismissedError(errorKey) }} />
       </div>
     )
   }
@@ -155,20 +152,48 @@ function FailureAction({ backend, runKind }: EngineProvision) {
   return engine ? <EngineRetry engine={engine} /> : <OpenEngines />
 }
 
+/** The user declined the first engine's download (Microsoft Store app): nothing failed, so this only says what is missing.
+ *  Gone as soon as any engine is there, also one added by hand. */
+function NoEngineYet({ onDismiss }: { onDismiss: () => void }) {
+  const { data: list } = useEngines()
+  const { install, busy } = useRecommendedEngineInstall()
+  if (list && list.engines.length > 0) return null
+  return (
+    <div
+      className="flex items-center gap-3 border-b px-4 py-2 text-[13px] text-ink"
+      style={{ borderColor: 'var(--border)', background: 'var(--panel)' }}
+    >
+      <Download size={14} className="text-accent" />
+      <span className="flex-1">No engine is installed yet. TurboLLM needs one to run a model.</span>
+      <Button size="sm" variant="outline" className="h-6 px-2 text-[12px]" onClick={() => { track('engines', 'install_engine'); void install() }} disabled={busy}>
+        Install engine
+      </Button>
+      <OpenEngines />
+      <DismissButton onDismiss={onDismiss} />
+    </div>
+  )
+}
+
+function DismissButton({ onDismiss }: { onDismiss: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onDismiss}
+      className="grid h-6 w-6 place-items-center rounded text-muted hover:text-ink"
+      aria-label="Dismiss"
+    >
+      <X size={14} />
+    </button>
+  )
+}
+
 /** The failure names the last backend the first-run seed fell back to; Retry starts from the one it tries first. That
  *  build can fail its probe on this host every time, so the Engines screen, with the other backends, stays on offer. */
 function SeedActions() {
-  const install = useBackendInstall().backend
-  const backendsQ = useEngineBackends(false)
-  const retry = async () => {
-    const known = backendsQ.data ? backendsQ : await backendsQ.refetch()
-    const backend = known.data?.seedBackend
-    if (backend) install.mutate(backend, { onError: sayWhyRefused })
-    else toast.error(known.error?.message ?? 'Could not find out which engine to install. Try again.')
-  }
+  const { install, busy } = useRecommendedEngineInstall()
   return (
     <>
-      <RetryButton onRetry={() => void retry()} disabled={install.isPending || backendsQ.isFetching} />
+      <RetryButton onRetry={() => void install()} disabled={busy} />
       <OpenEngines />
     </>
   )

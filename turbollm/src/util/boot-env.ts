@@ -10,6 +10,8 @@
 //   - TURBOLLM_SUPERVISOR=keeper:<pid>: the parent is the restart keeper, which starts a fresh daemon on exit 75.
 //     Honoured only when <pid> is this process's parent.
 //   - TURBOLLM_DESKTOP=1: the desktop app supervises this daemon (it respawns it on exit 75).
+//   - TURBOLLM_STORE_APP=1: that app came from the Microsoft Store, which updates it.
+//   - TURBOLLM_ENGINE_DECLINED=1: asked by that app, the user did not want the first engine downloaded at this start.
 // A mismatch is logged and ignored. util/boot-env.test.ts checks that no other file reads these names from the
 // environment.
 //
@@ -23,6 +25,10 @@ export interface BootEnvironment {
   keeperPid: number | null
   /** The desktop app supervises this daemon (TURBOLLM_DESKTOP=1). */
   desktop: boolean
+  /** That app was installed from the Microsoft Store (TURBOLLM_STORE_APP=1). */
+  storeApp: boolean
+  /** The user declined the first engine's download at this start (TURBOLLM_ENGINE_DECLINED=1). */
+  engineDeclined: boolean
   /** Test-only (TURBOLLM_TEST_STALL_RESTART=1): a Settings restart's teardown never settles, so the restart's 14 s
    *  watchdog finishes it. */
   testStallRestart: boolean
@@ -31,7 +37,9 @@ export interface BootEnvironment {
   testSlowShutdownMs: number
 }
 
-export const BOOT_ENV_NAMES = ['TURBOLLM_LIFELINE', 'TURBOLLM_SUPERVISOR', 'TURBOLLM_DESKTOP'] as const
+export const BOOT_ENV_NAMES = [
+  'TURBOLLM_LIFELINE', 'TURBOLLM_SUPERVISOR', 'TURBOLLM_DESKTOP', 'TURBOLLM_STORE_APP', 'TURBOLLM_ENGINE_DECLINED',
+] as const
 
 let taken: BootEnvironment | null = null
 
@@ -51,6 +59,8 @@ export function takeBootEnvironment(env: NodeJS.ProcessEnv = process.env, ppid: 
   const lifeline = env.TURBOLLM_LIFELINE
   const supervisor = env.TURBOLLM_SUPERVISOR
   const desktop = env.TURBOLLM_DESKTOP
+  const storeApp = env.TURBOLLM_STORE_APP
+  const engineDeclined = env.TURBOLLM_ENGINE_DECLINED
   for (const name of BOOT_ENV_NAMES) delete env[name]
   const keeper = boundToParent('TURBOLLM_SUPERVISOR', supervisor, 'keeper', ppid, log)
   const slow = Number(env.TURBOLLM_TEST_SLOW_SHUTDOWN_MS)
@@ -59,6 +69,8 @@ export function takeBootEnvironment(env: NodeJS.ProcessEnv = process.env, ppid: 
     keeperPid: keeper ? ppid : null,
     // Strict '1': supervision is a promise the parent makes, never something inferred.
     desktop: desktop === '1',
+    storeApp: storeApp === '1',
+    engineDeclined: engineDeclined === '1',
     testStallRestart: env.TURBOLLM_TEST_STALL_RESTART === '1',
     testSlowShutdownMs: Number.isFinite(slow) && slow > 0 ? slow : 0,
   }
