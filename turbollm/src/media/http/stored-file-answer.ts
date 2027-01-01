@@ -96,7 +96,8 @@ function validatorOf(item: Pick<MediaItem, 'id'>): string {
 
 /** `body` passed through unchanged, calling `delivered` just before the chunk that completes its `length` bytes is
  *  handed on; a reader that cancels earlier (a dropped connection) never calls it. Noted any later, a client that
- *  already had every byte could use a single-use address again. A body that ends short of `length` calls it at its end. */
+ *  already had every byte could use a single-use address again. Nothing is read before it is asked for, so a HEAD
+ *  request spends nothing. */
 export function onLastByte(body: ReadableStream<Uint8Array>, length: number, delivered: () => void): ReadableStream<Uint8Array> {
   const reader = body.getReader()
   let left = length
@@ -110,7 +111,8 @@ export function onLastByte(body: ReadableStream<Uint8Array>, length: number, del
     async pull(controller) {
       const next = await reader.read()
       if (next.done) {
-        note()
+        // A cancel also ends a read in flight as done: only a body that gave every byte counts as delivered.
+        if (left <= 0) note()
         controller.close()
         return
       }
@@ -121,5 +123,5 @@ export function onLastByte(body: ReadableStream<Uint8Array>, length: number, del
     cancel(reason) {
       return reader.cancel(reason)
     },
-  })
+  }, { highWaterMark: 0 })
 }

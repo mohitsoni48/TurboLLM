@@ -31,3 +31,18 @@ test('a reader that cancels before the last chunk spends nothing; an empty body 
   assert.equal((await onLastByte(chunks(), 0, () => { spent++ }).getReader().read()).done, true)
   assert.equal(spent, 1)
 })
+
+test('a cancel during a read in flight spends nothing, and nothing is read before it is asked for', async () => {
+  let spent = 0
+  let pulls = 0
+  const stuck = new ReadableStream<Uint8Array>({ pull: () => { pulls++; return new Promise(() => {}) } }, { highWaterMark: 0 })
+  const body = onLastByte(stuck, 4, () => { spent++ })
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(pulls, 0)
+  const reader = body.getReader()
+  const read = reader.read()
+  await new Promise((resolve) => setImmediate(resolve))
+  await reader.cancel()
+  await read
+  assert.equal(spent, 0)
+})

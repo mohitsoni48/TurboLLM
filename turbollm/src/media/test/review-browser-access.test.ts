@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict'
 import { request } from 'node:http'
 import { type TestContext, test } from 'node:test'
+import { hashKey } from '../../auth'
 import { bootMediaDaemon } from './test-support/media-daemon'
 
 async function boot(t: TestContext): Promise<string> {
@@ -46,4 +47,21 @@ test('a keyless caller that is not this machine may not change workflows or mode
     assert.match(answer.body, /api_key_required/, `${method} ${path}`)
   }
   assert.equal((await send(origin, 'POST', `${base}/recheck`)).status, 202, 'this machine still may')
+})
+
+test('a linked device’s key that may only generate media may not change workflows or model files', async (t) => {
+  const token = 'tllm-review-linked-device'
+  const daemon = await bootMediaDaemon({
+    configure: (c) => {
+      c.daemon.requireApiKey = false
+      c.daemon.lanBind = true
+      c.apiKeys.push({ id: 'k1', name: 'phone', hash: hashKey(token), prefix: 'tllm-rev', createdAt: new Date(0).toISOString(), lastUsedAt: null, grant: { capabilities: ['media:generate'] } })
+    },
+  })
+  t.after(() => daemon.stop())
+  const headers = { host: 'turbollm.other.example', authorization: `Bearer ${token}` }
+  const base = '/api/v1/media-generation/workflows'
+  for (const [method, path] of [['POST', `${base}/imports`], ['DELETE', `${base}/workflows/w1`], ['POST', `${base}/models/text_to_image/removal`]]) {
+    assert.equal((await send(daemon.origin, method, path, headers)).status, 403, `${method} ${path}`)
+  }
 })

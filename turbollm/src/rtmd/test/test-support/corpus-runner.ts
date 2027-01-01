@@ -63,7 +63,7 @@ export interface ReplayResult {
 }
 
 /** Cases whose recorded answer describes the machine it was recorded on (the installed shells), a Mac. */
-const RECORDED_MAC_ONLY = new Set(['cd-shells'])
+const RECORDED_MAC_ONLY = new Set(['cd-shells', 'cd-agents'])
 const replaysHere = (definition: CaseDefinition): boolean => process.platform === 'darwin' || !RECORDED_MAC_ONLY.has(definition.id)
 
 /** Replays corpus `name`: each case's recorded and replayed answers and the judge's verdict (null when not recorded). */

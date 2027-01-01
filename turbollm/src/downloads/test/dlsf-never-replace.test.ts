@@ -21,7 +21,7 @@ const REPOS = ['owner/repo', 'owner/repo2', 'owner/repo3']
 const urlOf = (repo: string) => `https://huggingface.co/${repo}/resolve/main/model.gguf`
 /** Every call that could take the destination name: a rename or link onto it, or an exclusive create of it. */
 const NAME_TAKING: readonly FsMethod[] = [...CALL_KINDS.rename, ...CALL_KINDS.link, ...CALL_KINDS.copy]
-const LINK_FAILURES = ['EPERM', 'EACCES', 'ENOTSUP', 'ENOSYS']
+const LINK_FAILURES = ['EPERM', 'EACCES', 'EISDIR', 'ENOTSUP', 'ENOSYS']
 
 function neverReplaceRig(t: TestContext, holdAt?: number[]): DownloadRig {
   const rig = new DownloadRig(t, { repos: Object.fromEntries(REPOS.map((repo) => [repo, [{ rfilename: 'model.gguf', bytes: SOURCE }]])) })

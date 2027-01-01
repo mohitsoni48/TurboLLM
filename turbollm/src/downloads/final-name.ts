@@ -9,9 +9,10 @@ import { closeSync, linkSync, openSync, renameSync, statSync, unlinkSync } from 
 /** What taking the name found: `taken`, or `occupied` by a file that is not the download's own. */
 export type FinalName = 'taken' | 'occupied'
 
-/** Errors of a hard link a volume without them answers. Android answers EACCES: its security policy forbids an app a
- *  hard link even in its own folder. A folder that may not be written at all still fails, at the exclusive create. */
-const NO_HARD_LINKS = new Set(['EPERM', 'EACCES', 'ENOTSUP', 'EOPNOTSUPP', 'ENOSYS'])
+/** Errors of a hard link that say something about the paths. Any other reads as "no hard links here": volumes and
+ *  systems disagree on the code (EPERM, ENOTSUP; Android EACCES; Windows on exFAT EISDIR). A folder that may not be
+ *  written at all still fails, at the exclusive create. */
+const NOT_ABOUT_LINKS = new Set(['EEXIST', 'ENOENT'])
 
 export function takeFinalName(part: string, dest: string): FinalName {
   try {
@@ -19,7 +20,7 @@ export function takeFinalName(part: string, dest: string): FinalName {
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code
     if (code === 'EEXIST') return sameFile(part, dest) ? dropPartName(part) : 'occupied'
-    if (code !== undefined && NO_HARD_LINKS.has(code)) return takeWithPlaceholder(part, dest)
+    if (code !== undefined && !NOT_ABOUT_LINKS.has(code)) return takeWithPlaceholder(part, dest)
     throw error
   }
   return dropPartName(part)
