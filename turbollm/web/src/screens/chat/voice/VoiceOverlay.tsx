@@ -5,6 +5,7 @@
 // It reads the voice view (lib/voice/voice-view.ts) and nothing else: captions and states change it without the chat
 // screen re-rendering. Collapse asks the screen for the pill above the composer.
 import { Mic, Minimize2, PhoneOff, Square } from 'lucide-react'
+import { useCallback, useRef } from 'react'
 import { Button } from '../../../components/ui/button'
 import { replyIsRunning } from '../../../lib/voice/conversation-mode'
 import type { TtsEnvelope } from '../../../lib/voice/tts-envelope'
@@ -36,12 +37,21 @@ const GLOW_STYLE = {
 
 export function VoiceOverlay({ onCollapse, onStopReply, onEnd, onResume, level, envelope }: VoiceOverlayProps) {
   const view = useVoiceView()
+  const collapse = useRef<HTMLButtonElement>(null)
+  // Stop and Resume can disappear while the overlay stays open. Move focus
+  // before removal, but only if the keyboard user was on that control.
+  const keepFocus = useCallback((button: HTMLButtonElement | null) => {
+    if (!button) return
+    return () => {
+      if (button === button.ownerDocument.activeElement) collapse.current?.focus({ preventScroll: true })
+    }
+  }, [])
 
   return (
     <section aria-label="Voice conversation" data-voice-surface="overlay" className="absolute inset-0 z-20 flex flex-col" style={LAYER_STYLE}>
       <div aria-hidden className="pointer-events-none absolute inset-0" style={GLOW_STYLE} />
       <div className="relative flex justify-end p-2">
-        <Button variant="ghost" size="iconSm" data-voice-surface-toggle aria-label="Collapse the voice view" title="Collapse" onClick={onCollapse}>
+        <Button ref={collapse} variant="ghost" size="iconSm" data-voice-surface-toggle aria-label="Collapse the voice view" title="Collapse" onClick={onCollapse}>
           <Minimize2 size={16} />
         </Button>
       </div>
@@ -50,7 +60,7 @@ export function VoiceOverlay({ onCollapse, onStopReply, onEnd, onResume, level, 
         <StateLine label={view.label} notice={view.notice} />
         <VoiceCaptions user={view.userCaption} assistant={view.assistantCaption} />
       </div>
-      <Controls view={view} onStopReply={onStopReply} onEnd={onEnd} onResume={onResume} />
+      <Controls view={view} keepFocus={keepFocus} onStopReply={onStopReply} onEnd={onEnd} onResume={onResume} />
     </section>
   )
 }
@@ -79,17 +89,22 @@ function labelColour(label: VoiceLabel): string {
   return ROLE_COLOUR[labelRole(label)]
 }
 
-function Controls({ view, onStopReply, onEnd, onResume }: { view: VoiceView } & Pick<VoiceOverlayProps, 'onStopReply' | 'onEnd' | 'onResume'>) {
+type ControlsProps = Pick<VoiceOverlayProps, 'onStopReply' | 'onEnd' | 'onResume'> & {
+  view: VoiceView
+  keepFocus: React.RefCallback<HTMLButtonElement>
+}
+
+function Controls({ view, keepFocus, onStopReply, onEnd, onResume }: ControlsProps) {
   const replyRuns = replyIsRunning(view.phase)
   return (
     <div className="relative flex flex-wrap items-center justify-center gap-2 px-4 pb-5 pt-2">
       {replyRuns && (
-        <Button variant="outline" onClick={onStopReply} title="Stop the reply">
+        <Button ref={keepFocus} variant="outline" onClick={onStopReply} title="Stop the reply">
           <Square size={14} /> Stop
         </Button>
       )}
       {view.phase === 'idle' && (
-        <Button onClick={onResume} title="Listen again">
+        <Button ref={keepFocus} onClick={onResume} title="Listen again">
           <Mic size={14} /> Resume
         </Button>
       )}
