@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test'
 import { DOWNLOAD_ID, REPO, REPO_FILE, mockDownloads } from './fixtures/downloads-mocks'
 import { modelEntry } from './fixtures/models-mocks'
 
-// Models → Discover in a real browser: a model file is downloaded, paused and resumed. The Vitest suites for the
+// Models → Discover in a real browser: a model file is downloaded, paused, resumed and discarded. The Vitest suites for the
 // Downloads panel and the repo details replace the query hooks, so the path from the click, through the requests
 // and the repeated reads of the list, to what the row says is only exercised here.
 
@@ -28,6 +28,9 @@ test.describe('Model downloads', () => {
 
     downloads.finish()
     await expect(row).toContainText('added to library')
+    // The repo is still open, and now offers the file it has instead of a second download.
+    await expect(page.getByRole('button', { name: 'Load', exact: true })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Download', exact: true })).toBeHidden()
     await page.getByRole('button', { name: 'Library (2)' }).click()
     await expect(page.getByText(SMOL.name, { exact: true })).toBeVisible()
     expect(downloads.writes).toEqual(['POST /api/v1/downloads'])
@@ -59,5 +62,53 @@ test.describe('Model downloads', () => {
       `POST /api/v1/downloads/${DOWNLOAD_ID}/pause`,
       `POST /api/v1/downloads/${DOWNLOAD_ID}/resume`,
     ])
+  })
+
+  test('discarding a large partial download asks first: "Keep it" changes nothing, "Discard" removes it', async ({ page }) => {
+    const downloads = await mockDownloads(page, { received: 55_200_000 })
+    await page.goto('/models')
+    await page.getByRole('button', { name: 'Discover', exact: true }).click()
+
+    const row = page.getByTestId(`download-row-${DOWNLOAD_ID}`)
+    const discard = row.getByRole('button', { name: 'Discard' })
+    const question = page.getByRole('alertdialog', { name: 'Discard this download?' })
+    await row.getByRole('button', { name: 'Pause' }).click()
+    await discard.click()
+    await expect(question).toContainText('the 55 MB downloaded so far will be deleted')
+
+    await question.getByRole('button', { name: 'Keep it' }).click()
+    await expect(question).toBeHidden()
+    await expect(row).toContainText('Paused · 55 MB of 138 MB')
+    expect(downloads.writes).toEqual([`POST /api/v1/downloads/${DOWNLOAD_ID}/pause`])
+
+    await discard.click()
+    await question.getByRole('button', { name: 'Discard' }).click()
+    await expect(row).toBeHidden()
+    expect(downloads.writes).toEqual([
+      `POST /api/v1/downloads/${DOWNLOAD_ID}/pause`,
+      `DELETE /api/v1/downloads/${DOWNLOAD_ID}`,
+    ])
+  })
+
+  test('a failed download says why, and Resume goes on from what it has', async ({ page }) => {
+    const downloads = await mockDownloads(page, { received: 55_200_000 })
+    await page.goto('/models')
+    await page.getByRole('button', { name: 'Discover', exact: true }).click()
+
+    const row = page.getByTestId(`download-row-${DOWNLOAD_ID}`)
+    const reason = 'huggingface.co closed the connection before the whole file arrived.'
+    await expect(row).toContainText('40% · 55 MB of 138 MB')
+    downloads.fail(reason)
+    await expect(row).toContainText(reason)
+
+    await row.getByRole('button', { name: 'Resume' }).click()
+    await expect(row).toContainText('Queued…')
+    await expect(row).not.toContainText(reason)
+
+    downloads.receive(82_800_000)
+    await expect(row).toContainText('60% · 83 MB of 138 MB')
+    downloads.finish()
+    await expect(row).toContainText('added to library')
+    expect(downloads.writes).toEqual([`POST /api/v1/downloads/${DOWNLOAD_ID}/resume`])
   })
 })

@@ -29,7 +29,9 @@ export interface Downloads {
   readonly startBody: unknown
   /** The transfer goes on (or a queued one starts) and has `received` bytes. */
   receive(received: number): void
-  /** The transfer ends: the row is done, and the models list has the file. */
+  /** The transfer breaks off: the row says why, and keeps what it has. */
+  fail(reason: string): void
+  /** The transfer ends and the rescan after it: the row is done, and the models list and the repo have the file. */
   finish(): void
 }
 
@@ -37,9 +39,10 @@ export interface Downloads {
  *  download already running at that many bytes; without it there is none until the page asks for one.
  *  `library` is what the models list holds, and `added` what a finished download adds to it.
  *
- *  No events are sent. The daemon announces a start, a pause, a resume and the end, but not the progress in
- *  between: that the page sees on its next read of the list, which it repeats while a row is queued or
- *  downloading. Call before `page.goto(...)`. */
+ *  The page gets no events: the daemon's stream is cut off, or a real download there would make the page read the
+ *  list again. The daemon announces a start, a pause, a resume and the end, but not the progress in between: that
+ *  the page sees on its next read of the list, which it repeats while a row is queued or downloading. Call before
+ *  `page.goto(...)`. */
 export async function mockDownloads(
   page: Page,
   { received, library = [], added }: { received?: number; library?: ModelEntry[]; added?: ModelEntry } = {},
@@ -52,6 +55,7 @@ export async function mockDownloads(
     return row
   }
 
+  await page.route('**/api/v1/events', (route) => route.abort())
   await page.route('**/api/v1/hf/search?*', (route) => {
     const found: HfSearchRows = {
       results: [{ repo: REPO, downloads: 1000, likes: 10, updatedAt: '2026-07-24T10:00:00.000Z', gated: false, tags: ['gguf'], localCount: 0 }],
@@ -59,7 +63,9 @@ export async function mockDownloads(
     return route.fulfill({ json: found })
   })
   await page.route(`**/api/v1/hf/models/${REPO}`, (route) => {
-    const detail: HfRepoDetail = { repo: REPO, gated: false, license: 'apache-2.0', downloads: 1000, likes: 10, card: '', files: [REPO_FILE] }
+    const local = row?.status === 'done' ? added : undefined
+    const file: HfRepoFile = { ...REPO_FILE, downloaded: !!local, localKey: local?.key ?? null }
+    const detail: HfRepoDetail = { repo: REPO, gated: false, license: 'apache-2.0', downloads: 1000, likes: 10, card: '', files: [file] }
     return route.fulfill({ json: detail })
   })
   await page.route('**/api/v1/models', (route) => {
@@ -91,7 +97,11 @@ export async function mockDownloads(
       }
       if (path === `/api/v1/downloads/${DOWNLOAD_ID}/resume`) {
         // Queued first: the daemon reads the part it already has before it asks for the rest.
-        row = { ...current(), status: 'queued' }
+        row = { ...current(), status: 'queued', error: null }
+        return route.fulfill({ json: { ok: true } })
+      }
+      if (path === `/api/v1/downloads/${DOWNLOAD_ID}` && request.method() === 'DELETE') {
+        row = undefined
         return route.fulfill({ json: { ok: true } })
       }
       return route.fulfill({ status: 404, json: { error: { code: 'no_such_download', message: 'No download with that id.' } } })
@@ -102,6 +112,7 @@ export async function mockDownloads(
     writes,
     get startBody() { return startBody },
     receive(bytes) { row = { ...current(), status: 'downloading', received: bytes, bytesPerSec: 4_700_000 } },
+    fail(reason) { row = { ...current(), status: 'error', error: reason, bytesPerSec: 0 } },
     finish() {
       row = { ...current(), status: 'done', received: REPO_FILE.sizeBytes, bytesPerSec: 0, finishedAt: '2026-07-24T10:00:09.000Z' }
     },
