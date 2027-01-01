@@ -204,7 +204,7 @@ export async function executeToolCallWithApproval(params: {
       if (ran.notKept?.length) notKept = ran.notKept
     } else {
       const call: ToolCall = { id, name, args }
-      result = await tools.executeTool(call, params.isCodeAuthorized ?? false, { refuseMcp: params.refuseMcp, refuseMcpAgentsAndRoutines: params.refuseMcpAgentsAndRoutines })
+      result = await tools.executeTool(call, params.isCodeAuthorized ?? false, { refuseMcp: params.refuseMcp, refuseMcpAgentsAndRoutines: params.refuseMcpAgentsAndRoutines, signal })
     }
   } catch (e) {
     error = (e as Error).message

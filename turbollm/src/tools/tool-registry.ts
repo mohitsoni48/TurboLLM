@@ -7,6 +7,7 @@ import {
 } from './builtin'
 import { searchConfigured } from './search-providers'
 import { createMcpClient, type IMcpClient } from './mcp-client'
+import { isBlueMoon } from './bluemoon-client'
 import {
   CREATE_ROUTINE_TOOL, LIST_ROUTINES_TOOL, UPDATE_ROUTINE_TOOL, DELETE_ROUTINE_TOOL, RUN_ROUTINE_NOW_TOOL,
   execCreateRoutine, execListRoutines, execUpdateRoutine, execDeleteRoutine, execRunRoutineNow,
@@ -44,6 +45,9 @@ const REMOTE_GRANT_AGENTS_MESSAGE = 'This access token is not allowed to create 
  *  `refuseMcp`), worded like the MCP server routes' own refusal of the same callers. */
 export const MCP_TOOLS_REFUSED_MESSAGE = 'Using an MCP server tool requires a valid API key from a non-host device.'
 
+/** The refusal of a computer-use tool to a routine or an External Chat API run (IMcpClient.attendedOnly). */
+export const ATTENDED_ONLY_MESSAGE = 'Computer use needs a person at this computer. It does not run in a routine or through the External Chat API.'
+
 /** Is this an MCP server's tool (`mcp__{serverId}__{toolName}`, see buildToolDefinitions)? No
  *  built-in tool name starts with `mcp__`. */
 export function isMcpToolName(name: string): boolean {
@@ -68,7 +72,9 @@ export const MCP_ROUTINE_REFUSED_MESSAGE = 'A routine whose agent uses an MCP se
 
 /** Everything a live MCP client is built from — a change to any of it needs a new client. */
 function mcpFingerprint(srv: McpServer): string {
-  return JSON.stringify([srv.name, srv.transport, srv.command, srv.args, srv.env, srv.url, srv.apiKey])
+  // Blue Moon reads the daemon's model address at start, so a new address needs a new process.
+  const host = srv.command && isBlueMoon(srv.command, srv.args) ? process.env.BLUEMOON_HOST_MODEL_URL : undefined
+  return JSON.stringify([srv.name, srv.transport, srv.command, srv.args, srv.env, srv.url, srv.apiKey, host])
 }
 
 export class ToolRegistry {
@@ -287,7 +293,7 @@ export class ToolRegistry {
    *  `refuseMcp` covers. Without it such a caller's routine on a plain agent listing
    *  update_routine and run_routine_now rewrote the owner's MCP routine's prompt and fired it.
    *  An External Chat API tenant's run sets it too (ext/generation.ts), for the same rewrite. */
-  async executeTool(call: ToolCall, isCodeAuthorized = false, opts: { refuseMcp?: boolean; refuseMcpAgentsAndRoutines?: boolean } = {}): Promise<string> {
+    async executeTool(call: ToolCall, isCodeAuthorized = false, opts: { refuseMcp?: boolean; refuseMcpAgentsAndRoutines?: boolean; signal?: AbortSignal } = {}): Promise<string> {
     const name = call.name
     const args = call.args
     const refuseMcpAgentsAndRoutines = !!(opts.refuseMcp || opts.refuseMcpAgentsAndRoutines)
@@ -404,7 +410,8 @@ export class ToolRegistry {
         if (id.replace(/-/g, '_') === mcpMatch[1]) { client = c; break }
       }
       if (!client) return `Error: MCP server "${mcpMatch[1].replace(/_/g, '-')}" not connected.`
-      return client.callTool(toolName, args)
+            if (client.attendedOnly && refuseMcpAgentsAndRoutines) return `Error: ${ATTENDED_ONLY_MESSAGE}`
+      return client.callTool(toolName, args, opts.signal)
     }
 
     return `Error: unknown tool "${name}"`

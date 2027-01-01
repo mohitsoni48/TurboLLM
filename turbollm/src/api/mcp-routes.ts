@@ -5,6 +5,7 @@ import { homedir } from 'node:os'
 import type { McpServer } from '../config/config'
 import type { Deps } from '../deps'
 import { isLocalOrAuthenticated } from '../auth'
+import { blueMoonFound, isBlueMoon } from '../tools/bluemoon-client'
 import { err, body, stringFieldRefusal, stringFieldRefusalNoNull } from './http'
 
 /** MCP server management (v0.7.0). */
@@ -25,6 +26,11 @@ export function registerMcpRoutes(app: Hono, d: Deps): void {
     if (transport === 'stdio' && !b.command?.trim()) return err(c, 400, 'invalid_config_value', 'command is required for stdio transport.')
     if (transport === 'sse' && !b.url?.trim()) return err(c, 400, 'invalid_config_value', 'url is required for sse transport.')
     if (transport === 'sse' && !/^https?:\/\//i.test(b.url ?? '')) return err(c, 400, 'invalid_config_value', 'url must be an http(s):// address.')
+    // Elsewhere the server would be saved and then stay silent, with no tools and no reason.
+    if (transport === 'stdio' && isBlueMoon(b.command!.trim(), b.args ?? []) && process.platform !== 'win32')
+      return err(c, 400, 'invalid_config_value', 'Blue Moon (computer use) runs on Windows only.')
+    if (transport === 'stdio' && isBlueMoon(b.command!.trim(), b.args ?? []) && !blueMoonFound(b.command!.trim()))
+      return err(c, 400, 'invalid_config_value', 'Blue Moon is not installed. Get it from https://github.com/vaibhav4046/bluemoon and add it again.')
     const { randomUUID } = await import('node:crypto')
     const server: McpServer = {
       id: randomUUID(),
