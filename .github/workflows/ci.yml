@@ -151,9 +151,9 @@ jobs:
           [ -n "$files" ] || { echo "empty shard $SHARD"; exit 1; }
           # cli.keeper.test.ts boots real daemons in a pty and takes minutes as a whole: its file gets the long timeout
           # (as in the process-tether job), every other file the short one. gguf.parity.test.ts compares 25,000 mutated
-          # headers and names against the native core: 41 s on a good runner against the 60 s limit, so it is slow too. So are
-          # media's 35 s held streams, its 200-sequence reload run and its delete vectors: each file takes over 60 s.
-          SLOW='^src/(cli\.keeper|native/gguf\.parity|media/api/test/held-streams|media/test/gpu-reload-never-dropped|media/test/integrity/msti-delete-vectors|media/test/store-register|media/test/characterisation/msti-char-(delete|store))\.test\.ts$'
+          # headers and names against the native core: 41 s on a good runner against the 60 s limit, so it is slow too. So is
+          # every media test file: they boot real daemons, and on a CI runner many take over 60 s as a whole.
+          SLOW='^src/(cli\.keeper|native/gguf\.parity|media/.*)\.test\.ts$'
           slow=$(printf '%s\n' $files | grep -E "$SLOW" || true)
           fast=$(printf '%s\n' $files | grep -v -E "$SLOW")
           # The second reporter names each failed test in an annotation, readable on the run page without the log.
@@ -197,13 +197,13 @@ jobs:
       # The limit also covers each file as a whole: auth.lanauth-composed alone took 35 to 54 s here on passing runs,
       # and over 60 s on a slow runner.
       - name: Unit tests (Windows smoke)
-        run: npx tsx --test --test-timeout=180000 "src/tools/*.test.ts" src/auth.lanauth-composed.test.ts src/test-support/test-shards.test.ts src/code/shells/launch-powershell.test.ts
+        run: npx tsx --test --test-reporter=tap --test-reporter-destination=stdout --test-reporter=./src/test-support/github-annotations.mjs --test-reporter-destination=stdout --test-timeout=180000 "src/tools/*.test.ts" src/auth.lanauth-composed.test.ts src/test-support/test-shards.test.ts src/code/shells/launch-powershell.test.ts
         working-directory: turbollm
 
       # git-actions.test.ts as a whole has known Windows failures (above), but its scaled-down commit-everything case
       # is meant to run here: the full 14,000-file case skips on a hosted Windows runner, as it takes minutes there.
       - name: Git commit-everything, scaled down
-        run: npx tsx --test --test-timeout=300000 --test-name-pattern="scaled down" src/code/git-actions.test.ts
+        run: npx tsx --test --test-reporter=tap --test-reporter-destination=stdout --test-reporter=./src/test-support/github-annotations.mjs --test-reporter-destination=stdout --test-timeout=300000 --test-name-pattern="scaled down" src/code/git-actions.test.ts
         working-directory: turbollm
 
   web:

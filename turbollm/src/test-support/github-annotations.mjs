@@ -11,7 +11,7 @@ export default async function* githubAnnotations(source) {
     if (event.type !== 'test:fail' || event.data.todo !== undefined) continue
     const { name, file, line, details } = event.data
     if (details?.error?.failureType === 'subtestsFailed') continue
-    const at = file ? `file=${escapeProperty(relative(process.env.GITHUB_WORKSPACE ?? process.cwd(), file))},line=${line ?? 1},` : ''
+    const at = file ? `file=${escapeProperty(relative(process.env.GITHUB_WORKSPACE ?? process.cwd(), file).replaceAll('\\', '/'))},line=${line ?? 1},` : ''
     const reason = details?.error?.cause?.message ?? details?.error?.message ?? 'failed'
     yield `::error ${at}title=${escapeProperty(name.slice(0, 120))}::${escape(String(reason).slice(0, 600))}\n`
   }
