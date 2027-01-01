@@ -4,7 +4,7 @@ import { tetheredExecFile } from '../util/tether'
 import { closeSync, existsSync, openSync, readSync, statSync } from 'node:fs'
 import { dirname } from 'node:path'
 import type { FlagInfo } from '../config/config'
-import { describeHostProblem, diagnoseEngineDir, distroFamily, mergeDiagnoses, parseLoaderOutput, readOsRelease, type HostDiagnosis } from './host-deps'
+import { binaryNeedsGlibcHere, describeHostProblem, diagnoseEngineDir, distroFamily, mergeDiagnoses, parseLoaderOutput, readOsRelease, type HostDiagnosis } from './host-deps'
 import { nativeEngineEnv } from './native-env'
 
 /** Every binary this module probes is a native engine (llama.cpp/koboldcpp/llamafile and their
@@ -30,8 +30,9 @@ export class ProbeError extends Error {
   constructor(
     public code: string,
     msg: string,
-    /** What the host lacks, for `probe_missing_library` and `probe_host_too_old` (host-deps.ts): kept as data so a
-     *  caller can act on it (the seed stops a fallback chain no build can survive) without re-reading the message. */
+    /** What the host lacks, for `probe_missing_library`, `probe_host_too_old` and `probe_needs_glibc` (host-deps.ts):
+     *  kept as data so a caller can act on it (the seed stops a fallback chain no build can survive) without re-reading
+     *  the message. */
     public details?: HostDiagnosis,
   ) {
     super(msg)
@@ -140,6 +141,12 @@ export async function probe(bin: string): Promise<ProbeResult> {
     // The dynamic loader refused to start it (a library this system lacks, or a glibc too old for the build): say what
     // is missing and how to install it, for every file in the build at once (host-deps.ts), instead of the loader's
     // last line. The codes keep the `probe_` prefix release-install.ts passes through as they are.
+    // A glibc build on an Alpine host: without gcompat the loader is missing, so the exec fails ("... not found"); with
+    // it, the loader names libraries whose install would not help. Say so instead of either.
+    if (binaryNeedsGlibcHere(bin)) {
+      const d: HostDiagnosis = { missingLibraries: [], tooOld: [], needsGlibc: true }
+      throw new ProbeError('probe_needs_glibc', describeHostProblem(d, null), d)
+    }
     const loader = process.platform === 'linux' ? parseLoaderOutput(v.out + '\n' + h.out) : null
     if (loader) {
       const d = mergeDiagnoses(loader, await diagnoseEngineDir(bin))

@@ -10,9 +10,9 @@
 // and, where `ldd` exists, asks it about the binary AND every shared library beside it (llama.cpp loads its CPU and GPU
 // backends with dlopen after starting, so their needs never appear in the binary's own failure), so every problem is
 // reported at once, with the install command for this distribution.
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { tetheredExecFile } from '../util/tether'
+import { isMusl, tetheredExecFile } from '../util/tether'
 import { nativeEngineEnv } from './native-env'
 // Root needs no `sudo`, and a plain `ubuntu` container, which runs as root, has none.
 import { runningAsRoot } from './build-prereqs'
@@ -22,6 +22,9 @@ export interface HostDiagnosis {
   missingLibraries: string[]
   /** Library versions this host is too old for (e.g. `GLIBC_2.34`, `GLIBCXX_3.4.30`), first-seen order, no repeats. */
   tooOld: string[]
+  /** The binary is built for glibc and this host's C library is musl (Alpine): no package makes it run, gcompat
+   *  included, so the libraries above are not worth installing. Absent when false. */
+  needsGlibc?: true
 }
 
 const LIB = '([A-Za-z0-9_.+-]+\\.so(?:\\.[0-9]+)*)'
@@ -52,7 +55,70 @@ export function mergeDiagnoses(a: HostDiagnosis, b: HostDiagnosis | null): HostD
   return {
     missingLibraries: [...new Set([...a.missingLibraries, ...b.missingLibraries])],
     tooOld: [...new Set([...a.tooOld, ...b.tooOld])],
+    ...(a.needsGlibc || b.needsGlibc ? { needsGlibc: true as const } : {}),
   }
+}
+
+/** PURE: the program interpreter an ELF executable asks for (its PT_INTERP, e.g. `/lib64/ld-linux-x86-64.so.2`), or
+ *  null when `head` is not an ELF file or names none (a static binary). `head` is the file's start; the interpreter
+ *  string sits in the first few KB of every build this reads, and anything past `head` reads as absent. */
+export function elfInterpreter(head: Buffer): string | null {
+  if (head.length < 52 || head.readUInt32BE(0) !== 0x7f454c46) return null
+  const is64 = head[4] === 2
+  const le = head[5] !== 2
+  const u16 = (o: number) => (le ? head.readUInt16LE(o) : head.readUInt16BE(o))
+  const u32 = (o: number) => (le ? head.readUInt32LE(o) : head.readUInt32BE(o))
+  const word = (o: number) => (is64 ? Number(le ? head.readBigUInt64LE(o) : head.readBigUInt64BE(o)) : u32(o))
+  if (is64 && head.length < 64) return null
+  const phoff = word(is64 ? 0x20 : 0x1c)
+  const phentsize = u16(is64 ? 0x36 : 0x2a)
+  const phnum = Math.min(u16(is64 ? 0x38 : 0x2c), 256)
+  for (let i = 0; i < phnum; i++) {
+    const ph = phoff + i * phentsize
+    if (ph + (is64 ? 0x28 : 0x14) > head.length) return null
+    if (u32(ph) !== 3) continue // PT_INTERP
+    const offset = word(ph + (is64 ? 0x08 : 0x04))
+    const size = word(ph + (is64 ? 0x20 : 0x10))
+    if (size < 2 || size > 256 || offset + size > head.length) return null
+    return head.toString('latin1', offset, offset + size).replace(/\0+$/, '')
+  }
+  return null
+}
+
+/** glibc's dynamic loader under each architecture's name (x86-64, i386, arm64, armhf, ppc64le, s390x, riscv64).
+ *  musl's is `ld-musl-<arch>.so.1`, which this never matches. */
+const GLIBC_INTERPRETER = /\/(?:ld-linux[^/]*\.so\.\d+|ld64\.so\.[12]|ld\.so\.1)$/
+
+/** PURE: whether a binary asking for `interpreter` is a glibc build running on a musl host (`hostIsMusl`: see
+ *  muslHost). */
+export function glibcBuildOnMusl(interpreter: string | null, hostIsMusl: boolean, platform: NodeJS.Platform): boolean {
+  return platform === 'linux' && hostIsMusl && !!interpreter && GLIBC_INTERPRETER.test(interpreter)
+}
+
+/** Whether this is a musl system: this Node runs on musl (util/tether.ts isMusl, positive evidence from its own
+ *  mappings) AND the distribution is Alpine. Node's libc alone is not enough: a musl build of Node on a glibc
+ *  distribution would otherwise refuse official builds that run there. Other musl distributions keep the old
+ *  behaviour, which errs toward trying. */
+export function muslHost(osRelease = readOsRelease()): boolean {
+  return isMusl() && distroFamily(osRelease) === 'alpine'
+}
+
+/** Whether `bin` is a glibc build on this musl host. Reads the first 8 KB of the file; false when it can't. */
+export function binaryNeedsGlibcHere(bin: string, platform: NodeJS.Platform = process.platform, hostIsMusl?: boolean): boolean {
+  if (platform !== 'linux') return false
+  let head: Buffer
+  try {
+    const fd = openSync(bin, 'r')
+    try {
+      head = Buffer.alloc(8192)
+      head = head.subarray(0, readSync(fd, head, 0, head.length, 0))
+    } finally {
+      closeSync(fd)
+    }
+  } catch {
+    return false
+  }
+  return glibcBuildOnMusl(elfInterpreter(head), hostIsMusl ?? muslHost(), platform)
 }
 
 // Tied to the daemon like the probe itself (util/tether.ts).
@@ -101,7 +167,7 @@ const NEEDED_BY_EVERY_BUILD = /^lib(?:gomp|ssl|crypto|stdc\+\+|gcc_s|m|c|pthread
 
 /** PURE: true when this problem stops every llama.cpp build, not just this backend's. */
 export function blocksEveryBuild(d: HostDiagnosis): boolean {
-  return d.tooOld.length > 0 || d.missingLibraries.some((l) => NEEDED_BY_EVERY_BUILD.test(l))
+  return !!d.needsGlibc || d.tooOld.length > 0 || d.missingLibraries.some((l) => NEEDED_BY_EVERY_BUILD.test(l))
 }
 
 export type DistroFamily = 'debian' | 'fedora' | 'arch' | 'alpine' | 'suse'
@@ -143,12 +209,15 @@ const PACKAGES: Record<string, Record<DistroFamily, string>> = {
 }
 /** The install step per family, and the package-list refresh it needs first where the manager won't do it itself. A
  *  fresh Debian/Ubuntu container has no apt lists, so `apt-get install` alone fails there with "Unable to locate
- *  package"; a container's pacman database is usually stale, hence -Sy (both as prereqInstallCommands in
- *  build-prereqs.ts). dnf, zypper and apk fetch their indexes on their own. */
+ *  package" (as prereqInstallCommands in build-prereqs.ts). A fresh Arch container has no package database at all, so
+ *  `pacman -S` fails there too; this is a command the user reads and runs, so it is the full upgrade Arch supports
+ *  (-Syu), not the partial upgrade -Sy that Arch warns against. build-prereqs.ts keeps -Sy on purpose: TurboLLM runs
+ *  that one itself, unattended, and -Syu there would upgrade the whole system from one click. dnf, zypper and apk fetch
+ *  their indexes on their own. Each command checked in a fresh container of its family on 2026-12-23. */
 const INSTALL: Record<DistroFamily, { refresh?: string; install: string }> = {
   debian: { refresh: 'apt-get update', install: 'apt-get install' },
   fedora: { install: 'dnf install' },
-  arch: { install: 'pacman -Sy' },
+  arch: { install: 'pacman -Syu' },
   alpine: { install: 'apk add' },
   suse: { install: 'zypper install' },
 }
@@ -157,6 +226,18 @@ const INSTALL: Record<DistroFamily, { refresh?: string; install: string }> = {
  *  machine with the driver they are there; when one is missing, either the driver is, or a container was started
  *  without the GPU passed in. */
 const DRIVER_LIBRARY = /^lib(?:cuda|nvidia-[a-z-]+)\.so/
+
+/** For a glibc build on a musl host (glibcBuildOnMusl). Checked in an Alpine container with the official b9608 build
+ *  (2026-12-23): without gcompat the loader is missing outright; with it, and with the libgomp and libstdc++ the
+ *  loader then names, glibc-only symbols (`__res_init`, `__fprintf_chk`, ...) still stop it. The source build it
+ *  suggests was checked there too: b9608 built with those packages and cmake, and its llama-server ran. The guided
+ *  build (the Engines page) is not suggested: build-prereqs.ts offers no apk install, and it was not run there. */
+export const MUSL_MESSAGE =
+  "This engine is built for glibc, and Alpine Linux uses musl, so it can't start here. No package install fixes" +
+  ' that, gcompat included. Either build llama.cpp from source on this machine (install the tools with' +
+  ' apk add build-base cmake git linux-headers, build it with cmake, then add the llama-server it makes with' +
+  ' "Add engine" on the Engines page), or run TurboLLM on a glibc-based system (in Docker, an image such as' +
+  ' node:22-slim instead of node:22-alpine; TurboLLM then names any library still missing there).'
 
 /** PURE: the one command line that installs the libraries this table knows, for this family (refreshing the package
  *  lists first where that's needed); null when it knows none. Each step starts with `sudo` unless running as root. */
@@ -173,6 +254,8 @@ export function installCommand(libs: string[], family: DistroFamily | null, asRo
  *  after installing it, and for a host that is too old says so plainly: no package fixes that, a newer release or a
  *  source build does. */
 export function describeHostProblem(d: HostDiagnosis, family: DistroFamily | null, asRoot = runningAsRoot()): string {
+  // Installing the libraries the loader named would not help, and an install command would say it does.
+  if (d.needsGlibc) return MUSL_MESSAGE
   const parts: string[] = []
   const driver = d.missingLibraries.filter((l) => DRIVER_LIBRARY.test(l))
   const packaged = d.missingLibraries.filter((l) => !DRIVER_LIBRARY.test(l))
@@ -185,20 +268,20 @@ export function describeHostProblem(d: HostDiagnosis, family: DistroFamily | nul
         (cmd
           ? ` Install it with: ${cmd}${unknown.length ? ` (and the package that provides ${unknown.join(', ')})` : ''}.`
           : ' Install the package that provides it with your distribution\'s package manager.') +
-        ' Then restart TurboLLM, or install the engine again from Settings → Engines.',
+        ' Then restart TurboLLM, or install the engine again from the Engines page.',
     )
   }
   if (driver.length) {
     parts.push(
       `This is an NVIDIA (CUDA) build, and ${driver.join(', ')} comes with the NVIDIA driver, which this system does not` +
         ' have. Install the NVIDIA driver; in a container, start it with the GPU passed in (Docker: --gpus all, with the' +
-        ' NVIDIA Container Toolkit). Or install the Vulkan or CPU build from Settings → Engines.',
+        ' NVIDIA Container Toolkit). Or install the Vulkan or CPU build from the Engines page.',
     )
   }
   if (d.tooOld.length) {
     parts.push(
       `This engine build needs newer system libraries than this Linux has (${d.tooOld.join(', ')}). No package install` +
-        ' fixes that: use a newer Linux release, or build llama.cpp from source from Settings → Engines.',
+        ' fixes that: use a newer Linux release, or build llama.cpp from source from the Engines page.',
     )
   }
   return parts.join(' ')
@@ -206,12 +289,23 @@ export function describeHostProblem(d: HostDiagnosis, family: DistroFamily | nul
 
 /** What to tell the user when an engine's output (its log tail after it exited at start) shows the loader refused it,
  *  or null when it shows something else. Synchronous, for the engine manager's exit handler. Linux only: elsewhere a
- *  log can echo such a line without it being this host's problem. */
-export function hostFailureMessage(text: string, osRelease = readOsRelease(), platform: NodeJS.Platform = process.platform): string | null {
+ *  log can echo such a line without it being this host's problem. `needsGlibc` says whether the engine is a glibc
+ *  build on this musl host (binaryNeedsGlibcHere); it is asked only when the log shows a loader failure. */
+export function hostFailureMessage(
+  text: string,
+  osRelease = readOsRelease(),
+  platform: NodeJS.Platform = process.platform,
+  needsGlibc: () => boolean = () => false,
+): string | null {
   if (platform !== 'linux') return null
   const d = parseLoaderOutput(text)
+  // A glibc build on musl with gcompat: the loader names libraries, and then glibc-only symbols it can't find.
+  if ((d || MUSL_RELOCATION.test(text)) && needsGlibc()) return MUSL_MESSAGE
   return d ? describeHostProblem(d, distroFamily(osRelease)) : null
 }
+
+/** musl's loader on a symbol a glibc build needs: "Error relocating <file>: __fprintf_chk: symbol not found". */
+const MUSL_RELOCATION = /^Error relocating .+: symbol not found$/m
 
 let glibcVersion: string | null | undefined
 

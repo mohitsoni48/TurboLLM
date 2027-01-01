@@ -3,15 +3,16 @@
 // TurboLLM downloads; TOO_OLD and MUSL follow the formats glibc's and musl's loaders print for those cases.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { copyFileSync, readFileSync, writeFileSync } from 'node:fs'
+import { closeSync, copyFileSync, openSync, readFileSync, readSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import {
-  blocksEveryBuild, describeHostProblem, diagnoseEngineDir, distroFamily, hostFailureMessage, installCommand,
-  mergeDiagnoses, parseLoaderOutput, versionLess,
+  MUSL_MESSAGE, binaryNeedsGlibcHere, blocksEveryBuild, describeHostProblem, diagnoseEngineDir, distroFamily,
+  elfInterpreter, glibcBuildOnMusl, hostFailureMessage, muslHost, installCommand, mergeDiagnoses, parseLoaderOutput, versionLess,
 } from './host-deps'
 import { tmpDir } from '../test-support/tmp'
-import { LLAMA_BUILD, LLAMA_BUILD_LINUX_MIN_GLIBC, hostTooOldForBuild } from './download'
+import { LLAMA_BUILD, LLAMA_BUILD_LINUX_MIN_GLIBC, hostIsMuslForBuild, hostTooOldForBuild } from './download'
+import { isMusl } from '../util/tether'
 
 const GLIBC_MISSING =
   '/root/.turbollm/engines/llama.cpp-b9608-cpu/llama-b9608/llama-server: error while loading shared libraries: ' +
@@ -30,6 +31,17 @@ const TOO_OLD =
   "/root/.turbollm/engines/llama.cpp-b9608-cpu/llama-b9608/llama-server: /lib/x86_64-linux-gnu/libstdc++.so.6: version `GLIBCXX_3.4.30' not found " +
   '(required by /root/.turbollm/engines/llama.cpp-b9608-cpu/llama-b9608/libllama.so.0)'
 const MUSL = 'Error loading shared library libgomp.so.1: No such file or directory (needed by /opt/llama/libggml-base.so.0)'
+
+// The official b9608 ubuntu-x64 build started on alpine:latest (2026-12-23), as the probe runs it, with gcompat
+// installed, then with gcompat plus the libgomp and libstdc++ the loader named. Trimmed to the first lines.
+const MUSL_GCOMPAT =
+  'Error loading shared library libgomp.so.1: No such file or directory (needed by /eng/libggml-base.so.0)\n' +
+  'Error relocating /eng/libllama-server-impl.so: __res_init: symbol not found\n' +
+  'Error relocating /eng/libggml-base.so.0: GOMP_parallel: symbol not found'
+const MUSL_GCOMPAT_LIBS_INSTALLED =
+  'Error relocating /eng/libllama-server-impl.so: __res_init: symbol not found\n' +
+  'Error relocating /eng/libllama-server-impl.so: pthread_cond_clockwait: symbol not found\n' +
+  'Error relocating /eng/libllama.so.0: __wmemcpy_chk: symbol not found'
 
 const UBUNTU = 'PRETTY_NAME="Ubuntu 24.04.3 LTS"\nNAME="Ubuntu"\nID=ubuntu\nID_LIKE=debian\n'
 const ROCKY = 'NAME="Rocky Linux"\nID="rocky"\nID_LIKE="rhel centos fedora"\n'
@@ -84,7 +96,9 @@ test('distroFamily: from ID, then ID_LIKE; quoted or not; unknown is null', () =
 test('installCommand: one command for the libraries it knows, none when it knows none', () => {
   assert.equal(installCommand(['libgomp.so.1', 'libvulkan.so.1'], 'debian', false), 'sudo apt-get update && sudo apt-get install libgomp1 libvulkan1')
   assert.equal(installCommand(['libgomp.so.1'], 'fedora', false), 'sudo dnf install libgomp')
-  assert.equal(installCommand(['libgomp.so.1', 'libstdc++.so.6'], 'arch', false), 'sudo pacman -Sy gcc-libs')
+  // The full upgrade Arch supports, not the partial -Sy it warns against: the user runs this one (build-prereqs.ts,
+  // which TurboLLM runs itself, keeps -Sy).
+  assert.equal(installCommand(['libgomp.so.1', 'libstdc++.so.6'], 'arch', false), 'sudo pacman -Syu gcc-libs')
   assert.equal(installCommand(['libgomp.so.1'], 'alpine', false), 'sudo apk add libgomp')
   assert.equal(installCommand(['libgomp.so.1'], 'suse', false), 'sudo zypper install libgomp1')
   // OpenSSL's package name differs between releases of one distribution: named, never guessed.
@@ -148,6 +162,128 @@ test('hostTooOldForBuild: an official Linux archive of the pinned build is refus
   assert.equal(hostTooOldForBuild(ubuntuCpu, 'b99999', '2.31'), null, 'a tag whose floor was not measured')
   const androidCpu = { id: 'cpu' as const, label: 'CPU', assets: ['llama-android-arm64.tar.gz'] }
   assert.equal(hostTooOldForBuild(androidCpu, LLAMA_BUILD, '2.31'), null, 'not an official ubuntu archive')
+})
+
+/** A minimal ELF file: header, program headers (a PT_LOAD, then a PT_INTERP when `interp` is given), the string. */
+function elf(interp: string | null, { is64 = true, bigEndian = false } = {}): Buffer {
+  const ehsize = is64 ? 64 : 52
+  const phentsize = is64 ? 56 : 32
+  const phnum = interp ? 2 : 1
+  const strOff = ehsize + phnum * phentsize
+  const b = Buffer.alloc(strOff + (interp ? interp.length + 1 : 0))
+  const u16 = (v: number, o: number) => (bigEndian ? b.writeUInt16BE(v, o) : b.writeUInt16LE(v, o))
+  const u32 = (v: number, o: number) => (bigEndian ? b.writeUInt32BE(v, o) : b.writeUInt32LE(v, o))
+  const word = (v: number, o: number) =>
+    is64 ? (bigEndian ? b.writeBigUInt64BE(BigInt(v), o) : b.writeBigUInt64LE(BigInt(v), o)) : u32(v, o)
+  b.writeUInt32BE(0x7f454c46, 0)
+  b[4] = is64 ? 2 : 1
+  b[5] = bigEndian ? 2 : 1
+  word(ehsize, is64 ? 0x20 : 0x1c)
+  u16(phentsize, is64 ? 0x36 : 0x2a)
+  u16(phnum, is64 ? 0x38 : 0x2c)
+  u32(1, ehsize) // PT_LOAD
+  if (interp) {
+    const ph = ehsize + phentsize
+    u32(3, ph) // PT_INTERP
+    word(strOff, ph + (is64 ? 0x08 : 0x04))
+    word(interp.length + 1, ph + (is64 ? 0x20 : 0x10))
+    b.write(interp, strOff, 'latin1')
+  }
+  return b
+}
+
+test('elfInterpreter: the loader an ELF file asks for, in 64- and 32-bit, either byte order; null otherwise', () => {
+  assert.equal(elfInterpreter(elf('/lib64/ld-linux-x86-64.so.2')), '/lib64/ld-linux-x86-64.so.2')
+  assert.equal(elfInterpreter(elf('/lib/ld-linux-armhf.so.3', { is64: false })), '/lib/ld-linux-armhf.so.3')
+  assert.equal(elfInterpreter(elf('/lib/ld64.so.1', { bigEndian: true })), '/lib/ld64.so.1')
+  assert.equal(elfInterpreter(elf('/lib/ld-musl-x86_64.so.1')), '/lib/ld-musl-x86_64.so.1')
+  assert.equal(elfInterpreter(elf(null)), null, 'a static binary')
+  assert.equal(elfInterpreter(Buffer.from('#!/bin/sh\necho hi\n'.padEnd(80))), null, 'a script')
+  assert.equal(elfInterpreter(elf('/lib64/ld-linux-x86-64.so.2').subarray(0, 100)), null, 'cut before the string')
+  assert.equal(elfInterpreter(Buffer.alloc(0)), null)
+})
+
+test('glibcBuildOnMusl: only a glibc loader, only on a musl Linux host', () => {
+  const glibcLoaders = [
+    '/lib64/ld-linux-x86-64.so.2', '/lib/ld-linux-aarch64.so.1', '/lib/ld-linux.so.2', '/lib/ld-linux-armhf.so.3',
+    '/lib64/ld64.so.2', '/lib/ld64.so.1', '/lib/ld-linux-riscv64-lp64d.so.1',
+  ]
+  for (const loader of glibcLoaders) assert.equal(glibcBuildOnMusl(loader, true, 'linux'), true, loader)
+  assert.equal(glibcBuildOnMusl('/lib/ld-musl-x86_64.so.1', true, 'linux'), false, 'a musl build on musl')
+  assert.equal(glibcBuildOnMusl('/lib64/ld-linux-x86-64.so.2', false, 'linux'), false, 'a glibc host')
+  assert.equal(glibcBuildOnMusl('/lib64/ld-linux-x86-64.so.2', true, 'android'), false, 'not Linux')
+  assert.equal(glibcBuildOnMusl(null, true, 'linux'), false, 'static, or not ELF')
+})
+
+test('binaryNeedsGlibcHere: the Node running this test is never flagged, on whatever libc this host has', { skip: process.platform !== 'linux' && 'Linux only' }, () => {
+  // Node runs here, so its own loader matches this host's libc: a check that flagged it would refuse every engine.
+  const fd = openSync(process.execPath, 'r')
+  const head = Buffer.alloc(8192)
+  const n = readSync(fd, head, 0, head.length, 0)
+  closeSync(fd)
+  const interp = elfInterpreter(head.subarray(0, n))
+  if (interp) assert.match(interp, isMusl() ? /ld-musl-/ : /ld-linux|ld64|ld\.so/)
+  assert.equal(binaryNeedsGlibcHere(process.execPath), false)
+  assert.equal(binaryNeedsGlibcHere('/no/such/file'), false)
+  assert.equal(binaryNeedsGlibcHere(process.execPath, 'darwin'), false)
+})
+
+test('binaryNeedsGlibcHere reads the engine file: a glibc build is flagged on a musl host, a musl build never', () => {
+  const dir = tmpDir('glibc-on-musl')
+  const glibcBin = join(dir, 'llama-server-glibc')
+  const muslBin = join(dir, 'llama-server-musl')
+  writeFileSync(glibcBin, elf('/lib64/ld-linux-x86-64.so.2'))
+  writeFileSync(muslBin, elf('/lib/ld-musl-x86_64.so.1'))
+  assert.equal(binaryNeedsGlibcHere(glibcBin, 'linux', true), true)
+  assert.equal(binaryNeedsGlibcHere(muslBin, 'linux', true), false, 'a source build made on Alpine')
+  assert.equal(binaryNeedsGlibcHere(glibcBin, 'linux', false), false, 'a glibc host')
+  assert.equal(binaryNeedsGlibcHere(glibcBin, 'android', true), false)
+})
+
+test('muslHost: an Alpine system only, never a glibc distribution, whatever libc this Node has', () => {
+  assert.equal(muslHost(UBUNTU), false)
+  assert.equal(muslHost(ROCKY), false)
+  assert.equal(muslHost(''), false, 'no os-release')
+  // On Alpine it follows this Node's own libc, which is musl there.
+  assert.equal(muslHost('NAME="Alpine Linux"\nID=alpine\n'), isMusl())
+})
+
+test('a glibc build on musl: no package advice, the chain stops, and the exit message says why', () => {
+  const d = { missingLibraries: ['libgomp.so.1'], tooOld: [], needsGlibc: true as const }
+  assert.equal(describeHostProblem(d, 'alpine', true), MUSL_MESSAGE)
+  assert.doesNotMatch(MUSL_MESSAGE, /libgomp/, 'never the library install that cannot help')
+  assert.match(MUSL_MESSAGE, /apk add build-base cmake git linux-headers/, 'the source build it suggests, as checked on Alpine')
+  assert.match(MUSL_MESSAGE, /gcompat included/)
+  assert.equal(blocksEveryBuild({ missingLibraries: [], tooOld: [], needsGlibc: true }), true)
+  assert.deepEqual(mergeDiagnoses({ missingLibraries: [], tooOld: [] }, d), d)
+  assert.deepEqual(
+    mergeDiagnoses({ missingLibraries: [], tooOld: [] }, { missingLibraries: [], tooOld: [] }),
+    { missingLibraries: [], tooOld: [] },
+    'absent when false',
+  )
+
+  const ALPINE = 'NAME="Alpine Linux"\nID=alpine\n'
+  // What #388 printed for the gcompat case: an install that cannot help. The engine's binary decides.
+  assert.match(hostFailureMessage(MUSL_GCOMPAT, ALPINE, 'linux', () => false) ?? '', /apk add libgomp/)
+  assert.equal(hostFailureMessage(MUSL_GCOMPAT, ALPINE, 'linux', () => true), MUSL_MESSAGE)
+  assert.equal(hostFailureMessage(MUSL_GCOMPAT_LIBS_INSTALLED, ALPINE, 'linux', () => true), MUSL_MESSAGE, 'only glibc symbols left')
+  assert.equal(hostFailureMessage(MUSL_GCOMPAT_LIBS_INSTALLED, ALPINE, 'linux', () => false), null, 'a musl build: not ours to explain')
+  // The binary is read only when the log shows a loader failure.
+  let asked = 0
+  assert.equal(hostFailureMessage('error: model file not found', ALPINE, 'linux', () => (asked++, true)), null)
+  assert.equal(asked, 0)
+})
+
+test('hostIsMuslForBuild: every official Linux archive is refused before download on a musl host, any tag', () => {
+  const ubuntuCpu = { id: 'cpu' as const, label: 'CPU', assets: ['llama-b12345-bin-ubuntu-x64.tar.gz'] }
+  const refused = hostIsMuslForBuild(ubuntuCpu, true, 'linux')
+  assert.equal(refused?.code, 'probe_needs_glibc')
+  assert.deepEqual(refused?.details, { missingLibraries: [], tooOld: [], needsGlibc: true })
+  assert.equal(refused?.message, MUSL_MESSAGE)
+  assert.equal(hostIsMuslForBuild(ubuntuCpu, false, 'linux'), null, 'glibc, or a host it cannot read')
+  assert.equal(hostIsMuslForBuild(ubuntuCpu, true, 'android'), null, 'not Linux')
+  const androidCpu = { id: 'cpu' as const, label: 'CPU', assets: ['llama-android-arm64.tar.gz'] }
+  assert.equal(hostIsMuslForBuild(androidCpu, true, 'linux'), null, 'not an official ubuntu archive')
 })
 
 test('versionLess compares dotted numbers as numbers', () => {

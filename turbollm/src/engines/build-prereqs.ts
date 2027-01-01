@@ -127,7 +127,9 @@ export function prereqInstallCommands(
     case 'dnf':
       return [[...sudo, 'dnf', 'install', '-y', ...pkgs]]
     case 'pacman':
-      // -Sy (not -S): a container's pacman db is typically empty/stale, which fails the install.
+      // -Sy (not -S): a container's pacman db is typically empty/stale, which fails the install. Not -Syu, which Arch
+      // recommends: TurboLLM runs this unattended (--noconfirm) behind one click, and -Syu would upgrade the whole
+      // system with it. host-deps.ts prints -Syu instead, for the user to read and run.
       return [[...sudo, 'pacman', '-Sy', '--noconfirm', ...pkgs]]
     case 'zypper':
       return [[...sudo, 'zypper', '--non-interactive', 'install', ...pkgs]]

@@ -212,8 +212,9 @@ function defaultSearchPath(): string {
 /** Whether this Node runs on musl: its own mappings say, as musl's libc is its loader, ld-musl-<arch>.so.1 (Alpine
  *  also names it libc.musl-<arch>.so.1). glibc when /proc cannot tell. Not process.report.getReport(), which lists
  *  the same objects but first looks up every TCP handle's endpoints by reverse DNS, synchronously, on the daemon's
- *  event loop: seconds, with LAN or tunnel clients connected and a slow resolver. */
-function isMusl(): boolean {
+ *  event loop: seconds, with LAN or tunnel clients connected and a slow resolver. Also part of host-deps.ts muslHost:
+ *  positive evidence only, so a host it can't read counts as glibc and nothing is refused. */
+export function isMusl(): boolean {
   try {
     const maps = readFileSync('/proc/self/maps', 'utf8')
     return maps.includes('/ld-musl-') || maps.includes('/libc.musl-')

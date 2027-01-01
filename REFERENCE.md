@@ -822,7 +822,9 @@ Use `--config <file>` to point at an alternate config (its directory becomes the
 - **On Linux, the llama.cpp builds TurboLLM downloads** need a newer system than TurboLLM itself: glibc 2.34+ with
   GCC 12's libstdc++, and OpenSSL 3 (Ubuntu 22.04+, Debian 12+). They also need `libgomp1` (GNU OpenMP), which minimal
   server and cloud images leave out, and the Vulkan build needs `libvulkan1`. If an engine can't start, TurboLLM names
-  what is missing and the command that installs it.
+  what is missing and the command that installs it. On musl (Alpine) TurboLLM runs, but these glibc builds can't, and
+  no package (gcompat included) makes them: build llama.cpp from source there and add it with "Add engine" on the
+  Engines page, or use a glibc system (in Docker, `node:22-slim` instead of `node:22-alpine`).
 - On Windows, the first time the auto-downloaded `llama-server` runs, SmartScreen/Defender may
   prompt (it's an upstream binary). Allow it once.
 
