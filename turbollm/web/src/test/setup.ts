@@ -1,4 +1,9 @@
 import '@testing-library/jest-dom/vitest'
+import { afterEach } from 'vitest'
+import { resetFakeDaemonTable } from './fake-daemon-table'
+
+// The fake daemon's route table (fake-daemon-table.ts) is the page's `fetch` for one test only.
+afterEach(() => resetFakeDaemonTable())
 
 // Real localStorage polyfill — NOT covered by vite.config.ts's jsdom `url` option. That option
 // fixes jsdom's OWN localStorage (which needs a non-opaque origin), but Node 22+'s experimental

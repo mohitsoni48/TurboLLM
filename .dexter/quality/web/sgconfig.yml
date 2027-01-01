@@ -1,0 +1,5 @@
+# Dexter `rules` and `rule-tests` checks: project invariants no existing tool covers (RESEARCH.md maps each one).
+ruleDirs:
+  - rules
+testConfigs:
+  - testDir: rule-tests

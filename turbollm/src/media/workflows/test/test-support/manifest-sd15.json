@@ -1,0 +1,706 @@
+{
+  "comfyui_version": "",
+  "built_in_listing": "",
+  "defaults": [
+    {
+      "id": "default.text_to_image",
+      "version": 2,
+      "name": "TurboLLM text to image",
+      "native": {
+        "width": 512,
+        "height": 512
+      },
+      "presets": [
+        {
+          "name": "square",
+          "width": 512,
+          "height": 512,
+          "default": true
+        },
+        {
+          "name": "portrait",
+          "width": 512,
+          "height": 768,
+          "default": false
+        },
+        {
+          "name": "landscape",
+          "width": 768,
+          "height": 512,
+          "default": false
+        }
+      ],
+      "graph": {
+        "4": {
+          "class_type": "CheckpointLoaderSimple",
+          "inputs": {
+            "ckpt_name": "v1-5-pruned-emaonly.safetensors"
+          }
+        },
+        "6": {
+          "class_type": "CLIPTextEncode",
+          "inputs": {
+            "text": "",
+            "clip": [
+              "4",
+              1
+            ]
+          }
+        },
+        "7": {
+          "class_type": "CLIPTextEncode",
+          "inputs": {
+            "text": "",
+            "clip": [
+              "4",
+              1
+            ]
+          }
+        },
+        "3": {
+          "class_type": "KSampler",
+          "inputs": {
+            "seed": 0,
+            "steps": 20,
+            "cfg": 7,
+            "sampler_name": "euler",
+            "scheduler": "normal",
+            "denoise": 1,
+            "model": [
+              "4",
+              0
+            ],
+            "positive": [
+              "6",
+              0
+            ],
+            "negative": [
+              "7",
+              0
+            ],
+            "latent_image": [
+              "5",
+              0
+            ]
+          }
+        },
+        "5": {
+          "class_type": "EmptyLatentImage",
+          "inputs": {
+            "width": 512,
+            "height": 512,
+            "batch_size": 1
+          }
+        },
+        "8": {
+          "class_type": "VAEDecode",
+          "inputs": {
+            "samples": [
+              "3",
+              0
+            ],
+            "vae": [
+              "4",
+              2
+            ]
+          }
+        },
+        "9": {
+          "class_type": "SaveImage",
+          "inputs": {
+            "images": [
+              "8",
+              0
+            ],
+            "filename_prefix": "TurboLLM"
+          }
+        }
+      },
+      "mapping": {
+        "prompt": [
+          [
+            "6",
+            "text"
+          ]
+        ],
+        "negative_prompt": [
+          [
+            "7",
+            "text"
+          ]
+        ],
+        "seed": [
+          [
+            "3",
+            "seed"
+          ]
+        ],
+        "steps": [
+          [
+            "3",
+            "steps"
+          ]
+        ],
+        "width": [
+          [
+            "5",
+            "width"
+          ]
+        ],
+        "height": [
+          [
+            "5",
+            "height"
+          ]
+        ]
+      },
+      "models": []
+    },
+    {
+      "id": "default.text_to_video",
+      "version": 1,
+      "name": "TurboLLM text to video",
+      "native": {
+        "width": 512,
+        "height": 512
+      },
+      "graph": {
+        "4": {
+          "class_type": "CheckpointLoaderSimple",
+          "inputs": {
+            "ckpt_name": "v1-5-pruned-emaonly.safetensors"
+          }
+        },
+        "6": {
+          "class_type": "CLIPTextEncode",
+          "inputs": {
+            "text": "",
+            "clip": [
+              "4",
+              1
+            ]
+          }
+        },
+        "7": {
+          "class_type": "CLIPTextEncode",
+          "inputs": {
+            "text": "",
+            "clip": [
+              "4",
+              1
+            ]
+          }
+        },
+        "3": {
+          "class_type": "KSampler",
+          "inputs": {
+            "seed": 0,
+            "steps": 20,
+            "cfg": 7,
+            "sampler_name": "euler",
+            "scheduler": "normal",
+            "denoise": 1,
+            "model": [
+              "4",
+              0
+            ],
+            "positive": [
+              "6",
+              0
+            ],
+            "negative": [
+              "7",
+              0
+            ],
+            "latent_image": [
+              "5",
+              0
+            ]
+          }
+        },
+        "5": {
+          "class_type": "EmptyLatentImage",
+          "inputs": {
+            "width": 832,
+            "height": 480,
+            "batch_size": 24
+          }
+        },
+        "8": {
+          "class_type": "VAEDecode",
+          "inputs": {
+            "samples": [
+              "3",
+              0
+            ],
+            "vae": [
+              "4",
+              2
+            ]
+          }
+        },
+        "9": {
+          "class_type": "SaveAnimatedWEBP",
+          "inputs": {
+            "images": [
+              "8",
+              0
+            ],
+            "filename_prefix": "TurboLLM",
+            "fps": 8,
+            "lossless": false,
+            "quality": 90,
+            "method": "default"
+          }
+        }
+      },
+      "mapping": {
+        "prompt": [
+          [
+            "6",
+            "text"
+          ]
+        ],
+        "negative_prompt": [
+          [
+            "7",
+            "text"
+          ]
+        ],
+        "seed": [
+          [
+            "3",
+            "seed"
+          ]
+        ],
+        "steps": [
+          [
+            "3",
+            "steps"
+          ]
+        ],
+        "width": [
+          [
+            "5",
+            "width"
+          ]
+        ],
+        "height": [
+          [
+            "5",
+            "height"
+          ]
+        ],
+        "length": [
+          [
+            "5",
+            "batch_size"
+          ]
+        ]
+      },
+      "models": [],
+      "frames_per_second": 8,
+      "frame_rule": {
+        "multiple": 1,
+        "offset": 0
+      },
+      "ranges": {
+        "length": {
+          "min": 1,
+          "max": 30,
+          "default": 3
+        }
+      }
+    },
+    {
+      "id": "default.image_to_image",
+      "version": 2,
+      "name": "TurboLLM image to image",
+      "native": {
+        "width": 512,
+        "height": 512
+      },
+      "presets": [
+        {
+          "name": "square",
+          "width": 512,
+          "height": 512,
+          "default": true
+        },
+        {
+          "name": "portrait",
+          "width": 512,
+          "height": 768,
+          "default": false
+        },
+        {
+          "name": "landscape",
+          "width": 768,
+          "height": 512,
+          "default": false
+        }
+      ],
+      "graph": {
+        "4": {
+          "class_type": "CheckpointLoaderSimple",
+          "inputs": {
+            "ckpt_name": "v1-5-pruned-emaonly.safetensors"
+          }
+        },
+        "6": {
+          "class_type": "CLIPTextEncode",
+          "inputs": {
+            "text": "",
+            "clip": [
+              "4",
+              1
+            ]
+          }
+        },
+        "7": {
+          "class_type": "CLIPTextEncode",
+          "inputs": {
+            "text": "",
+            "clip": [
+              "4",
+              1
+            ]
+          }
+        },
+        "3": {
+          "class_type": "KSampler",
+          "inputs": {
+            "seed": 0,
+            "steps": 20,
+            "cfg": 7,
+            "sampler_name": "euler",
+            "scheduler": "normal",
+            "denoise": 0.75,
+            "model": [
+              "4",
+              0
+            ],
+            "positive": [
+              "6",
+              0
+            ],
+            "negative": [
+              "7",
+              0
+            ],
+            "latent_image": [
+              "5",
+              0
+            ]
+          }
+        },
+        "5": {
+          "class_type": "RepeatLatentBatch",
+          "inputs": {
+            "samples": [
+              "11",
+              0
+            ],
+            "amount": 1
+          }
+        },
+        "8": {
+          "class_type": "VAEDecode",
+          "inputs": {
+            "samples": [
+              "3",
+              0
+            ],
+            "vae": [
+              "4",
+              2
+            ]
+          }
+        },
+        "10": {
+          "class_type": "LoadImage",
+          "inputs": {
+            "image": "turbollm-input.png"
+          }
+        },
+        "11": {
+          "class_type": "VAEEncode",
+          "inputs": {
+            "pixels": [
+              "12",
+              0
+            ],
+            "vae": [
+              "4",
+              2
+            ]
+          }
+        },
+        "9": {
+          "class_type": "SaveImage",
+          "inputs": {
+            "images": [
+              "8",
+              0
+            ],
+            "filename_prefix": "TurboLLM"
+          }
+        },
+        "12": {
+          "class_type": "ImageScale",
+          "inputs": {
+            "upscale_method": "lanczos",
+            "width": 512,
+            "height": 512,
+            "crop": "disabled",
+            "image": [
+              "10",
+              0
+            ]
+          }
+        }
+      },
+      "mapping": {
+        "prompt": [
+          [
+            "6",
+            "text"
+          ]
+        ],
+        "negative_prompt": [
+          [
+            "7",
+            "text"
+          ]
+        ],
+        "seed": [
+          [
+            "3",
+            "seed"
+          ]
+        ],
+        "steps": [
+          [
+            "3",
+            "steps"
+          ]
+        ],
+        "input_image": [
+          [
+            "10",
+            "image"
+          ]
+        ],
+        "width": [
+          [
+            "12",
+            "width"
+          ]
+        ],
+        "height": [
+          [
+            "12",
+            "height"
+          ]
+        ]
+      },
+      "models": []
+    },
+    {
+      "id": "default.image_to_video",
+      "version": 2,
+      "name": "TurboLLM image to video",
+      "native": {
+        "width": 512,
+        "height": 512
+      },
+      "graph": {
+        "4": {
+          "class_type": "CheckpointLoaderSimple",
+          "inputs": {
+            "ckpt_name": "v1-5-pruned-emaonly.safetensors"
+          }
+        },
+        "6": {
+          "class_type": "CLIPTextEncode",
+          "inputs": {
+            "text": "",
+            "clip": [
+              "4",
+              1
+            ]
+          }
+        },
+        "7": {
+          "class_type": "CLIPTextEncode",
+          "inputs": {
+            "text": "",
+            "clip": [
+              "4",
+              1
+            ]
+          }
+        },
+        "3": {
+          "class_type": "KSampler",
+          "inputs": {
+            "seed": 0,
+            "steps": 20,
+            "cfg": 7,
+            "sampler_name": "euler",
+            "scheduler": "normal",
+            "denoise": 0.75,
+            "model": [
+              "4",
+              0
+            ],
+            "positive": [
+              "6",
+              0
+            ],
+            "negative": [
+              "7",
+              0
+            ],
+            "latent_image": [
+              "5",
+              0
+            ]
+          }
+        },
+        "5": {
+          "class_type": "RepeatLatentBatch",
+          "inputs": {
+            "samples": [
+              "11",
+              0
+            ],
+            "amount": 24
+          }
+        },
+        "8": {
+          "class_type": "VAEDecode",
+          "inputs": {
+            "samples": [
+              "3",
+              0
+            ],
+            "vae": [
+              "4",
+              2
+            ]
+          }
+        },
+        "10": {
+          "class_type": "LoadImage",
+          "inputs": {
+            "image": "turbollm-input.png"
+          }
+        },
+        "11": {
+          "class_type": "VAEEncode",
+          "inputs": {
+            "pixels": [
+              "12",
+              0
+            ],
+            "vae": [
+              "4",
+              2
+            ]
+          }
+        },
+        "9": {
+          "class_type": "SaveAnimatedWEBP",
+          "inputs": {
+            "images": [
+              "8",
+              0
+            ],
+            "filename_prefix": "TurboLLM",
+            "fps": 8,
+            "lossless": false,
+            "quality": 90,
+            "method": "default"
+          }
+        },
+        "12": {
+          "class_type": "ImageScale",
+          "inputs": {
+            "upscale_method": "lanczos",
+            "width": 832,
+            "height": 480,
+            "crop": "disabled",
+            "image": [
+              "10",
+              0
+            ]
+          }
+        }
+      },
+      "mapping": {
+        "prompt": [
+          [
+            "6",
+            "text"
+          ]
+        ],
+        "negative_prompt": [
+          [
+            "7",
+            "text"
+          ]
+        ],
+        "seed": [
+          [
+            "3",
+            "seed"
+          ]
+        ],
+        "steps": [
+          [
+            "3",
+            "steps"
+          ]
+        ],
+        "input_image": [
+          [
+            "10",
+            "image"
+          ]
+        ],
+        "width": [
+          [
+            "12",
+            "width"
+          ]
+        ],
+        "height": [
+          [
+            "12",
+            "height"
+          ]
+        ],
+        "length": [
+          [
+            "5",
+            "amount"
+          ]
+        ]
+      },
+      "models": [],
+      "frames_per_second": 8,
+      "frame_rule": {
+        "multiple": 1,
+        "offset": 0
+      },
+      "ranges": {
+        "length": {
+          "min": 1,
+          "max": 30,
+          "default": 3
+        }
+      }
+    }
+  ]
+}

@@ -52,7 +52,7 @@ export interface RoutineToolCall {
   args: Record<string, unknown>
   /** The tool's OUTPUT string, present only once the call has actually completed. */
   result?: string
-  status: 'pending' | 'done' | 'error' | 'awaiting_approval'
+  status: 'pending' | 'done' | 'error' | 'awaiting_approval' | 'not_run'
 }
 
 /** Exactly `execCreateRoutine`'s success prefix. Anchored at the start so an `Error: …` result (or

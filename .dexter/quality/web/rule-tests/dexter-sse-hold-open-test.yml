@@ -1,0 +1,9 @@
+id: dexter-sse-hold-open
+valid:
+  - |
+    app.get('/events', (c) => streamSSE(c, holdOpen(c, async (stream) => { await stream.writeSSE({ data: 'x' }) })))
+invalid:
+  - |
+    app.get('/events', (c) => streamSSE(c, async (stream) => { await stream.writeSSE({ data: 'x' }) }))
+  - |
+    app.get('/events', (c) => streamSSE(c, run, onError))

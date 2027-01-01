@@ -10,7 +10,7 @@ import { Hono } from 'hono'
 import { startEngine, type EngineStartBody } from '../services/engine-lifecycle'
 import { ConfigStore, type Engine } from '../config/config'
 import type { Deps } from '../deps'
-import { ComfyGuard } from '../engines/comfy-guard'
+import { buildQuietGuard } from '../engines/test/test-support/comfy-guard-builder'
 import { Manager } from '../engines/manager'
 import type { Registry } from '../engines/registry'
 import type { ModelEntry, Scanner } from '../models/scanner'
@@ -65,19 +65,23 @@ async function setUp(t: { after: (fn: () => unknown) => void }, keepN: number) {
     c.activeEngineId = engine.id
   })
   const manager = new Manager(store)
-  const guard = new ComfyGuard(store, manager, 30, async () => ({ ok: true, status: 200 }))
+  // As boot wires them: the gateway's pool stopper, swap lock and reload record (the router, built next, is theirs).
+  const guard = buildQuietGuard(store, manager, [engine], {
+    leaseMinutes: 30,
+    http: async () => ({ ok: true, status: 200 }),
+    stopPoolSlots: async () => {
+      await Promise.all([...router.poolEngineIds()].map((id) => router.stopPoolSlotsOnEngine(id, { force: true })))
+    },
+    swapLock: (fn) => router.withSwapLock(fn),
+    onReloaded: (modelKey, engineId) => router.reloadedAfterRender(modelKey, engineId),
+  })
   const registry = { active: () => engine, layaEngine: () => undefined } as unknown as Registry
   const scanner = {
     list: () => ({ models: [model], scanning: false, lastScanAt: '' }),
     get: (key: string) => (key === model.key ? model : undefined),
   } as unknown as Scanner
   const router = new ModelRouter(store, registry, manager, scanner, guard)
-  // As cli.ts wires them.
-  guard.setPoolStopper(async () => {
-    await Promise.all([...router.poolEngineIds()].map((id) => router.stopPoolSlotsOnEngine(id, { force: true })))
-  })
-  guard.setSwapLock((fn) => router.withSwapLock(fn))
-  guard.setOnReloaded((modelKey, engineId) => router.reloadedAfterRender(modelKey, engineId))
+  guard.onChange(() => router.gpuHoldChanged()) // as boot.ts wires them: a held request looks again (MGEN-C-031)
   t.after(async () => {
     guard.stop()
     await router.stopPoolSlotsOnEngine('fake', { force: true })
@@ -87,23 +91,27 @@ async function setUp(t: { after: (fn: () => unknown) => void }, keepN: number) {
   return { model, manager, guard, router, spawns }
 }
 
-/** Load the model, render, and route it again just after the render ends, while release() is reloading it. */
+/** Load the model, render, and route it again just after the render ends, while release() is reloading it. A request
+ *  made during the render is held (MGEN-C-031) and, once the render ends, gets the reloaded primary too. */
 async function renderThenRouteDuringReload(r: Awaited<ReturnType<typeof setUp>>) {
   const first = await r.router.route(r.model.key)
   assert.ok('target' in first, JSON.stringify(first))
   await r.guard.acquire()
-  const during = await r.router.route(r.model.key)
-  assert.ok('status' in during && !during.permanent, 'a retryable 503 while ComfyUI renders')
+  const during = r.router.route(r.model.key)
+  assert.ok(await heldDuringRender(during), 'MGEN-C-031: held while ComfyUI renders, not refused')
 
   const reload = r.guard.release()
   await sleep(200)
   assert.equal(r.manager.status().state, 'starting', 'the reload is loading the model')
   const after = await r.router.route(r.model.key)
   await reload
+  const held = await during
+  assert.ok('target' in held, `MGEN-C-031: the held request is routed once the render ends, got ${JSON.stringify(held)}`)
+  assert.equal(held.target, r.manager.target(), 'the held request gets the reloaded primary')
   return after
 }
 
-test('a request for the model a render unloaded, landing while release() reloads it, waits for that reload (keep-N 1)', {
+test('MGEN-C-031 a request for the model a render unloaded, landing while release() reloads it, waits for that reload (keep-N 1)', {
   skip: process.platform === 'win32' && 'uses a POSIX shell wrapper as the fake engine binary',
 }, async (t) => {
   const r = await setUp(t, 1)
@@ -116,7 +124,7 @@ test('a request for the model a render unloaded, landing while release() reloads
   assert.deepEqual(r.router.aliveSlots().map((s) => [s.modelKey, s.state, s.primary]), [[r.model.key, 'running', true]])
 })
 
-test('with keep-N 2 that request gets the reloading primary, not a second copy in a pool slot', {
+test('MGEN-C-031 with keep-N 2 that request gets the reloading primary, not a second copy in a pool slot', {
   skip: process.platform === 'win32' && 'uses a POSIX shell wrapper as the fake engine binary',
 }, async (t) => {
   const r = await setUp(t, 2)
@@ -187,7 +195,16 @@ async function setUpVllm(t: { after: (fn: () => unknown) => void }, keepN: numbe
     c.activeEngineId = engine.id
   })
   const manager = new Manager(store)
-  const guard = new ComfyGuard(store, manager, 30, async () => ({ ok: true, status: 200 }))
+  // As boot wires them: the gateway's pool stopper, swap lock and reload record (the router, built next, is theirs).
+  const guard = buildQuietGuard(store, manager, [engine], {
+    leaseMinutes: 30,
+    http: async () => ({ ok: true, status: 200 }),
+    stopPoolSlots: async () => {
+      await Promise.all([...router.poolEngineIds()].map((id) => router.stopPoolSlotsOnEngine(id, { force: true })))
+    },
+    swapLock: (fn) => router.withSwapLock(fn),
+    onReloaded: (modelKey, engineId) => router.reloadedAfterRender(modelKey, engineId),
+  })
   const registry = { active: () => engine, layaEngine: () => undefined } as unknown as Registry
   // The library as the scanner has it: a test removes a model from it to stand for one deleted during a render.
   const library = [a, b]
@@ -196,11 +213,6 @@ async function setUpVllm(t: { after: (fn: () => unknown) => void }, keepN: numbe
     get: (key: string) => library.find((m) => m.key === key),
   } as unknown as Scanner
   const router = new ModelRouter(store, registry, manager, scanner, guard)
-  guard.setPoolStopper(async () => {
-    await Promise.all([...router.poolEngineIds()].map((id) => router.stopPoolSlotsOnEngine(id, { force: true })))
-  })
-  guard.setSwapLock((fn) => router.withSwapLock(fn))
-  guard.setOnReloaded((modelKey, engineId) => router.reloadedAfterRender(modelKey, engineId))
   t.after(async () => {
     guard.stop()
     await router.stopPoolSlotsOnEngine('fake', { force: true })
@@ -227,9 +239,8 @@ test('a render that begins during a pool-slot load\'s vLLM preflight: the slot e
   const pending = r.router.route(r.b.key)
   await r.preflightBegun()
   await r.guard.acquire()
-  const result = await pending
 
-  assert.deepEqual(result, RENDERING)
+  assert.ok(await heldDuringRender(pending), 'MGEN-C-031: held during the render, not refused')
   assert.deepEqual(r.spawned(), [r.a.path], 'model-b was never started under the render')
   assert.deepEqual(r.router.aliveSlots(), [])
 })
@@ -243,9 +254,8 @@ test('a render that begins during a gateway load\'s vLLM preflight into the prim
   const pending = r.router.route(r.b.key)
   await r.preflightBegun()
   await r.guard.acquire()
-  const result = await pending
 
-  assert.deepEqual(result, RENDERING, 'not served during the render')
+  assert.ok(await heldDuringRender(pending), 'MGEN-C-031: not served during the render, and held, not refused')
   assert.deepEqual(r.spawned(), [])
   assert.equal(r.manager.status().state, 'error')
   assert.equal(r.guard.modelKeyLoadedOnRelease(), r.b.key, 'the load is paused, and resumed when the render ends')
@@ -276,7 +286,7 @@ test('a gateway load a render pauses in its vLLM preflight is the model last loa
   const pending = r.router.route(r.b.key)
   await r.preflightBegun()
   await r.guard.acquire()
-  assert.deepEqual(await pending, RENDERING)
+  assert.ok(await heldDuringRender(pending), 'MGEN-C-031: held during the render, not refused')
   r.fastPreflight()
   await r.guard.release()
 
@@ -295,7 +305,7 @@ test('a gateway load a render pauses in its pre-start hook is the model last loa
   // refused by the pre-start hook once the call returns.
   comfyFree.hook = () => guard!.acquire()
 
-  assert.deepEqual(await modelRouter.route(otherModel.key), RENDERING)
+  assert.ok(await heldDuringRender(modelRouter.route(otherModel.key)), 'MGEN-C-031: held during the render, not refused')
   assert.equal(guard!.modelKeyLoadedOnRelease(), otherModel.key)
   assert.deepEqual(store.snapshot().lastLoaded, { modelKey: userModel.key, engineId: 'fake' }, 'nothing is recorded while it is paused')
   await guard!.release()
@@ -324,7 +334,7 @@ test('a gateway load a render kills while it starts is the model last loaded onc
   }, 5)
   t.after(() => clearInterval(watch))
 
-  assert.deepEqual(await modelRouter.route(otherModel.key), RENDERING)
+  assert.ok(await heldDuringRender(modelRouter.route(otherModel.key)), 'MGEN-C-031: held during the render, not refused')
   await acquired
   assert.equal(guard!.modelKeyLoadedOnRelease(), otherModel.key)
   await guard!.release()
@@ -342,7 +352,7 @@ test('a paused gateway load whose resume the next render kills is the model last
   store.update((c) => { c.gateway.autoSwap = true })
   assert.ok('target' in (await modelRouter.route(userModel.key)))
   comfyFree.hook = () => guard!.acquire()
-  assert.deepEqual(await modelRouter.route(otherModel.key), RENDERING)
+  assert.ok(await heldDuringRender(modelRouter.route(otherModel.key)), 'MGEN-C-031: held during the render, not refused')
   let acquired: Promise<void> | undefined
   const watch = setInterval(() => {
     const st = manager.status()
@@ -393,7 +403,7 @@ test('a gateway load a render paused whose model left the library meanwhile is n
   const pending = r.router.route(r.b.key)
   await r.preflightBegun()
   await r.guard.acquire()
-  assert.deepEqual(await pending, RENDERING)
+  assert.ok(await heldDuringRender(pending), 'MGEN-C-031: held during the render, not refused')
   r.library.splice(r.library.indexOf(r.b), 1)
   r.fastPreflight()
   await r.guard.release()
@@ -420,7 +430,7 @@ test('a manual Load made while release() resumes a paused gateway load stays the
   app.post('/start', async (c) => startEngine(c, d, await c.req.json<EngineStartBody>()))
   assert.ok('target' in (await modelRouter.route(userModel.key)))
   comfyFree.hook = () => guard!.acquire()
-  assert.deepEqual(await modelRouter.route(otherModel.key), RENDERING)
+  assert.ok(await heldDuringRender(modelRouter.route(otherModel.key)), 'MGEN-C-031: held during the render, not refused')
 
   const released = guard!.release()
   assert.equal(guard!.modelKeyReloading(), otherModel.key, 'the resume is under way')
@@ -433,3 +443,16 @@ test('a manual Load made while release() resumes a paused gateway load stays the
 
   assert.deepEqual(store.snapshot().lastLoaded, { modelKey: userModel.key, engineId: 'fake' })
 })
+
+/** MGEN-C-031 (model hold rule): a gateway request made while a render holds the GPU is held, not refused. True when
+ *  `request` is still pending once no engine start is in flight (a refused start settles it), or after a bounded
+ *  window while a held start stays in flight. */
+async function heldDuringRender(request: Promise<unknown>): Promise<boolean> {
+  let settled = false
+  void request.then(() => { settled = true }, () => { settled = true })
+  const until = Date.now() + 5_000
+  do await new Promise((resolve) => setImmediate(resolve))
+  while (!settled && Manager.anyStarting() && Date.now() < until)
+  await new Promise((resolve) => setImmediate(resolve))
+  return !settled
+}

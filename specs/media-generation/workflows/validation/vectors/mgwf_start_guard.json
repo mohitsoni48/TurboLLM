@@ -1,0 +1,139 @@
+{
+ "function": "mgwf_start_guard",
+ "description": "The disk guard as each file of an accepted set starts, resumes or is tried again: free space against the remaining bytes of every unfinished download on the disk times value:mgwf.download.disk_margin, not only the file's own. Proves MGWF-C-022.4 and the start, resume and retry rule of MGWF-C-022 (MGWF-C-107).",
+ "cases": [
+  {
+   "id": "sg-001",
+   "note": "MGWF-C-022.4 the second file of a set is about to start; free space fell to one byte under (1 + 3 + 1 MiB) x 1.1 = 5767168; it alone (3 MiB x 1.1) would fit",
+   "input": {
+    "free_bytes": 5767167,
+    "unfinished": [
+     {
+      "dest": "checkpoints/mgwf_base_xl.safetensors",
+      "remaining": 1048576,
+      "state": "downloading"
+     },
+     {
+      "dest": "checkpoints/mgwf_edit_xl.safetensors",
+      "remaining": 3145728,
+      "state": "queued"
+     },
+     {
+      "dest": "chat/qwen3-8b-q4.gguf",
+      "remaining": 1048576,
+      "state": "paused"
+     }
+    ],
+    "file": "checkpoints/mgwf_edit_xl.safetensors"
+   },
+   "expect": {
+    "proceeds": false,
+    "message": "mgwf.download.insufficient_disk"
+   }
+  },
+  {
+   "id": "sg-002",
+   "note": "boundary: free space exactly at the margin lets the second file start",
+   "input": {
+    "free_bytes": 5767168,
+    "unfinished": [
+     {
+      "dest": "checkpoints/mgwf_base_xl.safetensors",
+      "remaining": 1048576,
+      "state": "downloading"
+     },
+     {
+      "dest": "checkpoints/mgwf_edit_xl.safetensors",
+      "remaining": 3145728,
+      "state": "queued"
+     },
+     {
+      "dest": "chat/qwen3-8b-q4.gguf",
+      "remaining": 1048576,
+      "state": "paused"
+     }
+    ],
+    "file": "checkpoints/mgwf_edit_xl.safetensors"
+   },
+   "expect": {
+    "proceeds": true
+   }
+  },
+  {
+   "id": "sg-003",
+   "note": "resuming a paused file counts every unfinished download, not only the paused one",
+   "input": {
+    "free_bytes": 4194304,
+    "unfinished": [
+     {
+      "dest": "checkpoints/mgwf_base_xl.safetensors",
+      "remaining": 1048576,
+      "state": "downloading"
+     },
+     {
+      "dest": "checkpoints/mgwf_edit_xl.safetensors",
+      "remaining": 3145728,
+      "state": "queued"
+     },
+     {
+      "dest": "chat/qwen3-8b-q4.gguf",
+      "remaining": 1048576,
+      "state": "paused"
+     }
+    ],
+    "file": "chat/qwen3-8b-q4.gguf"
+   },
+   "expect": {
+    "proceeds": false,
+    "message": "mgwf.download.insufficient_disk"
+   }
+  },
+  {
+   "id": "sg-004",
+   "note": "trying a failed file again with its partial file kept is guarded the same way",
+   "input": {
+    "free_bytes": 4194304,
+    "unfinished": [
+     {
+      "dest": "checkpoints/mgwf_base_xl.safetensors",
+      "remaining": 1048576,
+      "state": "failed_partial"
+     },
+     {
+      "dest": "checkpoints/mgwf_edit_xl.safetensors",
+      "remaining": 3145728,
+      "state": "queued"
+     }
+    ],
+    "file": "checkpoints/mgwf_base_xl.safetensors"
+   },
+   "expect": {
+    "proceeds": false,
+    "message": "mgwf.download.insufficient_disk"
+   }
+  },
+  {
+   "id": "sg-005",
+   "note": "trying a failed file again with room for every unfinished download proceeds",
+   "input": {
+    "free_bytes": 5242880,
+    "unfinished": [
+     {
+      "dest": "checkpoints/mgwf_base_xl.safetensors",
+      "remaining": 1048576,
+      "state": "failed_partial"
+     },
+     {
+      "dest": "checkpoints/mgwf_edit_xl.safetensors",
+      "remaining": 3145728,
+      "state": "queued"
+     }
+    ],
+    "file": "checkpoints/mgwf_base_xl.safetensors"
+   },
+   "expect": {
+    "proceeds": true
+   }
+  }
+ ]
+}

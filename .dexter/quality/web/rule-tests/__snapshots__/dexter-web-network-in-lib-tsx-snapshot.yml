@@ -1,0 +1,20 @@
+id: dexter-web-network-in-lib-tsx
+snapshots:
+  "const res = await fetch('/api/v1/media')\n":
+    labels:
+    - source: fetch('/api/v1/media')
+      style: primary
+      start: 18
+      end: 40
+  "const socket = new WebSocket(url)\n":
+    labels:
+    - source: new WebSocket(url)
+      style: primary
+      start: 15
+      end: 33
+  "const source = new EventSource('/api/v1/events')\n":
+    labels:
+    - source: new EventSource('/api/v1/events')
+      style: primary
+      start: 15
+      end: 48

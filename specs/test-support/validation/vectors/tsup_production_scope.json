@@ -1,0 +1,134 @@
+{
+  "function": "tsup_production_scope",
+  "description": "TSUP-C-001.6: production files changed between the base and the candidate are limited to the atomic writer, the app shell, the app entry point and the test-only import hold.",
+  "cases": [
+    {
+      "id": "ps-001",
+      "note": "positive: the allowed production files and test support",
+      "input": {
+        "changed": [
+          "turbollm/src/util/atomic-write.ts",
+          "turbollm/web/src/App.tsx",
+          "turbollm/web/src/main.tsx",
+          "turbollm/src/media/test/test-support/media-daemon.ts",
+          "turbollm/web/src/test/mggl-gallery-daemon.ts"
+        ]
+      },
+      "expect": {
+        "within_scope": true,
+        "allowed_changed": [
+          "turbollm/src/util/atomic-write.ts",
+          "turbollm/web/src/App.tsx",
+          "turbollm/web/src/main.tsx"
+        ],
+        "outside": []
+      }
+    },
+    {
+      "id": "ps-002",
+      "note": "positive: the hold wiring files",
+      "input": {
+        "changed": [
+          "turbollm/src/media/gallery/import/archive-import.ts",
+          "turbollm/src/media/gallery/gallery-module.ts",
+          "turbollm/src/media/media-boot.ts",
+          "turbollm/src/media/gallery/test/import-archive.test.ts"
+        ]
+      },
+      "expect": {
+        "within_scope": true,
+        "allowed_changed": [
+          "turbollm/src/media/gallery/gallery-module.ts",
+          "turbollm/src/media/gallery/import/archive-import.ts",
+          "turbollm/src/media/media-boot.ts"
+        ],
+        "outside": []
+      }
+    },
+    {
+      "id": "ps-003",
+      "note": "negative: the daemon's boot file changed for the boot seam",
+      "input": {
+        "changed": [
+          "turbollm/src/boot.ts",
+          "turbollm/src/media/test/test-support/forward-restart.ts"
+        ]
+      },
+      "expect": {
+        "within_scope": false,
+        "allowed_changed": [],
+        "outside": [
+          "turbollm/src/boot.ts"
+        ]
+      }
+    },
+    {
+      "id": "ps-004",
+      "note": "negative: a screen changed to show a refusal inline",
+      "input": {
+        "changed": [
+          "turbollm/web/src/media/MediaGenerationSection.tsx"
+        ]
+      },
+      "expect": {
+        "within_scope": false,
+        "allowed_changed": [],
+        "outside": [
+          "turbollm/web/src/media/MediaGenerationSection.tsx"
+        ]
+      }
+    },
+    {
+      "id": "ps-005",
+      "note": "positive: documents, specs, spec tooling and end-to-end tests are not production",
+      "input": {
+        "changed": [
+          "REFACTOR-PROPOSALS.md",
+          "specs/other-feature/web.md",
+          "tools/reference/tsup_ingress.py",
+          "turbollm/web/e2e/toast-host.spec.ts",
+          "turbollm/src/chat/chat-import-routes.characterisation.test.ts"
+        ]
+      },
+      "expect": {
+        "within_scope": true,
+        "allowed_changed": [],
+        "outside": []
+      }
+    },
+    {
+      "id": "ps-006",
+      "note": "negative: a chat route file changed while removing route-table tests",
+      "input": {
+        "changed": [
+          "turbollm/src/chat/chat-routes.ts",
+          "turbollm/src/chat/chat-import.test.ts"
+        ]
+      },
+      "expect": {
+        "within_scope": false,
+        "allowed_changed": [],
+        "outside": [
+          "turbollm/src/chat/chat-routes.ts"
+        ]
+      }
+    },
+    {
+      "id": "ps-007",
+      "note": "positive: the shell component as the toast host's new place",
+      "input": {
+        "changed": [
+          "turbollm/web/src/components/Shell.tsx",
+          "turbollm/web/src/media/nsfw/blur-setting.test.tsx"
+        ]
+      },
+      "expect": {
+        "within_scope": true,
+        "allowed_changed": [
+          "turbollm/web/src/components/Shell.tsx"
+        ],
+        "outside": []
+      }
+    }
+  ]
+}

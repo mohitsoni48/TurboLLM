@@ -1,0 +1,110 @@
+{
+  "function": "mgen_restart_load",
+  "description": "Which model loads at daemon start: a durable swap record wins over the startup setting and only one load happens. Proves MGEN-C-060.3, MGEN-C-060.5, MGEN-C-060.6 (MGEN-C-109).",
+  "cases": [
+    {
+      "id": "rl-001",
+      "note": "MGEN-C-060.3 swap in progress, setting off: the pre-swap model with its options",
+      "input": {
+        "swap_record": {
+          "model": "M",
+          "options": "ctx8192"
+        },
+        "load_last_on_start": false,
+        "last_model": {
+          "model": "M",
+          "options": "ctx8192"
+        }
+      },
+      "expect": {
+        "loads": [
+          "M ctx8192"
+        ]
+      }
+    },
+    {
+      "id": "rl-002",
+      "note": "MGEN-C-060.5 swap in progress, setting on naming another model: only the pre-swap model",
+      "input": {
+        "swap_record": {
+          "model": "M",
+          "options": "ctx8192"
+        },
+        "load_last_on_start": true,
+        "last_model": {
+          "model": "X",
+          "options": "ctx4096"
+        }
+      },
+      "expect": {
+        "loads": [
+          "M ctx8192"
+        ]
+      }
+    },
+    {
+      "id": "rl-003",
+      "note": "MGEN-C-060.5 swap in progress, setting on naming the same model: loaded once",
+      "input": {
+        "swap_record": {
+          "model": "M",
+          "options": "ctx8192"
+        },
+        "load_last_on_start": true,
+        "last_model": {
+          "model": "M",
+          "options": "ctx8192"
+        }
+      },
+      "expect": {
+        "loads": [
+          "M ctx8192"
+        ]
+      }
+    },
+    {
+      "id": "rl-004",
+      "note": "MGEN-C-060.6 no swap in progress, setting off: nothing loads",
+      "input": {
+        "swap_record": null,
+        "load_last_on_start": false,
+        "last_model": {
+          "model": "M",
+          "options": "ctx8192"
+        }
+      },
+      "expect": {
+        "loads": []
+      }
+    },
+    {
+      "id": "rl-005",
+      "note": "no swap in progress, setting on: the existing startup load is unchanged",
+      "input": {
+        "swap_record": null,
+        "load_last_on_start": true,
+        "last_model": {
+          "model": "X",
+          "options": "ctx4096"
+        }
+      },
+      "expect": {
+        "loads": [
+          "X ctx4096"
+        ]
+      }
+    },
+    {
+      "id": "rl-006",
+      "note": "no swap in progress, setting on with no last model",
+      "input": {
+        "swap_record": null,
+        "load_last_on_start": true,
+        "last_model": null
+      },
+      "expect": {
+        "loads": []
+      }
+    }
+  ]
+}

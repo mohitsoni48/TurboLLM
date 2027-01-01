@@ -12,6 +12,7 @@
 import { readFileSync, mkdirSync } from 'node:fs'
 import { writeFileAtomicSync } from '../util/atomic-write'
 import { join } from 'node:path'
+import { telemetryFailures } from './failure-log'
 
 /** How many `daily:` keys to retain — one per day would otherwise grow forever. */
 const DAILY_KEEP = 30
@@ -24,7 +25,8 @@ function read(dataDir: string): string[] {
   try {
     const parsed: unknown = JSON.parse(readFileSync(ledgerPath(dataDir), 'utf8'))
     return Array.isArray(parsed) ? (parsed.filter((k) => typeof k === 'string') as string[]) : []
-  } catch {
+  } catch (error) {
+    telemetryFailures.caught('ledger_read', error)
     return []
   }
 }
@@ -49,7 +51,8 @@ export function claimOnce(dataDir: string, key: string): boolean {
     mkdirSync(join(dataDir, 'telemetry'), { recursive: true })
     writeFileAtomicSync(ledgerPath(dataDir), JSON.stringify([...rest, ...dailies]))
     return true
-  } catch {
+  } catch (error) {
+    telemetryFailures.caught('ledger_write', error)
     return false
   }
 }

@@ -1,0 +1,158 @@
+{
+ "function": "rtmd_malformed_placement",
+ "description": "Which check answers a malformed body that also fails a check made around the body read (RTMD-C-011, RTMD-C-011.9 to RTMD-C-011.13): send and continue answer it before the conversation lookup, Code routes that look the session up first keep 404 first. Applied by contract:rtmd-malformed-body.",
+ "cases": [
+  {
+   "id": "mp-001",
+   "note": "RTMD-C-011.9 send to an unknown conversation: the malformed answer, not 404",
+   "input": {
+    "route": "send",
+    "failing": [
+     "malformed",
+     "unknown_conversation"
+    ]
+   },
+   "expect": {
+    "answeredBy": "malformed"
+   }
+  },
+  {
+   "id": "mp-002",
+   "note": "RTMD-C-011.10 continue of an unknown conversation: the malformed answer, not 404",
+   "input": {
+    "route": "continue",
+    "failing": [
+     "malformed",
+     "unknown_conversation"
+    ]
+   },
+   "expect": {
+    "answeredBy": "malformed"
+   }
+  },
+  {
+   "id": "mp-003",
+   "note": "RTMD-C-011.11 send with a declared length over the cap: 413 before the malformed answer",
+   "input": {
+    "route": "send",
+    "failing": [
+     "malformed",
+     "body_cap"
+    ]
+   },
+   "expect": {
+    "answeredBy": "body_cap"
+   }
+  },
+  {
+   "id": "mp-004",
+   "note": "RTMD-C-011.12 send to a Code session's conversation from a keyless LAN peer: the gate's 403",
+   "input": {
+    "route": "send",
+    "failing": [
+     "malformed",
+     "conversation_gate"
+    ]
+   },
+   "expect": {
+    "answeredBy": "conversation_gate"
+   }
+  },
+  {
+   "id": "mp-005",
+   "note": "RTMD-C-011.13 Code title route of an unknown session: 404 before the malformed answer",
+   "input": {
+    "route": "code_session_first",
+    "failing": [
+     "malformed",
+     "unknown_session"
+    ]
+   },
+   "expect": {
+    "answeredBy": "unknown_session"
+   }
+  },
+  {
+   "id": "mp-006",
+   "note": "RTMD-C-011 continue: the gate's 403 keeps its place before the malformed answer",
+   "input": {
+    "route": "continue",
+    "failing": [
+     "malformed",
+     "conversation_gate"
+    ]
+   },
+   "expect": {
+    "answeredBy": "conversation_gate"
+   }
+  },
+  {
+   "id": "mp-007",
+   "note": "RTMD-C-011 a Code route's key check keeps its place before the session lookup",
+   "input": {
+    "route": "code_session_first",
+    "failing": [
+     "malformed",
+     "unknown_session",
+     "code_key_check"
+    ]
+   },
+   "expect": {
+    "answeredBy": "code_key_check"
+   }
+  },
+  {
+   "id": "mp-008",
+   "note": "RTMD-C-011.1 send: malformed alone gets the malformed answer",
+   "input": {
+    "route": "send",
+    "failing": [
+     "malformed"
+    ]
+   },
+   "expect": {
+    "answeredBy": "malformed"
+   }
+  },
+  {
+   "id": "mp-009",
+   "note": "RTMD-C-011 a Code route of an existing session: the malformed answer",
+   "input": {
+    "route": "code_session_first",
+    "failing": [
+     "malformed"
+    ]
+   },
+   "expect": {
+    "answeredBy": "malformed"
+   }
+  },
+  {
+   "id": "mp-010",
+   "note": "RTMD-C-011.9 boundary: all four send checks failing, the gate answers",
+   "input": {
+    "route": "send",
+    "failing": [
+     "unknown_conversation",
+     "malformed",
+     "body_cap",
+     "conversation_gate"
+    ]
+   },
+   "expect": {
+    "answeredBy": "conversation_gate"
+   }
+  },
+  {
+   "id": "mp-011",
+   "note": "a well-formed send that fails nothing is answered by none of these checks",
+   "input": {
+    "route": "send",
+    "failing": []
+   },
+   "expect": {
+    "answeredBy": null
+   }
+  }
+ ]
+}

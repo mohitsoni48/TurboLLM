@@ -1,0 +1,100 @@
+{
+ "function": "dlsf_unreadable_list",
+ "description": "What the daemon does at start with the download list file it finds: a list that exists but cannot be read or parsed restores no row, is reported once, and is kept byte for byte under a new name before any list write; when it cannot be renamed the list is not written for the run and one more warning says so; a missing list is not unreadable. The contract feeds the daemon each state. Proves DLSF-C-023 (DLSF-C-102, DLSF-C-105).",
+ "cases": [
+  {
+   "id": "ul-001",
+   "note": "DLSF-C-023.1, DLSF-C-023.2 a list that does not parse: no row restored, one warning, the file kept aside, and the list written beside it",
+   "input": {
+    "list_file": "does_not_parse",
+    "set_aside": "ok"
+   },
+   "expect": {
+    "restores_rows": false,
+    "set_aside": true,
+    "list_written": true,
+    "warnings": [
+     "list_unreadable"
+    ]
+   }
+  },
+  {
+   "id": "ul-002",
+   "note": "DLSF-C-023.3 a list whose read permission is removed: the same as one that does not parse",
+   "input": {
+    "list_file": "unreadable",
+    "set_aside": "ok"
+   },
+   "expect": {
+    "restores_rows": false,
+    "set_aside": true,
+    "list_written": true,
+    "warnings": [
+     "list_unreadable"
+    ]
+   }
+  },
+  {
+   "id": "ul-003",
+   "note": "DLSF-C-023.4 no list file: not unreadable, no warning and nothing set aside",
+   "input": {
+    "list_file": "absent",
+    "set_aside": "ok"
+   },
+   "expect": {
+    "restores_rows": false,
+    "set_aside": false,
+    "list_written": true,
+    "warnings": []
+   }
+  },
+  {
+   "id": "ul-004",
+   "note": "DLSF-C-023.5 an unusable list that cannot be renamed: never written over for the run, and a second warning says so",
+   "input": {
+    "list_file": "does_not_parse",
+    "set_aside": "fails"
+   },
+   "expect": {
+    "restores_rows": false,
+    "set_aside": false,
+    "list_written": false,
+    "warnings": [
+     "list_unreadable",
+     "list_not_written"
+    ]
+   }
+  },
+  {
+   "id": "ul-005",
+   "note": "DLSF-C-023.5 the same for a list whose read is refused",
+   "input": {
+    "list_file": "unreadable",
+    "set_aside": "fails"
+   },
+   "expect": {
+    "restores_rows": false,
+    "set_aside": false,
+    "list_written": false,
+    "warnings": [
+     "list_unreadable",
+     "list_not_written"
+    ]
+   }
+  },
+  {
+   "id": "ul-006",
+   "note": "DLSF-C-002 characterisation: a list that parses is restored as today, with nothing set aside",
+   "input": {
+    "list_file": "parses",
+    "set_aside": "ok"
+   },
+   "expect": {
+    "restores_rows": true,
+    "set_aside": false,
+    "list_written": true,
+    "warnings": []
+   }
+  }
+ ]
+}

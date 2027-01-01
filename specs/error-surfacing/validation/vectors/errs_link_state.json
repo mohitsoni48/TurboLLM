@@ -1,0 +1,12 @@
+{
+  "function": "errs_link_state",
+  "description": "Expected link-state reports followers hear and start-up warn lines for a sequence of attempts to open the media host's event stream. Proves ERRS-C-105 as used by ERRS-C-011.1 to ERRS-C-011.3 and ERRS-C-011.5.",
+  "cases": [
+    {"id": "ls-001", "note": "ERRS-C-011.1 the first failed attempt at start reports down", "input": {"attempts": ["fail"]}, "expect": {"reports": ["down"], "start_warns": 1}},
+    {"id": "ls-002", "note": "ERRS-C-011.2 and ERRS-C-011.3 further failures while down add no report and no warn line", "input": {"attempts": ["fail", "fail", "fail"]}, "expect": {"reports": ["down"], "start_warns": 1}},
+    {"id": "ls-003", "note": "ERRS-C-105.1 host down at start, then up: exactly down then opened", "input": {"attempts": ["fail", "fail", "open"]}, "expect": {"reports": ["down", "opened"], "start_warns": 1}},
+    {"id": "ls-004", "note": "ERRS-C-011.4 control: the host up at start reports opened only", "input": {"attempts": ["open"]}, "expect": {"reports": ["opened"], "start_warns": 0}},
+    {"id": "ls-005", "note": "ERRS-C-011.5 an open stream that drops reports down", "input": {"attempts": ["open", "drop"]}, "expect": {"reports": ["opened", "down"], "start_warns": 0}},
+    {"id": "ls-006", "note": "ERRS-C-105 failures after a drop add nothing; the reopen reports opened", "input": {"attempts": ["open", "drop", "fail", "fail", "open"]}, "expect": {"reports": ["opened", "down", "opened"], "start_warns": 0}}
+  ]
+}

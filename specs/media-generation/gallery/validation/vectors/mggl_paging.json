@@ -1,0 +1,120 @@
+{
+  "function": "mggl_paging",
+  "description": "Cursor paging by created time and media ID never repeats or skips an item while items arrive and leave. Proves MGGL-C-003.1, MGGL-C-003.2 (MGGL-C-101).",
+  "cases": [
+    {
+      "id": "pg-001",
+      "note": "MGGL-C-003.1 2000 items: the first page holds value:mggl.page_size records",
+      "input": {
+        "count": 2000
+      },
+      "expect": {
+        "pages": 34,
+        "first_page": 60,
+        "repeated": [],
+        "skipped": [],
+        "fetched_after_delete": []
+      }
+    },
+    {
+      "id": "pg-002",
+      "note": "MGGL-C-003.2 a new item and a delete of an unseen item during the scroll",
+      "input": {
+        "count": 2000,
+        "changes": [
+          {
+            "after_page": 3,
+            "add": 1,
+            "delete": [
+              "m0010"
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "pages": 34,
+        "first_page": 60,
+        "repeated": [],
+        "skipped": [],
+        "fetched_after_delete": []
+      }
+    },
+    {
+      "id": "pg-003",
+      "note": "MGGL-C-003.2 deleting an item already fetched does not shift the next page",
+      "input": {
+        "count": 7,
+        "page_size": 3,
+        "changes": [
+          {
+            "after_page": 1,
+            "delete": [
+              "m0007",
+              "m0006"
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "pages": 3,
+        "first_page": 3,
+        "repeated": [],
+        "skipped": [],
+        "fetched_after_delete": []
+      }
+    },
+    {
+      "id": "pg-004",
+      "note": "concurrent: several items added between every page",
+      "input": {
+        "count": 9,
+        "page_size": 3,
+        "changes": [
+          {
+            "after_page": 1,
+            "add": 2
+          },
+          {
+            "after_page": 2,
+            "add": 2
+          }
+        ]
+      },
+      "expect": {
+        "pages": 3,
+        "first_page": 3,
+        "repeated": [],
+        "skipped": [],
+        "fetched_after_delete": []
+      }
+    },
+    {
+      "id": "pg-005",
+      "note": "boundary: exactly one page",
+      "input": {
+        "count": 60
+      },
+      "expect": {
+        "pages": 1,
+        "first_page": 60,
+        "repeated": [],
+        "skipped": [],
+        "fetched_after_delete": []
+      }
+    },
+    {
+      "id": "pg-006",
+      "note": "boundary: one more than a page",
+      "input": {
+        "count": 61
+      },
+      "expect": {
+        "pages": 2,
+        "first_page": 60,
+        "repeated": [],
+        "skipped": [],
+        "fetched_after_delete": []
+      }
+    }
+  ]
+}

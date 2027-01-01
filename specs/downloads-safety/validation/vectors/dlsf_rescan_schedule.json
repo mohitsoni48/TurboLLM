@@ -1,0 +1,226 @@
+{
+ "function": "dlsf_rescan_schedule",
+ "description": "When finished downloads rescan the model library: at once when alone, held back to one per value:dlsf.downloads.rescan_interval_ms while others are in flight, flushed by the last row to settle; media model rows request none; for_row names the row a rescan failure warning names. Proves DLSF-C-010.1 to DLSF-C-010.3 (DLSF-C-103 clock, DLSF-C-105).",
+ "cases": [
+  {
+   "id": "rs-001",
+   "note": "DLSF-C-010.1 a single finished chat model file rescans once, at once",
+   "input": {
+    "rows": [
+     {
+      "id": "a",
+      "kind": "chat",
+      "settles_at": 5000,
+      "outcome": "done"
+     }
+    ]
+   },
+   "expect": {
+    "rescans": [
+     {
+      "at": 5000,
+      "for_row": "a"
+     }
+    ]
+   }
+  },
+  {
+   "id": "rs-002",
+   "note": "DLSF-C-010.2 three files of one model finishing inside the interval rescan once, when the last settles",
+   "input": {
+    "rows": [
+     {
+      "id": "a",
+      "kind": "chat",
+      "settles_at": 1000,
+      "outcome": "done"
+     },
+     {
+      "id": "b",
+      "kind": "chat",
+      "settles_at": 4000,
+      "outcome": "done"
+     },
+     {
+      "id": "c",
+      "kind": "chat",
+      "settles_at": 9000,
+      "outcome": "done"
+     }
+    ]
+   },
+   "expect": {
+    "rescans": [
+     {
+      "at": 9000,
+      "for_row": "c"
+     }
+    ]
+   }
+  },
+  {
+   "id": "rs-003",
+   "note": "DLSF-C-010.2 the held rescan runs when the interval is up while others are still in flight",
+   "input": {
+    "rows": [
+     {
+      "id": "a",
+      "kind": "chat",
+      "settles_at": 1000,
+      "outcome": "done"
+     },
+     {
+      "id": "b",
+      "kind": "chat",
+      "settles_at": 20000,
+      "outcome": "done"
+     }
+    ]
+   },
+   "expect": {
+    "rescans": [
+     {
+      "at": 16000,
+      "for_row": "a"
+     },
+     {
+      "at": 20000,
+      "for_row": "b"
+     }
+    ]
+   }
+  },
+  {
+   "id": "rs-004",
+   "note": "DLSF-C-010 the last row to settle by failing runs the rescan the finished ones held back",
+   "input": {
+    "rows": [
+     {
+      "id": "a",
+      "kind": "chat",
+      "settles_at": 1000,
+      "outcome": "done"
+     },
+     {
+      "id": "b",
+      "kind": "chat",
+      "settles_at": 3000,
+      "outcome": "error"
+     }
+    ]
+   },
+   "expect": {
+    "rescans": [
+     {
+      "at": 3000,
+      "for_row": "a"
+     }
+    ]
+   }
+  },
+  {
+   "id": "rs-005",
+   "note": "DLSF-C-010 and by being cancelled",
+   "input": {
+    "rows": [
+     {
+      "id": "a",
+      "kind": "chat",
+      "settles_at": 1000,
+      "outcome": "done"
+     },
+     {
+      "id": "b",
+      "kind": "chat",
+      "settles_at": 2000,
+      "outcome": "cancelled"
+     }
+    ]
+   },
+   "expect": {
+    "rescans": [
+     {
+      "at": 2000,
+      "for_row": "a"
+     }
+    ]
+   }
+  },
+  {
+   "id": "rs-006",
+   "note": "DLSF-C-010.3 a finished media model row triggers no rescan",
+   "input": {
+    "rows": [
+     {
+      "id": "m",
+      "kind": "media",
+      "settles_at": 1000,
+      "outcome": "done"
+     }
+    ]
+   },
+   "expect": {
+    "rescans": []
+   }
+  },
+  {
+   "id": "rs-007",
+   "note": "boundary: a held rescan due exactly when the next row settles runs first",
+   "input": {
+    "rows": [
+     {
+      "id": "a",
+      "kind": "chat",
+      "settles_at": 0,
+      "outcome": "done"
+     },
+     {
+      "id": "b",
+      "kind": "chat",
+      "settles_at": 15000,
+      "outcome": "done"
+     },
+     {
+      "id": "c",
+      "kind": "chat",
+      "settles_at": 40000,
+      "outcome": "done"
+     }
+    ]
+   },
+   "expect": {
+    "rescans": [
+     {
+      "at": 15000,
+      "for_row": "a"
+     },
+     {
+      "at": 30000,
+      "for_row": "b"
+     },
+     {
+      "at": 40000,
+      "for_row": "c"
+     }
+    ]
+   }
+  },
+  {
+   "id": "rs-008",
+   "note": "a failed row alone requests no rescan",
+   "input": {
+    "rows": [
+     {
+      "id": "a",
+      "kind": "chat",
+      "settles_at": 1000,
+      "outcome": "error"
+     }
+    ]
+   },
+   "expect": {
+    "rescans": []
+   }
+  }
+ ]
+}

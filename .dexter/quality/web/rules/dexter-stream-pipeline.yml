@@ -1,0 +1,12 @@
+id: dexter-stream-pipeline
+language: TypeScript
+severity: error
+message: Connect Node streams with pipeline() from node:stream/promises, not .pipe().
+note: .pipe() does not close the destination when the source errors, which leaks file handles and leaves partial files; pipeline() destroys every stream on error and takes an AbortSignal. RESEARCH.md R-D4.
+files:
+  - "turbollm/src/**/*.ts"
+ignores:
+  - "**/*.test.ts"
+  - "turbollm/src/test-support/**"
+rule:
+  pattern: $SOURCE.pipe($DESTINATION)

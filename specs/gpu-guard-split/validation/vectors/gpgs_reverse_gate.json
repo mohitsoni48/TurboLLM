@@ -1,0 +1,342 @@
+{
+ "function": "gpgs_reverse_gate",
+ "description": "The reverse gate's pre-start check (GPGS-C-007): whether the free request is made, its exact shape, how many requests concurrent checks make, how many warnings each answer logs and whether the load goes on or is refused with the paused text.",
+ "cases": [
+  {
+   "id": "rg-001",
+   "note": "GPGS-C-007.1 enabled, reverse gate on, idle: one POST /free with the pinned body and timeout",
+   "input": {
+    "settings": {
+     "enabled": true,
+     "reverse_gate": true,
+     "address": "http://127.0.0.1:8188"
+    },
+    "claimed": false,
+    "answer": "ok"
+   },
+   "expect": {
+    "requests": [
+     {
+      "method": "POST",
+      "url": "http://127.0.0.1:8188/free",
+      "content_type": "application/json",
+      "body": {
+       "unload_models": true,
+       "free_memory": true
+      },
+      "timeout_ms": 10000
+     }
+    ],
+    "warnings": 0,
+    "outcome": "load goes on"
+   }
+  },
+  {
+   "id": "rg-002",
+   "note": "GPGS-C-007.1 trailing slashes of the address are removed",
+   "input": {
+    "settings": {
+     "enabled": true,
+     "reverse_gate": true,
+     "address": "http://comfy.lan:8188///"
+    },
+    "claimed": false,
+    "answer": "ok"
+   },
+   "expect": {
+    "requests": [
+     {
+      "method": "POST",
+      "url": "http://comfy.lan:8188/free",
+      "content_type": "application/json",
+      "body": {
+       "unload_models": true,
+       "free_memory": true
+      },
+      "timeout_ms": 10000
+     }
+    ],
+    "warnings": 0,
+    "outcome": "load goes on"
+   }
+  },
+  {
+   "id": "rg-003",
+   "note": "GPGS-C-007.2 ComfyUI disabled: no request",
+   "input": {
+    "settings": {
+     "enabled": false,
+     "reverse_gate": true,
+     "address": "http://127.0.0.1:8188"
+    },
+    "claimed": false,
+    "answer": "ok"
+   },
+   "expect": {
+    "requests": [],
+    "warnings": 0,
+    "outcome": "load goes on"
+   }
+  },
+  {
+   "id": "rg-004",
+   "note": "GPGS-C-007.2 reverse gate off: no request",
+   "input": {
+    "settings": {
+     "enabled": true,
+     "reverse_gate": false,
+     "address": "http://127.0.0.1:8188"
+    },
+    "claimed": false,
+    "answer": "ok"
+   },
+   "expect": {
+    "requests": [],
+    "warnings": 0,
+    "outcome": "load goes on"
+   }
+  },
+  {
+   "id": "rg-005",
+   "note": "GPGS-C-007.2 no address: no request",
+   "input": {
+    "settings": {
+     "enabled": true,
+     "reverse_gate": true,
+     "address": ""
+    },
+    "claimed": false,
+    "answer": "ok"
+   },
+   "expect": {
+    "requests": [],
+    "warnings": 0,
+    "outcome": "load goes on"
+   }
+  },
+  {
+   "id": "rg-006",
+   "note": "GPGS-C-007.2 GPU claimed: no request, the check refuses with the paused text",
+   "input": {
+    "settings": {
+     "enabled": true,
+     "reverse_gate": true,
+     "address": "http://127.0.0.1:8188"
+    },
+    "claimed": true,
+    "answer": "ok"
+   },
+   "expect": {
+    "requests": [],
+    "warnings": 0,
+    "outcome": "refused: ComfyUI is rendering — model loading is paused until its queue finishes."
+   }
+  },
+  {
+   "id": "rg-007",
+   "note": "GPGS-C-007.3 three checks at once share one request",
+   "input": {
+    "settings": {
+     "enabled": true,
+     "reverse_gate": true,
+     "address": "http://127.0.0.1:8188"
+    },
+    "claimed": false,
+    "answer": "ok",
+    "checks": 3
+   },
+   "expect": {
+    "requests": [
+     {
+      "method": "POST",
+      "url": "http://127.0.0.1:8188/free",
+      "content_type": "application/json",
+      "body": {
+       "unload_models": true,
+       "free_memory": true
+      },
+      "timeout_ms": 10000
+     }
+    ],
+    "warnings": 0,
+    "outcome": "load goes on"
+   }
+  },
+  {
+   "id": "rg-008",
+   "note": "GPGS-C-007.4 a non-success answer warns once with its status, load goes on",
+   "input": {
+    "settings": {
+     "enabled": true,
+     "reverse_gate": true,
+     "address": "http://127.0.0.1:8188"
+    },
+    "claimed": false,
+    "answer": "status:503"
+   },
+   "expect": {
+    "requests": [
+     {
+      "method": "POST",
+      "url": "http://127.0.0.1:8188/free",
+      "content_type": "application/json",
+      "body": {
+       "unload_models": true,
+       "free_memory": true
+      },
+      "timeout_ms": 10000
+     }
+    ],
+    "warnings": 1,
+    "outcome": "load goes on"
+   }
+  },
+  {
+   "id": "rg-009",
+   "note": "GPGS-C-007.5 refused connection is silent, load goes on",
+   "input": {
+    "settings": {
+     "enabled": true,
+     "reverse_gate": true,
+     "address": "http://127.0.0.1:8188"
+    },
+    "claimed": false,
+    "answer": "refused"
+   },
+   "expect": {
+    "requests": [
+     {
+      "method": "POST",
+      "url": "http://127.0.0.1:8188/free",
+      "content_type": "application/json",
+      "body": {
+       "unload_models": true,
+       "free_memory": true
+      },
+      "timeout_ms": 10000
+     }
+    ],
+    "warnings": 0,
+    "outcome": "load goes on"
+   }
+  },
+  {
+   "id": "rg-010",
+   "note": "GPGS-C-007.5 timeout warns once, load goes on",
+   "input": {
+    "settings": {
+     "enabled": true,
+     "reverse_gate": true,
+     "address": "http://127.0.0.1:8188"
+    },
+    "claimed": false,
+    "answer": "timeout"
+   },
+   "expect": {
+    "requests": [
+     {
+      "method": "POST",
+      "url": "http://127.0.0.1:8188/free",
+      "content_type": "application/json",
+      "body": {
+       "unload_models": true,
+       "free_memory": true
+      },
+      "timeout_ms": 10000
+     }
+    ],
+    "warnings": 1,
+    "outcome": "load goes on"
+   }
+  },
+  {
+   "id": "rg-011",
+   "note": "GPGS-C-007.5 another error warns once, load goes on",
+   "input": {
+    "settings": {
+     "enabled": true,
+     "reverse_gate": true,
+     "address": "http://127.0.0.1:8188"
+    },
+    "claimed": false,
+    "answer": "other"
+   },
+   "expect": {
+    "requests": [
+     {
+      "method": "POST",
+      "url": "http://127.0.0.1:8188/free",
+      "content_type": "application/json",
+      "body": {
+       "unload_models": true,
+       "free_memory": true
+      },
+      "timeout_ms": 10000
+     }
+    ],
+    "warnings": 1,
+    "outcome": "load goes on"
+   }
+  },
+  {
+   "id": "rg-012",
+   "note": "GPGS-C-007.6 an acquire during the request: the check refuses with the paused text",
+   "input": {
+    "settings": {
+     "enabled": true,
+     "reverse_gate": true,
+     "address": "http://127.0.0.1:8188"
+    },
+    "claimed": false,
+    "answer": "ok",
+    "acquire_during_request": true
+   },
+   "expect": {
+    "requests": [
+     {
+      "method": "POST",
+      "url": "http://127.0.0.1:8188/free",
+      "content_type": "application/json",
+      "body": {
+       "unload_models": true,
+       "free_memory": true
+      },
+      "timeout_ms": 10000
+     }
+    ],
+    "warnings": 0,
+    "outcome": "refused: ComfyUI is rendering — model loading is paused until its queue finishes."
+   }
+  },
+  {
+   "id": "rg-013",
+   "note": "GPGS-C-007.6 an acquire during a request that fails still refuses",
+   "input": {
+    "settings": {
+     "enabled": true,
+     "reverse_gate": true,
+     "address": "http://127.0.0.1:8188"
+    },
+    "claimed": false,
+    "answer": "refused",
+    "acquire_during_request": true
+   },
+   "expect": {
+    "requests": [
+     {
+      "method": "POST",
+      "url": "http://127.0.0.1:8188/free",
+      "content_type": "application/json",
+      "body": {
+       "unload_models": true,
+       "free_memory": true
+      },
+      "timeout_ms": 10000
+     }
+    ],
+    "warnings": 0,
+    "outcome": "refused: ComfyUI is rendering — model loading is paused until its queue finishes."
+   }
+  }
+ ]
+}

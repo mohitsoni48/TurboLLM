@@ -1,0 +1,28 @@
+{
+  "generator": "tools/reference/mgwf_fixtures.py",
+  "sha256": {
+    "cards-all-ready.json": "527115092d03bc295430ce61380ca67260d83b0b7616a3c55278d9d6e10d5953",
+    "cards-mixed.json": "44726bfd09d6f5b3b34b4f523b4950913dc15b27471c0e0138171ede14c8ceb5",
+    "editor-format.json": "0be9dd1c494ccaea85f13194c3d4ba40b82e43f212e09cf6ad66755de7966f7e",
+    "graphs/i2i-edit.json": "d5f33c01717b796d8509dc84d934308b10ad8770be8ca2280ea7f4bfff168907",
+    "graphs/i2i-scaled.json": "7344a31f73c9304d428d3db1d2ccbb22c263f0ca632b08690c07c5979efce219",
+    "graphs/i2v-wan.json": "5866454a4c4228b197f8885d915f72e2d0572c01514f6aee826ba0e2b6d9a03b",
+    "graphs/not-a-graph.json": "a8096ec45d3111ef630744321ce22865b0c941af7fb80ad73d55bad17f2f9bb0",
+    "graphs/t2i-addresses-and-marker.json": "5b3e30322253001f019a45d3a9c3851814e52facf9966979533ef52072d7a75c",
+    "graphs/t2i-basic.json": "52a481c242127372e7d23855a5b131e42c654b4408930c2dd1090774d68b3833",
+    "graphs/t2i-broken-link.json": "a46d6336f804beb3991db1903118d2dd657a6979e58d43eb2862a13a71c529b7",
+    "graphs/t2i-custom-node.json": "fdcc77a1b8d9353412324968a83344d3be1482e61fe43f79ebf73ef7ac8a6dda",
+    "graphs/t2i-lora.json": "0ef57db3b4853b25848a9e744d33f37c033dbcba28800f0675d9cb492bf23353",
+    "graphs/t2i-markup-title.json": "a9d2044b744cdb2331c37a5bdfdc66ce66c90f605c324a9e30f7a037ad77a5d3",
+    "graphs/t2i-no-output.json": "d6af99d8d4f3e537d223bcd8ede1b4a9bcf10606d8864292b8a456b0b451cd19",
+    "graphs/t2i-replaced.json": "16ee5ee5401d479b083a4df23433ed1bac6975eadf66fb8c450c9534ee1ead7d",
+    "graphs/t2i-two-samplers.json": "4033746aba376096a6a5d305eeec52f1c3f22775c08e832717a27aaec17284cb",
+    "graphs/t2v-basic.json": "f04fe728946bcbe4745b301534cdf0dc05cdf08ff4688f08c8e92fedf75e4ed9",
+    "manifest-v1.json": "f8dd9b8fee205d787e9a54d148f0a13f5840910c891a9e4483138c53fce889ae",
+    "manifest-v2-new-model.json": "e5a4544df82841f676d8d9959a757da9864fec61d878f14047557f00343ca5d7",
+    "manifest-v2-same-models.json": "243d57239ffcd0fb018f88aae275bb70845855f1579ff6f53e53069b3d279399",
+    "manifest-v3-new-model.json": "79f0e6a4e2ce074f81e1c6546a5c94e691871a9c317a3a806337b4fd82c71984",
+    "object-info.json": "36a65a4bd1724fe3dc0a275b83aea24a03a2a4196204ff0e0c9010ca869050a5",
+    "truncated.json": "47154d416b1a256dedb4e37a10d4607ac3f73fc88d1d72f5a0729abc7e906a2a"
+  }
+}

@@ -60,6 +60,7 @@ const CAPABILITY_NOTES: Record<LinkCapability, string> = {
     'Change those defaults — context size, GPU layers, the per-response token cap and how '
     + 'many models stay loaded. These apply to this machine’s own local use too. There is no '
     + 'in-app screen for remote settings yet; it is reachable only through the API.',
+  'media:generate': 'Generate images and videos with this machine’s media generation, and read, list and delete the media it made for you.',
 }
 
 /** Small pill for one granted capability. Always rendered from a record's

@@ -82,7 +82,8 @@ function staticImportsOf(file: string): string[] {
 
 function resolveRelative(fromFile: string, specifier: string): string {
   const base = join(SRC, dirname(fromFile), specifier.replace(/\.(js|ts|mjs)$/, ''))
-  const candidates = [`${base}.ts`, `${base}.tsx`, join(base, 'index.ts')]
+  // A JSON import is data: it is found, and not walked.
+  const candidates = specifier.endsWith('.json') ? [base] : [`${base}.ts`, `${base}.tsx`, join(base, 'index.ts')]
   const found = candidates.find((candidate) => existsSync(candidate))
   assert.ok(found, `cannot resolve ${specifier} from ${fromFile}`)
   return relative(SRC, found).split(sep).join('/')

@@ -1,0 +1,416 @@
+{
+  "function": "mggl_reference_delete",
+  "description": "What an open gallery lists after a chat or message delete: only items no remaining message references leave, and the storage figure drops by their size. Proves MGGL-C-005.2, MGGL-C-005.3, MGGL-C-005.8, MGGL-C-040.4, MGGL-C-052.5.",
+  "cases": [
+    {
+      "id": "rd-001",
+      "note": "MGGL-C-005.2 deleting the source chat removes only its unshared item and lowers the figure by its size",
+      "input": {
+        "items": [
+          {
+            "id": "s1",
+            "bytes": 1000000,
+            "references": [
+              {
+                "chat": "S",
+                "message": "s-m2"
+              },
+              {
+                "chat": "F",
+                "message": "f-m2"
+              }
+            ]
+          },
+          {
+            "id": "s2",
+            "bytes": 2000000,
+            "references": [
+              {
+                "chat": "S",
+                "message": "s-m4"
+              },
+              {
+                "chat": "F",
+                "message": "f-m4"
+              }
+            ]
+          },
+          {
+            "id": "s3",
+            "bytes": 4000000,
+            "references": [
+              {
+                "chat": "S",
+                "message": "s-m6"
+              }
+            ]
+          },
+          {
+            "id": "b1",
+            "bytes": 8000000,
+            "references": [
+              {
+                "chat": "B",
+                "message": "b-m2"
+              }
+            ]
+          }
+        ],
+        "delete": {
+          "chat": "S"
+        }
+      },
+      "expect": {
+        "listed": [
+          "s1",
+          "s2",
+          "b1"
+        ],
+        "removed": [
+          "s3"
+        ],
+        "storage_drop": 4000000
+      }
+    },
+    {
+      "id": "rd-002",
+      "note": "MGGL-C-005.8 a source chat whose items are all shared with the fork: nothing leaves, figure unchanged",
+      "input": {
+        "items": [
+          {
+            "id": "s1",
+            "bytes": 1000000,
+            "references": [
+              {
+                "chat": "S",
+                "message": "s-m2"
+              },
+              {
+                "chat": "F",
+                "message": "f-m2"
+              }
+            ]
+          },
+          {
+            "id": "s2",
+            "bytes": 2000000,
+            "references": [
+              {
+                "chat": "S",
+                "message": "s-m4"
+              },
+              {
+                "chat": "F",
+                "message": "f-m4"
+              }
+            ]
+          }
+        ],
+        "delete": {
+          "chat": "S"
+        }
+      },
+      "expect": {
+        "listed": [
+          "s1",
+          "s2"
+        ],
+        "removed": [],
+        "storage_drop": 0
+      }
+    },
+    {
+      "id": "rd-003",
+      "note": "MGGL-C-005.3 deleting one message removes its item when no other message references it",
+      "input": {
+        "items": [
+          {
+            "id": "s1",
+            "bytes": 1000000,
+            "references": [
+              {
+                "chat": "S",
+                "message": "s-m2"
+              },
+              {
+                "chat": "F",
+                "message": "f-m2"
+              }
+            ]
+          },
+          {
+            "id": "s2",
+            "bytes": 2000000,
+            "references": [
+              {
+                "chat": "S",
+                "message": "s-m4"
+              },
+              {
+                "chat": "F",
+                "message": "f-m4"
+              }
+            ]
+          },
+          {
+            "id": "s3",
+            "bytes": 4000000,
+            "references": [
+              {
+                "chat": "S",
+                "message": "s-m6"
+              }
+            ]
+          },
+          {
+            "id": "b1",
+            "bytes": 8000000,
+            "references": [
+              {
+                "chat": "B",
+                "message": "b-m2"
+              }
+            ]
+          }
+        ],
+        "delete": {
+          "chat": "S",
+          "message": "s-m6"
+        }
+      },
+      "expect": {
+        "listed": [
+          "s1",
+          "s2",
+          "b1"
+        ],
+        "removed": [
+          "s3"
+        ],
+        "storage_drop": 4000000
+      }
+    },
+    {
+      "id": "rd-004",
+      "note": "MGGL-C-005.3 deleting one message whose item a fork's message also references removes nothing",
+      "input": {
+        "items": [
+          {
+            "id": "s1",
+            "bytes": 1000000,
+            "references": [
+              {
+                "chat": "S",
+                "message": "s-m2"
+              },
+              {
+                "chat": "F",
+                "message": "f-m2"
+              }
+            ]
+          },
+          {
+            "id": "s2",
+            "bytes": 2000000,
+            "references": [
+              {
+                "chat": "S",
+                "message": "s-m4"
+              },
+              {
+                "chat": "F",
+                "message": "f-m4"
+              }
+            ]
+          },
+          {
+            "id": "s3",
+            "bytes": 4000000,
+            "references": [
+              {
+                "chat": "S",
+                "message": "s-m6"
+              }
+            ]
+          },
+          {
+            "id": "b1",
+            "bytes": 8000000,
+            "references": [
+              {
+                "chat": "B",
+                "message": "b-m2"
+              }
+            ]
+          }
+        ],
+        "delete": {
+          "chat": "S",
+          "message": "s-m2"
+        }
+      },
+      "expect": {
+        "listed": [
+          "s1",
+          "s2",
+          "s3",
+          "b1"
+        ],
+        "removed": [],
+        "storage_drop": 0
+      }
+    },
+    {
+      "id": "rd-005",
+      "note": "MGGL-C-040.4, MGGL-C-052.5 deleting an imported chat with no other reference removes all its items",
+      "input": {
+        "items": [
+          {
+            "id": "i1",
+            "bytes": 100,
+            "references": [
+              {
+                "chat": "I",
+                "message": "i-m2"
+              }
+            ]
+          },
+          {
+            "id": "i2",
+            "bytes": 200,
+            "references": [
+              {
+                "chat": "I",
+                "message": "i-m4"
+              }
+            ]
+          }
+        ],
+        "delete": {
+          "chat": "I"
+        }
+      },
+      "expect": {
+        "listed": [],
+        "removed": [
+          "i1",
+          "i2"
+        ],
+        "storage_drop": 300
+      }
+    },
+    {
+      "id": "rd-006",
+      "note": "MGGL-C-040.4 an imported chat forked before its delete keeps the shared item listed",
+      "input": {
+        "items": [
+          {
+            "id": "i1",
+            "bytes": 100,
+            "references": [
+              {
+                "chat": "I",
+                "message": "i-m2"
+              },
+              {
+                "chat": "IF",
+                "message": "if-m2"
+              }
+            ]
+          },
+          {
+            "id": "i2",
+            "bytes": 200,
+            "references": [
+              {
+                "chat": "I",
+                "message": "i-m4"
+              }
+            ]
+          }
+        ],
+        "delete": {
+          "chat": "I"
+        }
+      },
+      "expect": {
+        "listed": [
+          "i1"
+        ],
+        "removed": [
+          "i2"
+        ],
+        "storage_drop": 200
+      }
+    },
+    {
+      "id": "rd-007",
+      "note": "negative: deleting a chat that references nothing changes nothing",
+      "input": {
+        "items": [
+          {
+            "id": "s1",
+            "bytes": 1000000,
+            "references": [
+              {
+                "chat": "S",
+                "message": "s-m2"
+              },
+              {
+                "chat": "F",
+                "message": "f-m2"
+              }
+            ]
+          },
+          {
+            "id": "s2",
+            "bytes": 2000000,
+            "references": [
+              {
+                "chat": "S",
+                "message": "s-m4"
+              },
+              {
+                "chat": "F",
+                "message": "f-m4"
+              }
+            ]
+          },
+          {
+            "id": "s3",
+            "bytes": 4000000,
+            "references": [
+              {
+                "chat": "S",
+                "message": "s-m6"
+              }
+            ]
+          },
+          {
+            "id": "b1",
+            "bytes": 8000000,
+            "references": [
+              {
+                "chat": "B",
+                "message": "b-m2"
+              }
+            ]
+          }
+        ],
+        "delete": {
+          "chat": "Z"
+        }
+      },
+      "expect": {
+        "listed": [
+          "s1",
+          "s2",
+          "s3",
+          "b1"
+        ],
+        "removed": [],
+        "storage_drop": 0
+      }
+    }
+  ]
+}

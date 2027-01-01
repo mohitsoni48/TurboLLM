@@ -18,6 +18,7 @@ export const LINK_CAPABILITIES = [
   'downloads:write',
   'config:read',
   'config:write',
+  'media:generate',
 ] as const
 
 export type LinkCapability = (typeof LINK_CAPABILITIES)[number]
@@ -28,6 +29,6 @@ export const LINK_PRESETS: Record<'inference' | 'server' | 'full', LinkCapabilit
   server: ['models:use', 'models:wake', 'models:load', 'models:unload'],
   full: [
     'models:use', 'models:wake', 'models:load', 'models:unload',
-    'downloads:read', 'downloads:write', 'config:read', 'config:write',
+    'downloads:read', 'downloads:write', 'config:read', 'config:write', 'media:generate',
   ],
 }

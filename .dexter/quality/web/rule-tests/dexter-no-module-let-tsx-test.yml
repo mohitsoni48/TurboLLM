@@ -1,0 +1,13 @@
+id: dexter-no-module-let-tsx
+valid:
+  - |
+    const cache = new Map<string, number>()
+  - |
+    export function f(): number { let n = 0; n += 1; return n }
+  - |
+    class Q { private running = 0 }
+invalid:
+  - |
+    let current: string | null = null
+  - |
+    export let counter = 0

@@ -12,10 +12,12 @@ test('engines is not a grantable capability, in any spelling', () => {
   }
 })
 
-test('the capability set is exactly the eight the spec defines', () => {
+// MGEN-C-070 (media generation) adds `media:generate` to the eight the Turbo Link spec defined.
+test('MGEN-C-070 the capability set is exactly the nine the specs define', () => {
   assert.deepEqual([...LINK_CAPABILITIES].sort(), [
     'config:read', 'config:write',
     'downloads:read', 'downloads:write',
+    'media:generate',
     'models:load', 'models:unload', 'models:use', 'models:wake',
   ])
 })

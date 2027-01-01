@@ -1,0 +1,143 @@
+{
+  "function": "mgch_wait_display",
+  "description": "Waiting text while the chat model is swapped out. Proves MGCH-C-050.1, MGCH-C-050.4, MGCH-C-052.1, MGCH-C-056.1, MGCH-C-056.2, MGCH-A-005.1 (MGCH-C-106).",
+  "cases": [
+    {
+      "id": "wd-001",
+      "note": "MGCH-C-050.1 three left",
+      "input": {
+        "wait": {
+          "waiting": true,
+          "phase": "running",
+          "jobs_left": 3,
+          "model": "qwen3-8b"
+        }
+      },
+      "expect": {
+        "text": {
+          "key": "mgen.chat.waiting_for_media",
+          "args": {
+            "count": 3
+          }
+        },
+        "notices": [],
+        "ended": false
+      }
+    },
+    {
+      "id": "wd-002",
+      "note": "MGCH-C-050.1 two left",
+      "input": {
+        "wait": {
+          "waiting": true,
+          "phase": "running",
+          "jobs_left": 2,
+          "model": "qwen3-8b"
+        }
+      },
+      "expect": {
+        "text": {
+          "key": "mgen.chat.waiting_for_media",
+          "args": {
+            "count": 2
+          }
+        },
+        "notices": [],
+        "ended": false
+      }
+    },
+    {
+      "id": "wd-003",
+      "note": "MGCH-C-050.4, MGCH-C-056.2 reloading names the model, no count",
+      "input": {
+        "wait": {
+          "waiting": true,
+          "phase": "reloading",
+          "jobs_left": 0,
+          "model": "qwen3-8b"
+        }
+      },
+      "expect": {
+        "text": {
+          "key": "mgen.stage.reloading",
+          "args": {
+            "model": "qwen3-8b"
+          }
+        },
+        "notices": [],
+        "ended": false
+      }
+    },
+    {
+      "id": "wd-004",
+      "note": "MGCH-C-052.1 a failure ahead is a notice",
+      "input": {
+        "wait": {
+          "waiting": true,
+          "phase": "running",
+          "jobs_left": 1,
+          "model": "qwen3-8b"
+        },
+        "failures_ahead": [
+          "ComfyUI reported an error: out of memory"
+        ]
+      },
+      "expect": {
+        "text": {
+          "key": "mgen.chat.waiting_for_media",
+          "args": {
+            "count": 1
+          }
+        },
+        "notices": [
+          {
+            "key": "mgch.wait.failed_ahead",
+            "args": {
+              "reason": "ComfyUI reported an error: out of memory"
+            }
+          }
+        ],
+        "ended": false
+      }
+    },
+    {
+      "id": "wd-005",
+      "note": "MGCH-C-056.1 paused tool reply, two still queued",
+      "input": {
+        "wait": {
+          "waiting": true,
+          "phase": "running",
+          "jobs_left": 2,
+          "model": "qwen3-8b"
+        }
+      },
+      "expect": {
+        "text": {
+          "key": "mgen.chat.waiting_for_media",
+          "args": {
+            "count": 2
+          }
+        },
+        "notices": [],
+        "ended": false
+      }
+    },
+    {
+      "id": "wd-006",
+      "note": "MGCH-A-005.1 not waiting",
+      "input": {
+        "wait": {
+          "waiting": false,
+          "phase": "idle",
+          "jobs_left": 0,
+          "model": "gemma-2b"
+        }
+      },
+      "expect": {
+        "text": null,
+        "notices": [],
+        "ended": false
+      }
+    }
+  ]
+}

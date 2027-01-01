@@ -27,16 +27,18 @@
 // user zip arrives as .zip on every platform, and GNU tar (plain Linux, Termux) cannot read
 // zip, while `unzip` is an optional package there.
 import { randomUUID } from 'node:crypto'
-import { chmodSync, existsSync, mkdirSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { basename, join, sep } from 'node:path'
 import { asDirName, isEngineInBuildDir } from './build-runner'
 import { renameWithRetry, serverBinNameFor } from './download'
 import { suggestEngineName } from './scan'
 import { probe, type ProbeResult } from './probe'
-import { assertWithinTotalCap, inflateEntry, isInstallMarkerName, readZipEntries, RELEASE_INSTALL_MARKER, ZIP_BUILD_MARKER, ZipError, type ArchiveMember, type ZipEntry } from './zip-reader'
+import { inflateEntry, isInstallMarkerName, readZipEntries, RELEASE_INSTALL_MARKER, ZIP_BUILD_MARKER, ZipError, type ArchiveMember, type ZipEntry, type ZipSource } from './zip-reader'
+import { baseOf, makeExecutable, selectionWrites, unpackZipFiles } from './zip-unpack'
 
 export { crc32, extractZipAll, inflateEntry, readZipEntries, RELEASE_INSTALL_MARKER, ZIP_BUILD_MARKER, ZipError } from './zip-reader'
-export type { ArchiveMember, ZipEntry, ZipErrorCode } from './zip-reader'
+export type { ArchiveMember, ZipEntry, ZipErrorCode, ZipSource } from './zip-reader'
+export { unpackZipFiles } from './zip-unpack'
 
 /** Hard cap on an uploaded zip's compressed bytes. Enforced three times: while the body
  *  streams in (hono/body-limit, routes.ts), on the parsed File, and here on the buffer —
@@ -61,10 +63,6 @@ function dirOf(name: string): string {
   const parts = name.replace(/\\/g, '/').split('/')
   parts.pop()
   return parts.join('/')
-}
-
-function baseOf(name: string): string {
-  return name.replace(/\\/g, '/').split('/').pop() ?? name
 }
 
 function depthOf(name: string): number {
@@ -163,16 +161,6 @@ export function zipBuildDirName(fileName: string): string {
   return asDirName(basename(fileName.trim()).replace(/\.zip$/i, ''), '').replace(/^[.-]+/, '') || 'zip-build'
 }
 
-/** Resolve a symlink member to the real member its (validated) link text points at within
- *  the flat selection, following chains and refusing cycles. Null when the selection
- *  doesn't carry the target. */
-function followLink(buf: Buffer, selection: ZipSelection, link: ZipEntry, depth: number): ZipEntry | null {
-  if (depth > 8) return null
-  const target = selection.files.get(baseOf(inflateEntry(buf, link).toString('utf8')).toLowerCase())
-  if (!target || target === link) return null
-  return target.symlink ? followLink(buf, selection, target, depth + 1) : target
-}
-
 /** List the files of an already-extracted archive tree as members, with posix-relative names,
  *  so a tar.gz extraction can go through the same selector as a zip. `tar` recreates the
  *  archive's symlinks (macOS dylib chains: libllama.0.dylib -> libllama.0.4.7.dylib); one that
@@ -217,26 +205,11 @@ function isLinkToFileInside(path: string, realRoot: string): boolean {
  *  honest can be written, and a genuinely needed library then fails the probe by name. */
 export function extractZipFiles(buf: Buffer, selection: ZipSelection, destDir: string): string {
   mkdirSync(destDir, { recursive: true })
-  // Links are resolved first: each copy counts toward the total cap, checked before any inflate.
-  const copies: Array<[ZipEntry, ZipEntry]> = []
-  for (const entry of selection.files.values()) {
-    const target = entry.symlink ? followLink(buf, selection, entry, 0) : null
-    if (target) copies.push([entry, target])
-  }
-  assertWithinTotalCap([...[...selection.files.values()].filter((e) => !e.symlink), ...copies.map(([, target]) => target)])
-  for (const entry of selection.files.values()) {
-    if (entry.symlink) continue
-    writeFileSync(join(destDir, baseOf(entry.name)), inflateEntry(buf, entry))
-  }
+  const { regular, copies } = selectionWrites(buf, selection)
+  for (const entry of regular) writeFileSync(join(destDir, baseOf(entry.name)), inflateEntry(buf, entry))
   for (const [link, target] of copies) writeFileSync(join(destDir, baseOf(link.name)), inflateEntry(buf, target))
   const binPath = join(destDir, baseOf(selection.binary.name))
-  if (process.platform !== 'win32') {
-    try {
-      chmodSync(binPath, 0o755)
-    } catch {
-      // best-effort — some filesystems reject chmod; the probe surfaces a real error then
-    }
-  }
+  makeExecutable(binPath)
   return binPath
 }
 
@@ -431,18 +404,18 @@ export async function promoteProbedInstall(o: {
 export async function installZipEngine(
   enginesRoot: string,
   zipFileName: string,
-  bytes: Buffer,
+  archive: ZipSource,
   opts: { probeFn?: (bin: string) => Promise<ProbeResult>; blockSwap?: () => string | null; slug?: string } = {},
 ): Promise<ZipScanResult> {
-  if (bytes.length > MAX_ZIP_BYTES)
+  if ((typeof archive === 'string' ? statSync(archive).size : archive.length) > MAX_ZIP_BYTES)
     throw new ZipError('zip_too_large', `Engine zips are capped at ${MAX_ZIP_BYTES / (1024 * 1024 * 1024)} GiB.`)
-  const entries = readZipEntries(bytes)
+  const entries = readZipEntries(archive)
   const selection = pickZipFiles(entries)
   if (!selection) return { found: false }
   const slug = opts.slug ?? zipBuildDirName(zipFileName)
   const tmpDir = join(enginesRoot, 'build', `.${slug}-${randomUUID().slice(0, 8)}.tmp`)
   try {
-    const binPath = extractZipFiles(bytes, selection, tmpDir)
+    const binPath = await unpackZipFiles(archive, selection, tmpDir)
     writeFileSync(join(tmpDir, ZIP_BUILD_MARKER), `${zipFileName}\n${new Date().toISOString()}\n`)
     const { finalBin, probe: pr } = await promoteProbedInstall({
       enginesRoot,

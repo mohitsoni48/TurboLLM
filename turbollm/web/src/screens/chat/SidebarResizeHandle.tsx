@@ -66,6 +66,7 @@ export function SidebarResizeHandle({
   }
   return (
     <div
+      data-testid="chat.sidebar.resize"
       className="tllm-split-resizer"
       onPointerDown={onPointerDown}
       role="separator"

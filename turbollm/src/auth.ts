@@ -26,12 +26,14 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
 import { getConnInfo } from '@hono/node-server/conninfo'
-import type { Context, MiddlewareHandler } from 'hono'
+import type { Context, MiddlewareHandler, Next } from 'hono'
 import { requestId as requestIdMiddleware } from 'hono/request-id'
 import type { ApiKey, DeepReadonly } from './config/config'
 import type { Deps } from './deps'
 import { extError, requestId as makeRequestId } from './ext/errors'
 import { hasCapability } from './link/capabilities'
+import { isMediaApiPath } from './media/api/domain/api-route'
+import { failureBody } from './media/http/refusal'
 import type { LinkCapability, LinkGrant } from './link/types'
 import { fetchJwks, verifyAccessJwt } from './remote/access-jwt'
 import { tailscaleIdentity } from './remote/identity'
@@ -421,6 +423,10 @@ function isExempt(c: Context): boolean {
   if (c.req.path === '/healthz') return true
   if (c.req.method !== 'GET') return false
   const p = c.req.path
+  // A gallery transfer address (media-generation/gallery, security note in docs/stack-decision.md): the browser's
+  // download manager and media elements fetch it with no credential, so the random token in it is the credential,
+  // bound to the key that asked, short-lived, single-use for a download, and void once that key is revoked.
+  if (p.startsWith('/api/v1/media-transfer/')) return true
   // The bare prefixes too: the gateway's app.all('/v1/*') also matches '/v1', so a keyless
   // GET /v1?<query> reached gatewayV1Handler and proxied to the engine.
   const under = (prefix: string) => p === prefix || p.startsWith(`${prefix}/`)
@@ -778,9 +784,16 @@ export function grantKind(key: DeepReadonly<Pick<ApiKey, 'grant'>>): 'none' | 'l
  *  happened. Engine add/scan/build appear nowhere here on purpose: ADR-139 settled that no
  *  remote-access token executes a caller-supplied binary, whatever its capabilities, and
  *  isLocalOrAuthenticated refuses one independently (it accepts only an ungranted key). */
+/** A media generation route on the daemon's own API. */
+function isMediaPath(path: string): boolean {
+  return path === '/api/v1/media-generation' || path.startsWith('/api/v1/media-generation/') || path === '/api/v1/media' || path.startsWith('/api/v1/media/')
+}
+
 export function requiredCapability(method: string, path: string): LinkCapability | null {
   const m = method.toUpperCase()
   const read = m === 'GET' || m === 'HEAD'
+  // The OpenAI-compatible media endpoints (MGAP-C-070) are media generation, not model use.
+  if (isMediaApiPath(path)) return 'media:generate'
   if (path.startsWith('/v1/')) return 'models:use'
   // I4 (Phase 5 final review): narrowed from a bare `startsWith('/api/v1/chat')`, which also
   // matched `/api/v1/chat-agents*` and so mapped a chat-agent-definition WRITE — capable of
@@ -811,6 +824,8 @@ export function requiredCapability(method: string, path: string): LinkCapability
   // names). Only a caller that may load models needs the confirmation this feeds, and routine
   // names are not a `models:use` read. Read-only surface: a write maps to nothing.
   if (path === '/api/v1/activity') return read ? 'models:load' : null
+  // The reload-failed notice's load again (MGEN-C-036.8): the notice shows to any credential with models:load (SF-7).
+  if (path === '/api/v1/engine/reload-again') return read ? null : 'models:load'
   // C2 (Phase 5 final review): the actual chat surface the web SPA calls — conversations
   // (send/edit/regenerate/branch/tool-approval/folder-move/save-skill/export/share/import),
   // folders, auto-memory, the tool catalog, and (read-only) hardware info. None of it touches
@@ -823,6 +838,13 @@ export function requiredCapability(method: string, path: string): LinkCapability
   // (which routinely echoes paths too) — a genuine filesystem-detail boundary, not an
   // oversight this fix widens.
   if (path === '/api/v1/sysinfo') return 'models:use'
+  // Media generation (MGEN-C-070, MGEN-C-111): every job, media, summary and notice route takes `media:generate`.
+  // media-generation/workflows (MGWF-C-070, SF-35): the capabilities read is what generating needs; every other workflow
+  // route (import, edit, delete, choose, recheck, the edit read, model downloads and removal) changes or reveals the
+  // host's setup, so it takes `config:write`.
+  if (path === '/api/v1/media-generation/workflows/capabilities') return read ? 'media:generate' : null
+  if (path.startsWith('/api/v1/media-generation/workflows/')) return 'config:write'
+  if (isMediaPath(path)) return 'media:generate'
   if (path === '/api/v1/tools') return 'models:use'
   if (path === '/api/v1/memory' || path.startsWith('/api/v1/memory/')) return 'models:use'
   if (path === '/api/v1/folders' || path.startsWith('/api/v1/folders/')) return 'models:use'
@@ -932,6 +954,12 @@ function isCrossSite(c: Context): boolean {
   return crossSite(c.req.header('sec-fetch-site'), c.req.header('origin'), c.req.header('host'))
 }
 
+/** A browser request from another site that carries no key of ours: it may not use a route that acts on loopback
+ *  trust alone (media generation's /v1 endpoints, where a GET lists and returns videos and a form POST makes one). */
+export function isKeylessCrossSite(c: Context, d: Deps): boolean {
+  return isCrossSite(c) && resolveKey(c, d) === undefined
+}
+
 /** {@link isCrossSite} on raw header values, for the WebSocket upgrade (isLocalUpgrade). */
 function crossSite(site: string | undefined, origin: string | undefined, host: string | undefined): boolean {
   if (site) return site !== 'same-origin' && site !== 'none'
@@ -988,7 +1016,6 @@ export function lanAuth(d: Deps): MiddlewareHandler {
       return c.json({ error: { code: 'forbidden', message } }, 403)
     }
 
-    const daemon = d.store.read().daemon
     const tunneled = isTunneled(c, d)
     // A loopback connection whose Host names some other machine (DNS rebinding — see
     // hostNamesThisMachine) gets no loopback trust: it is judged exactly like a LAN request on
@@ -1001,7 +1028,7 @@ export function lanAuth(d: Deps): MiddlewareHandler {
     const foreignApp = !tunneled && !foreignHost && !hasAppSecret(c)
     const basis = {
       lanBind: isLanExposed(d) || foreignHost || foreignApp,
-      requireApiKey: daemon.requireApiKey || ((foreignHost || foreignApp) && !isLanExposed(d)),
+      requireApiKey: d.store.read().daemon.requireApiKey || ((foreignHost || foreignApp) && !isLanExposed(d)),
       tunneled,
       loopback: foreignHost || foreignApp ? false : isLoopback(c),
       exempt: isExempt(c),
@@ -1119,24 +1146,39 @@ export function lanAuth(d: Deps): MiddlewareHandler {
     // A scoped remote token is additionally held to its capability set. An ordinary
     // (ungranted) key skips this entirely and behaves exactly as it always has.
     const resolved = ingress ? resolveKey(c, d) : undefined
-    if (resolved && grantKind(resolved) === 'remote') {
-      const need = requiredCapability(c.req.method, c.req.path)
-      if (!need || !hasCapability(resolved, need)) {
-        return c.json(
-          { error: { code: 'forbidden', message: 'This access token is not allowed to do that.', capability: need } },
-          403,
-        )
-      }
-      // `/v1/*` only needs models:use, but its auto-swap path LOADS whatever model the body
-      // names, evicting the owner's — the exact ADR-376 defect (see isFacadeOnlyKey) that
-      // made "models:load" advice for link tokens. Without models:load, this request may use
-      // only what is already loaded; ModelRouter refuses the load (see modelLoadsRefused).
-      if (!hasCapability(resolved, 'models:load')) return remoteGrant.run(true, () => noModelLoads.run(true, next))
-      return remoteGrant.run(true, next)
-    }
+    if (resolved && grantKind(resolved) === 'remote') return holdToRemoteGrant(c, resolved, next)
     return next()
   }
 }
+
+/** Holds a request made with a scoped remote token (lanAuth, after the key check) to the
+ *  capabilities its grant names, and marks its async context as remote (remoteGrant). */
+function holdToRemoteGrant(c: Context, resolved: DeepReadonly<ApiKey>, next: Next): Promise<void> | Response {
+  // The credential read answers any admitted token what its grant holds; it needs no capability (CHEF-C-090.8).
+  if (c.req.path === WHOAMI_PATH) return remoteGrant.run(true, next)
+  const need = requiredCapability(c.req.method, c.req.path)
+  // The event channel also carries media events (MGEN-C-105) and the reload failures (MGEN-C-036.7, SF-7):
+  // `media:generate` or `models:load` admits a caller to it as well.
+  const forMedia = c.req.path === '/api/v1/events' && (hasCapability(resolved, 'media:generate') || hasCapability(resolved, 'models:load'))
+  // The /v1 media endpoints keep the gateway's own refusal body below (MGAP-C-070.2).
+  const mediaBody = (need === 'media:generate' && !isMediaApiPath(c.req.path)) || c.req.path === '/api/v1/events'
+  if (!forMedia && mediaBody && !(need && hasCapability(resolved, need))) {
+    return c.json(failureBody('permission_denied', { capability: 'media:generate' }), 403)
+  }
+  if (!forMedia && (!need || !hasCapability(resolved, need))) {
+    const refusal = { code: 'forbidden', message: 'This access token is not allowed to do that.', capability: need }
+    return c.json({ error: refusal }, 403)
+  }
+  // `/v1/*` only needs models:use, but its auto-swap path LOADS whatever model the body
+  // names, evicting the owner's — the exact ADR-376 defect (see isFacadeOnlyKey) that
+  // made "models:load" advice for link tokens. Without models:load, this request may use
+  // only what is already loaded; ModelRouter refuses the load (see modelLoadsRefused).
+  if (!hasCapability(resolved, 'models:load')) return remoteGrant.run(true, () => noModelLoads.run(true, next))
+  return remoteGrant.run(true, next)
+}
+
+/** The credential read (src/api/auth-routes.ts): admitted callers only, no capability needed. */
+export const WHOAMI_PATH = '/api/v1/auth/whoami'
 
 /** Marks the async context of a request made with a remote-access token, whatever its
  *  capabilities. The chat tool loop runs inside that request, and its routine tools reach the

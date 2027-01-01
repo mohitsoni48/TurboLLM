@@ -1,0 +1,476 @@
+{
+  "function": "mggl_export_descriptions",
+  "description": "Media descriptions in both export forms: text-only without bytes, with-media naming entries, sizes and hashes; deleted items as descriptions only; hidden-branch items absent; shared items exported like any other. Proves MGGL-C-031.1 to MGGL-C-031.3, MGGL-C-032.5 to MGGL-C-032.7 (MGGL-C-105).",
+  "cases": [
+    {
+      "id": "ed-001",
+      "note": "MGGL-C-031.1, MGGL-C-031.2 text-only: files_included false, descriptions without bytes, sizes or hashes",
+      "input": {
+        "form": "text",
+        "messages": [
+          {
+            "id": "u1",
+            "items": [],
+            "shown_branch": true
+          },
+          {
+            "id": "a1",
+            "items": [
+              {
+                "type": "image",
+                "mode": "text_to_image",
+                "prompt": "a red fox",
+                "created": "2026-12-01T10:00:00Z",
+                "deleted": false,
+                "bytes": 1000,
+                "content_type": "image/png",
+                "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "origin_chat": "this"
+              },
+              {
+                "type": "video",
+                "mode": "image_to_video",
+                "prompt": "fox runs",
+                "created": "2026-12-01T10:05:00Z",
+                "deleted": false,
+                "bytes": 5000,
+                "content_type": "video/mp4",
+                "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "origin_chat": "this"
+              }
+            ],
+            "shown_branch": true
+          },
+          {
+            "id": "a2",
+            "items": [
+              {
+                "type": "image",
+                "mode": "text_to_image",
+                "prompt": "old fox",
+                "created": "2026-12-01T09:00:00Z",
+                "deleted": true,
+                "bytes": 1000,
+                "content_type": "image/png",
+                "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "origin_chat": "this"
+              }
+            ],
+            "shown_branch": true
+          }
+        ]
+      },
+      "expect": {
+        "files_included": false,
+        "messages": [
+          {
+            "id": "u1"
+          },
+          {
+            "id": "a1",
+            "media": [
+              {
+                "type": "image",
+                "mode": "text_to_image",
+                "prompt": "a red fox",
+                "created": "2026-12-01T10:00:00Z"
+              },
+              {
+                "type": "video",
+                "mode": "image_to_video",
+                "prompt": "fox runs",
+                "created": "2026-12-01T10:05:00Z"
+              }
+            ]
+          },
+          {
+            "id": "a2",
+            "media": [
+              {
+                "type": "image",
+                "mode": "text_to_image",
+                "prompt": "old fox",
+                "created": "2026-12-01T09:00:00Z",
+                "deleted": true
+              }
+            ]
+          }
+        ],
+        "entries": 0
+      }
+    },
+    {
+      "id": "ed-002",
+      "note": "MGGL-C-032.5 with media: entries, sizes and hashes; a deleted item only as a description marked deleted",
+      "input": {
+        "form": "media",
+        "messages": [
+          {
+            "id": "u1",
+            "items": [],
+            "shown_branch": true
+          },
+          {
+            "id": "a1",
+            "items": [
+              {
+                "type": "image",
+                "mode": "text_to_image",
+                "prompt": "a red fox",
+                "created": "2026-12-01T10:00:00Z",
+                "deleted": false,
+                "bytes": 1000,
+                "content_type": "image/png",
+                "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "origin_chat": "this"
+              },
+              {
+                "type": "video",
+                "mode": "image_to_video",
+                "prompt": "fox runs",
+                "created": "2026-12-01T10:05:00Z",
+                "deleted": false,
+                "bytes": 5000,
+                "content_type": "video/mp4",
+                "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "origin_chat": "this"
+              }
+            ],
+            "shown_branch": true
+          },
+          {
+            "id": "a2",
+            "items": [
+              {
+                "type": "image",
+                "mode": "text_to_image",
+                "prompt": "old fox",
+                "created": "2026-12-01T09:00:00Z",
+                "deleted": true,
+                "bytes": 1000,
+                "content_type": "image/png",
+                "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "origin_chat": "this"
+              }
+            ],
+            "shown_branch": true
+          }
+        ]
+      },
+      "expect": {
+        "files_included": "generated_media",
+        "messages": [
+          {
+            "id": "u1"
+          },
+          {
+            "id": "a1",
+            "media": [
+              {
+                "type": "image",
+                "mode": "text_to_image",
+                "prompt": "a red fox",
+                "created": "2026-12-01T10:00:00Z",
+                "entry": "media/<n>.png",
+                "bytes": 1000,
+                "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+              },
+              {
+                "type": "video",
+                "mode": "image_to_video",
+                "prompt": "fox runs",
+                "created": "2026-12-01T10:05:00Z",
+                "entry": "media/<n>.mp4",
+                "bytes": 5000,
+                "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+              }
+            ]
+          },
+          {
+            "id": "a2",
+            "media": [
+              {
+                "type": "image",
+                "mode": "text_to_image",
+                "prompt": "old fox",
+                "created": "2026-12-01T09:00:00Z",
+                "deleted": true
+              }
+            ]
+          }
+        ],
+        "entries": 2
+      }
+    },
+    {
+      "id": "ed-003",
+      "note": "MGGL-C-031.3 a chat without generated media: no media field anywhere",
+      "input": {
+        "form": "text",
+        "messages": [
+          {
+            "id": "u1",
+            "items": [],
+            "shown_branch": true
+          },
+          {
+            "id": "a1",
+            "items": [],
+            "shown_branch": true
+          }
+        ]
+      },
+      "expect": {
+        "files_included": false,
+        "messages": [
+          {
+            "id": "u1"
+          },
+          {
+            "id": "a1"
+          }
+        ],
+        "entries": 0
+      }
+    },
+    {
+      "id": "ed-004",
+      "note": "MGGL-C-032.6 an item referenced only on a branch not shown has no entry and no description",
+      "input": {
+        "form": "media",
+        "messages": [
+          {
+            "id": "u1",
+            "shown_branch": true,
+            "items": []
+          },
+          {
+            "id": "a1v1",
+            "shown_branch": false,
+            "items": [
+              {
+                "type": "image",
+                "mode": "text_to_image",
+                "prompt": "regenerated-away fox",
+                "created": "2026-12-01T10:00:00Z",
+                "deleted": false,
+                "bytes": 1000,
+                "content_type": "image/png",
+                "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "origin_chat": "this"
+              }
+            ]
+          },
+          {
+            "id": "a1v2",
+            "shown_branch": true,
+            "items": [
+              {
+                "type": "image",
+                "mode": "text_to_image",
+                "prompt": "kept fox",
+                "created": "2026-12-01T10:00:00Z",
+                "deleted": false,
+                "bytes": 1000,
+                "content_type": "image/png",
+                "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "origin_chat": "this"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "files_included": "generated_media",
+        "messages": [
+          {
+            "id": "u1"
+          },
+          {
+            "id": "a1v2",
+            "media": [
+              {
+                "type": "image",
+                "mode": "text_to_image",
+                "prompt": "kept fox",
+                "created": "2026-12-01T10:00:00Z",
+                "entry": "media/<n>.png",
+                "bytes": 1000,
+                "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+              }
+            ]
+          }
+        ],
+        "entries": 1
+      }
+    },
+    {
+      "id": "ed-005",
+      "note": "MGGL-C-032.7 a fork's export holds its two shared items and its own: three entries",
+      "input": {
+        "form": "media",
+        "messages": [
+          {
+            "id": "fa1",
+            "shown_branch": true,
+            "items": [
+              {
+                "type": "image",
+                "mode": "text_to_image",
+                "prompt": "shared fox",
+                "created": "2026-12-01T10:00:00Z",
+                "deleted": false,
+                "bytes": 1000,
+                "content_type": "image/png",
+                "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "origin_chat": "other"
+              }
+            ]
+          },
+          {
+            "id": "fa2",
+            "shown_branch": true,
+            "items": [
+              {
+                "type": "video",
+                "mode": "text_to_video",
+                "prompt": "shared owl",
+                "created": "2026-12-01T10:00:00Z",
+                "deleted": false,
+                "bytes": 1000,
+                "content_type": "video/mp4",
+                "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "origin_chat": "other"
+              }
+            ]
+          },
+          {
+            "id": "fa3",
+            "shown_branch": true,
+            "items": [
+              {
+                "type": "image",
+                "mode": "text_to_image",
+                "prompt": "fork's own hare",
+                "created": "2026-12-01T10:00:00Z",
+                "deleted": false,
+                "bytes": 1000,
+                "content_type": "image/png",
+                "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                "origin_chat": "this"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "files_included": "generated_media",
+        "messages": [
+          {
+            "id": "fa1",
+            "media": [
+              {
+                "type": "image",
+                "mode": "text_to_image",
+                "prompt": "shared fox",
+                "created": "2026-12-01T10:00:00Z",
+                "entry": "media/<n>.png",
+                "bytes": 1000,
+                "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+              }
+            ]
+          },
+          {
+            "id": "fa2",
+            "media": [
+              {
+                "type": "video",
+                "mode": "text_to_video",
+                "prompt": "shared owl",
+                "created": "2026-12-01T10:00:00Z",
+                "entry": "media/<n>.mp4",
+                "bytes": 1000,
+                "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+              }
+            ]
+          },
+          {
+            "id": "fa3",
+            "media": [
+              {
+                "type": "image",
+                "mode": "text_to_image",
+                "prompt": "fork's own hare",
+                "created": "2026-12-01T10:00:00Z",
+                "entry": "media/<n>.png",
+                "bytes": 1000,
+                "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+              }
+            ]
+          }
+        ],
+        "entries": 3
+      }
+    },
+    {
+      "id": "ed-006",
+      "note": "MGGL-C-032.6 text-only form: a hidden-branch item has no description either",
+      "input": {
+        "form": "text",
+        "messages": [
+          {
+            "id": "a1v1",
+            "shown_branch": false,
+            "items": [
+              {
+                "type": "image",
+                "mode": "text_to_image",
+                "prompt": "regenerated-away fox",
+                "created": "2026-12-01T10:00:00Z",
+                "deleted": false,
+                "bytes": 1000,
+                "content_type": "image/png",
+                "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "origin_chat": "this"
+              }
+            ]
+          },
+          {
+            "id": "a1v2",
+            "shown_branch": true,
+            "items": [
+              {
+                "type": "image",
+                "mode": "text_to_image",
+                "prompt": "kept fox",
+                "created": "2026-12-01T10:00:00Z",
+                "deleted": false,
+                "bytes": 1000,
+                "content_type": "image/png",
+                "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "origin_chat": "this"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "files_included": false,
+        "messages": [
+          {
+            "id": "a1v2",
+            "media": [
+              {
+                "type": "image",
+                "mode": "text_to_image",
+                "prompt": "kept fox",
+                "created": "2026-12-01T10:00:00Z"
+              }
+            ]
+          }
+        ],
+        "entries": 0
+      }
+    }
+  ]
+}

@@ -1,0 +1,56 @@
+{
+  "function": "mgch_slash_list",
+  "description": "The / suggestion list in an empty composer. Proves MGCH-C-011.4 (MGCH-C-107).",
+  "cases": [
+    {
+      "id": "sl-001",
+      "note": "MGCH-C-011.4 commands above every skill, skill video left out",
+      "input": {
+        "skill_ids": [
+          "code-review",
+          "video",
+          "wan"
+        ]
+      },
+      "expect": {
+        "entries": [
+          "/image",
+          "/video",
+          "/code-review",
+          "/wan"
+        ]
+      }
+    },
+    {
+      "id": "sl-002",
+      "note": "no skills: only the commands",
+      "input": {
+        "skill_ids": []
+      },
+      "expect": {
+        "entries": [
+          "/image",
+          "/video"
+        ]
+      }
+    },
+    {
+      "id": "sl-003",
+      "note": "both reserved IDs left out, a longer ID kept",
+      "input": {
+        "skill_ids": [
+          "image",
+          "imagine",
+          "video"
+        ]
+      },
+      "expect": {
+        "entries": [
+          "/image",
+          "/video",
+          "/imagine"
+        ]
+      }
+    }
+  ]
+}

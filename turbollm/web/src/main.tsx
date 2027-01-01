@@ -5,7 +5,6 @@ import { BrowserRouter } from 'react-router-dom'
 import './index.css'
 import { App } from './App'
 import { createQueryClient } from './query-client'
-import { Toaster } from './components/ui/sonner'
 import { applyFontSize, applyTheme, useUiStore } from './stores/ui'
 
 // Apply the persisted theme/font-size before first paint to avoid a flash of
@@ -30,7 +29,6 @@ createRoot(document.getElementById('root')!).render(
       <BrowserRouter>
         <App />
       </BrowserRouter>
-      <Toaster />
     </QueryClientProvider>
   </StrictMode>,
 )

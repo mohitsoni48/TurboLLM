@@ -170,9 +170,12 @@ export async function saveSlot(p: {
  *  the reloaded engine's cache under the same name, for its own release to restore, and can do so while a slow restore
  *  is still in flight (the release route answers before the reload). Deleting it then left that release nothing to
  *  restore. */
-export async function restoreSlot(p: { http: SlotHttp; base: string; dir: string; filename: string }): Promise<boolean> {
+export async function restoreSlot(p: { http: SlotHttp; base: string; dir: string; filename: string; model?: string }): Promise<boolean> {
   const file = join(p.dir, p.filename)
   const saves = savesStarted.get(file) ?? 0
+  // One line for a failed restore, naming the model the cache was saved from (error surfacing ERRS-C-001.7).
+  const restoreFailed = (reason: string) =>
+    console.warn(`[slot-cache] could not restore the prompt cache${p.model ? ` of ${p.model}` : ''} (${reason}) — re-prefilling normally.`)
   try {
     console.log('[slot-cache] restoring the prompt cache after the ComfyUI reload (skipping the re-prefill).')
     const res = await p.http(`${p.base}/slots/0?action=restore`, {
@@ -182,7 +185,7 @@ export async function restoreSlot(p: { http: SlotHttp; base: string; dir: string
       signal: AbortSignal.timeout(30_000),
     })
     if (!res.ok) {
-      console.warn(`[slot-cache] restore returned ${res.status} — the prompt will be re-prefilled normally.`)
+      restoreFailed(`restore returned ${res.status}`)
       return false
     }
     try {
@@ -192,7 +195,7 @@ export async function restoreSlot(p: { http: SlotHttp; base: string; dir: string
     }
     return true
   } catch (e) {
-    console.warn(`[slot-cache] could not restore the prompt cache (${e instanceof Error ? e.message : e}) — re-prefilling normally.`)
+    restoreFailed(e instanceof Error ? e.message : String(e))
     return false
   }
 }

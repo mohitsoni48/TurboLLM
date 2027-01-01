@@ -1,0 +1,27 @@
+{
+  "version": "marqo-nsfw-image-detection-384-onnx-8edc47ee",
+  "model": "nsfw-image-detection-384.onnx",
+  "sha256": "e9350e576608afe4b57a089ffeb0ebafa1389cdcea4882dd61df28c45f1c24d2",
+  "bytes": 22450633,
+  "url": "https://huggingface.co/KanariKanaru/nsfw-image-detection-384-onnx/resolve/8edc47eedf74b30fd379673bc202fe3b754b1538/model.onnx",
+  "license": "Apache-2.0",
+  "source": "Marqo/nsfw-image-detection-384 (vit_tiny_patch16_384, 5.7M parameters; https://huggingface.co/Marqo/nsfw-image-detection-384), ONNX opset 17 float32 export of the same weights (model.safetensors SHA-256 6bf2e0f64a1d20169736c2836e3a787b12379fdc08ba87f7d94a7a3d58eeefce in both repositories)",
+  "notices": [
+    {
+      "file": "LICENSE-APACHE-2.0.txt",
+      "url": "https://huggingface.co/KanariKanaru/nsfw-image-detection-384-onnx/resolve/8edc47eedf74b30fd379673bc202fe3b754b1538/LICENSE-APACHE-2.0.txt",
+      "sha256": "b4123048cb9e96f48ec9ab9e0ec5fe34b6c5a2eb648e88550cc7a630763134c3",
+      "bytes": 8243
+    }
+  ],
+  "input_size": 384,
+  "layout": "nchw",
+  "mean": [0.5, 0.5, 0.5],
+  "std": [0.5, 0.5, 0.5],
+  "output": "logits",
+  "labels": ["nsfw", "safe"],
+  "classes": {
+    "score": ["nsfw"],
+    "safe": ["safe"]
+  }
+}

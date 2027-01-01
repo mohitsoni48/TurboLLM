@@ -1,4 +1,6 @@
-import type { ToolOutput } from '@contract/chat'
+import type { GenerationPart, PartAddedFrame, PartDoneFrame, WaitingFrame } from '../media/chat/generation-types'
+
+import type { NotRunReason, ToolOutput } from '@contract/chat'
 
 export interface MessageStats {
   promptTokens: number
@@ -23,6 +25,11 @@ export interface MessageStats {
   heardChars?: number
   /** The reply answered a spoken turn of a hands-free conversation (ADR-501, ADR-502). */
   voice?: boolean
+  /** Why the turn ended without a reply, as the daemon kept it (a failed reload after media generation, MGCH-C-053). */
+  error?: string
+  /** The turn ended on its own with no visible text and no generation part (CHEF-C-115): the reply shows
+   *  string:chef.reply.empty where its text would be. */
+  noAnswer?: boolean
 }
 
 /** A file a run_python call handed back (GitHub #52): the daemon's own declaration, so the two cannot drift. */
@@ -46,13 +53,19 @@ export interface ToolCallRecord {
   diff?: string
   patch?: string
   firstChangedLine?: number
+  /** A generate call that never ran (MGCH-C-090, MGCH-C-091): why. */
+  notRun?: NotRunReason
 }
+
+export type { NotRunReason }
 
 export interface LiveToolCall {
   id: string
   name: string
   args: Record<string, unknown>
-  status: 'pending' | 'done' | 'error' | 'awaiting_approval'
+  /** `not_run`: a generate call that ended at the approval gate without running (`notRun` says why). */
+  status: 'pending' | 'done' | 'error' | 'awaiting_approval' | 'not_run'
+  notRun?: NotRunReason
   result?: string
   /** run_python only: the files the run handed back (images and downloads), as attachment references. */
   files?: string[]
@@ -108,6 +121,8 @@ export interface ResearchMeta {
 export type MessageTimelineBlock =
   | { type: 'text'; text: string }
   | { type: 'tool'; id: string }
+  /** media-generation/chat: a generation part, by its part id in this message's `generationParts`. */
+  | { type: 'generation'; id: string }
 
 export interface Message {
   id: string
@@ -134,6 +149,8 @@ export interface Message {
   isActive: boolean
   /** True only when a user explicitly edited this assistant reply's text in place. */
   edited: boolean
+  /** media-generation/chat: the media this reply generated or holds, one part per job (plan section 4). */
+  generationParts?: GenerationPart[]
 }
 
 export interface Conversation {
@@ -215,12 +232,19 @@ export type ChatSseEvent =
   | { event: 'progress';  data: { phase: string; processed: number; total: number; pct: number; tps: number } }
   | { event: 'reasoning'; data: { delta: string } }
   | { event: 'delta';     data: { delta: string } }
-  | { event: 'tool_call'; data: { id: string; name: string; args: Record<string, unknown>; status: 'pending' | 'done' | 'error' | 'awaiting_approval'; result?: string; files?: string[]; outputs?: ToolOutput[]; notKept?: string[]; diff?: string; patch?: string; firstChangedLine?: number } }
+  | { event: 'tool_call'; data: { id: string; name: string; args: Record<string, unknown>; status: LiveToolCall['status']; notRun?: NotRunReason; result?: string; files?: string[]; outputs?: ToolOutput[]; notKept?: string[]; diff?: string; patch?: string; firstChangedLine?: number } }
   /** A note about this turn for the user: e.g. the loaded model cannot call tools, so none were sent. */
   | { event: 'notice';    data: { message: string } }
   /** `message`: the reply as the daemon saved it (null when it was deleted meanwhile). */
   | { event: 'done';      data: { message?: Message | null } }
   | { event: 'error';     data: { code: string; message: string } }
+  /** media-generation/chat (plan section 5): a generation part added to the reply, its end, the reply's parts on an
+   *  attach, a job's progress (the card follows the parent's events instead), and the reply waiting for the model. */
+  | { event: 'part_added'; data: PartAddedFrame }
+  | { event: 'part_done'; data: PartDoneFrame }
+  | { event: 'parts'; data: { parts: PartAddedFrame[] } | PartAddedFrame[] }
+  | { event: 'job_progress'; data: { partId: string; jobId: string } }
+  | { event: 'waiting'; data: WaitingFrame }
 
 /** A frame of a turn's run as a page follows it (chat-api.ts followChatTurn): the daemon's frames carry their seq
  *  (the SSE `id:`), except the meta it sends a viewer attaching to a reply already under way. `reset` is

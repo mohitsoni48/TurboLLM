@@ -1,0 +1,110 @@
+{
+  "function": "mggl_storage_figure",
+  "description": "The storage figure is the parent summary read under the same credential, unchanged by filters; on a forwarding device it names the media host or shows it unreachable. Proves MGGL-C-009.1, MGGL-C-009.3, MGGL-C-009.4, MGGL-C-050.6, MGGL-C-050.7 (MGGL-C-101, MGGL-C-108).",
+  "cases": [
+    {
+      "id": "sf-001",
+      "note": "MGGL-C-009.4 the parent summary of 1, 2, 3 and 10 MB items",
+      "input": {
+        "device": "media_host",
+        "machine": null,
+        "summary": {
+          "count": 4,
+          "bytes": 16000000
+        },
+        "filter": {
+          "type": "all",
+          "chat": null
+        }
+      },
+      "expect": {
+        "string": "mggl.storage",
+        "count": 4,
+        "bytes": 16000000
+      }
+    },
+    {
+      "id": "sf-002",
+      "note": "MGGL-C-009.3 a filter does not change the figure",
+      "input": {
+        "device": "media_host",
+        "machine": null,
+        "summary": {
+          "count": 4,
+          "bytes": 16000000
+        },
+        "filter": {
+          "type": "image",
+          "chat": "A"
+        }
+      },
+      "expect": {
+        "string": "mggl.storage",
+        "count": 4,
+        "bytes": 16000000
+      }
+    },
+    {
+      "id": "sf-003",
+      "note": "MGGL-C-050.6 a forwarding device names the media host",
+      "input": {
+        "device": "forwarding",
+        "machine": "studio-pc",
+        "summary": {
+          "count": 2,
+          "bytes": 3000000
+        },
+        "filter": {
+          "type": "all",
+          "chat": null
+        }
+      },
+      "expect": {
+        "string": "mggl.storage_remote",
+        "count": 2,
+        "bytes": 3000000,
+        "machine": "studio-pc"
+      }
+    },
+    {
+      "id": "sf-004",
+      "note": "MGGL-C-050.7 the media host unreachable replaces the size",
+      "input": {
+        "device": "forwarding",
+        "machine": "studio-pc",
+        "summary": {
+          "host_unreachable": true
+        },
+        "filter": {
+          "type": "all",
+          "chat": null
+        }
+      },
+      "expect": {
+        "string": "mgen.media.host_unreachable",
+        "machine": "studio-pc"
+      }
+    },
+    {
+      "id": "sf-005",
+      "note": "boundary: an empty store",
+      "input": {
+        "device": "media_host",
+        "machine": null,
+        "summary": {
+          "count": 0,
+          "bytes": 0
+        },
+        "filter": {
+          "type": "all",
+          "chat": null
+        }
+      },
+      "expect": {
+        "string": "mggl.storage",
+        "count": 0,
+        "bytes": 0
+      }
+    }
+  ]
+}

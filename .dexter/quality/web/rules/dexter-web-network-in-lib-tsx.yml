@@ -1,0 +1,17 @@
+id: dexter-web-network-in-lib-tsx
+language: Tsx
+severity: error
+message: Call the daemon through a client in web/src/lib (api.ts, sse.ts, a *-api.ts module), not from a component or screen.
+note: The lib clients add the credential (authHeaders), parse SSE in one place and only ever address the daemon, never a backend such as ComfyUI (MGEN-W-003). RESEARCH.md R-W1.
+files:
+  - "turbollm/web/src/components/**"
+  - "turbollm/web/src/screens/**"
+ignores:
+  - "**/*.test.ts"
+  - "**/*.test.tsx"
+rule:
+  any:
+    - pattern: fetch($$$ARGS)
+    - pattern: new EventSource($$$ARGS)
+    - pattern: new WebSocket($$$ARGS)
+    - pattern: new XMLHttpRequest($$$ARGS)

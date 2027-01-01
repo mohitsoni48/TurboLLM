@@ -15,7 +15,7 @@ import {
 } from './config/config'
 import { restoreInterruptedTurboquantUpdate, setGithubTokenProvider } from './engines/download'
 import { Manager, reapStaleEngines } from './engines/manager'
-import { ComfyGuard } from './engines/comfy-guard'
+import { bindableGateway, ComfyGuard, systemGuardClock } from './engines/comfy-guard'
 import { Registry } from './engines/registry'
 import { ProvisionState } from './engines/provision-state'
 import { BuildState } from './engines/build-state'
@@ -24,6 +24,7 @@ import { UpdateScheduler } from './engines/update-scheduler'
 import { RoutineScheduler } from './routines/scheduler'
 import { RetentionSweeper } from './chat/retention'
 import { AttachmentJanitor } from './chat/attachment-janitor'
+import { stderrWarn } from './observability/warn-line'
 import { FolderFileBlobs } from './chat/folder-files/folder-file-blobs'
 import { FolderFileService } from './chat/folder-files/folder-file-service'
 import { SearchIndexBackfill } from './chat/search-index-backfill'
@@ -54,6 +55,8 @@ import { getSysInfo } from './sysinfo/sysinfo'
 import { daemonTick } from './util/daemon-ticks'
 import { ConversationStore } from './chat/db'
 import { announceChatStoreChanges } from './events/chat-store-announcer'
+import { bootMedia, type MediaBootOptions } from './media/media-boot'
+import { reloadSwappedModel } from './media/swap-reload'
 import { ChatTurns } from './chat/chat-turns'
 import { ChatRuns } from './chat/chat-runs'
 import { preloadSqlJs } from './chat/store/sqlite-adapter'
@@ -101,6 +104,7 @@ import { SandboxRuntime } from './sandbox/runtime-install'
 import { SandboxManager } from './sandbox/sandbox-manager'
 import { sandboxSupported } from './sandbox/gate'
 import { loadCore } from './native/load'
+import type { GatewayOptions } from './gateway/gateway'
 
 export interface BootOptions {
   /** The loaded config; its directory is the data dir. */
@@ -125,6 +129,10 @@ export interface BootOptions {
   checkAppUpdates?: boolean
   /** Turn off a Tailscale serve/funnel a previous run left on the ingress port (default). Off only in tests. */
   reconcileTailscale?: boolean
+  /** Media generation's platform backends and clock; tests hand it the test backend and a manual clock. */
+  media?: MediaBootOptions
+  /** The gateway's timings (keep-alive cadence, engine-slot wait); tests shorten them. Absent: the shipped ones. */
+  gateway?: GatewayOptions
 }
 
 export interface TeardownOptions {
@@ -288,9 +296,20 @@ export async function bootDaemon(opts: BootOptions): Promise<BootedDaemon> {
   // ComfyUI GPU coordinator (push): the installed ComfyUI gate node calls
   // /api/v1/comfyui/acquire|release to unload/reload the model around renders. Event-
   // driven — no polling. No-op until enabled in Settings + the node is installed.
-  const comfy = new ComfyGuard(store, manager)
-  // Auto-tune's probes bypass the pre-start hook, so a render cancels a running auto-tune.
-  comfy.setAutoTune(bench)
+  // Every collaborator is given here. Auto-tune's probes bypass the pre-start hook, so a render cancels a running
+  // auto-tune. The reload when a render ends checks its engine against the registry: an update or purge during the
+  // render can remove it and its files, or move it to a new build folder. The gateway is built after the guard (it
+  // takes the guard), so its ports are bound once it exists, below.
+  const comfyGateway = bindableGateway()
+  const comfy = new ComfyGuard({
+    store,
+    manager,
+    http: globalThis.fetch,
+    clock: systemGuardClock,
+    autoTune: bench,
+    engineLookup: (id) => registry.get(id),
+    ...comfyGateway.ports,
+  })
   // Gateway intelligence (v0.6.0): auto model-swap router. Resolves the `model`
   // field in /v1/* requests and loads the matching model if not already running.
   // Turbo Link (ADR-376): the peer's cache of what each linked host currently has. Handed to
@@ -314,20 +333,13 @@ export async function bootDaemon(opts: BootOptions): Promise<BootedDaemon> {
     { isEnabled: () => isTurboLinkEnabled(deps) },
   )
   const modelRouter = new ModelRouter(store, registry, manager, scanner, comfy, remoteCatalog)
-  // A render frees the gateway's extra pool slots too (keep-N chat models, embedding / Laya side
-  // models), not just the primary: they hold VRAM of their own. Force-stopped, like the primary.
-  comfy.setPoolStopper(async () => {
-    await Promise.all([...modelRouter.poolEngineIds()].map((id) => modelRouter.stopPoolSlotsOnEngine(id, { force: true })))
-  })
-  // The reload when a render ends runs under the gateway's swap lock, so a gateway request for that model waits for it
-  // instead of evicting it or loading a second copy.
-  comfy.setSwapLock((fn) => modelRouter.withSwapLock(fn))
-  // That reload checks its engine is still registered: an update or purge during the render can remove it and its files,
-  // or move it to a new build folder (the reload then starts the binary registered there).
-  comfy.setEngineLookup((id) => registry.get(id))
-  // That reload loads on the Manager, which records nothing: a gateway load the render refused or killed is recorded as
-  // the model last loaded by the router once it runs.
-  comfy.setOnReloaded((modelKey, engineId) => modelRouter.reloadedAfterRender(modelKey, engineId))
+  // The guard reaches the router for three things: a render force-stops the gateway's extra pool slots too (keep-N
+  // chat models, embedding / Laya side models, which hold VRAM of their own); the reload when a render ends runs under
+  // the gateway's swap lock, so a gateway request for that model waits for it instead of evicting it or loading a
+  // second copy; and that reload is recorded by the router as the model last loaded (the Manager records nothing).
+  comfyGateway.bind(modelRouter)
+  // Requests held while the GPU is held (the generation queue or the gate node) look again whenever the hold changes.
+  comfy.onChange(() => modelRouter.gpuHoldChanged())
   // Auto-tune and the pool keep out of each other's way (scalability review 1.7): a tune does not start beside a pool
   // model, whose VRAM its probes would count as their own, and the router loads nothing while a tune runs.
   bench.setPool(modelRouter)
@@ -384,6 +396,8 @@ export async function bootDaemon(opts: BootOptions): Promise<BootedDaemon> {
   }
   // `requestRestart` is attached after the server is created (it must close over it).
   const deps: Deps = { store, registry, manager, scanner, hashes, db, chatStore, chatTurns, chatRuns, folderFiles, provision, build, updates, appUpdates, hf, downloads, bench, modelRouter, comfy, remoteCatalog, tools: toolRegistry, version, startedAt, shells: createShellCatalog() }
+  // Media generation (media/media-boot.ts): its store, queue and backends, and boot recovery of an interrupted run.
+  deps.media = await bootMedia({ db, store, gpu: { guard: comfy, manager }, media: opts.media, downloads })
   // The Python sandbox's runtime (GitHub #52). Downloads nothing until the user turns the sandbox on and confirms.
   if (sandboxSupported()) {
     deps.sandboxRuntime = new SandboxRuntime({ runtimesDir: () => join(store.dir(), 'runtimes') })
@@ -713,7 +727,7 @@ export async function bootDaemon(opts: BootOptions): Promise<BootedDaemon> {
   const cliInteractiveSweepTimer = setInterval(() => sweepInteractiveCliRuns(cliInteractiveSweepDeps), 30_000)
   cliInteractiveSweepTimer.unref()
 
-  const app = createApp(deps)
+  const app = createApp(deps, { gateway: opts.gateway })
 
   // Remote access (ADR-422). Config is the source of truth; `--tunnel` is a per-run override
   // meaning "cloudflare-quick for this run, don't persist" — kept ungated because
@@ -831,7 +845,10 @@ export async function bootDaemon(opts: BootOptions): Promise<BootedDaemon> {
   const attachmentJanitor = new AttachmentJanitor({
     db,
     folderFiles,
+    media: deps.media.store,
+    thumbnails: deps.media.gallery?.thumbnails,
     log: (line) => console.log(line),
+    warn: stderrWarn,
   })
   attachmentJanitor.start()
   // Chat search's full-text index (scalability review 2.2, chat/search-index-backfill.ts): the rows written before it
@@ -1220,7 +1237,12 @@ export async function bootDaemon(opts: BootOptions): Promise<BootedDaemon> {
   // activates; the decision and every skip line live in engines/auto-load.ts.
   // Started after the rebind is wired and before cli.ts wires the restart and the signal shutdown, as it always was:
   // runAutoLoad awaits the boot scan before it does anything, so cli.ts's wiring is in place before any load starts.
-  if (opts.autoLoad !== false) {
+  // A stop in the middle of a media generation swap: the model it took out is loaded again with its options, in place
+  // of the startup auto-load, so exactly one model loads (MGEN-C-060.3, MGEN-C-060.5).
+  const swapped = deps.media.swapRecord?.read() ?? null
+  if (swapped && opts.autoLoad !== false) {
+    void reloadSwappedModel(swapped, { manager, modelRouter, comfy, initialScan, swapRecord: deps.media.swapRecord })
+  } else if (opts.autoLoad !== false) {
     void runAutoLoad({
       initialScan,
       engineSetup: androidEngineSetup,
@@ -1253,8 +1275,10 @@ export async function bootDaemon(opts: BootOptions): Promise<BootedDaemon> {
   //   4. the MCP servers stop (their pending calls fail as "disconnected"): a restart's replacement starts its own, and
   //      a stdio server that ignores its stdin's EOF ran on beside the replacement's copy;
   //   5. the engines, the pool slots' engines, every remote-access stop still running, every tethered child, the
-  //      stopped chat turns (up to 3 s: a turn running a tool call ends only when the call does) and a restart's
-  //      paused downloads' writers are waited for together. remote.disableAll, not disable(): a remote-access Stop or
+  //      stopped chat turns (up to 3 s: a turn running a tool call ends only when the call does) and every download's
+  //      writer (a restart pauses them first; a shutdown leaves their rows as they are, which the next start brings
+  //      back paused) are waited for together: an in-process reboot's next manager otherwise resumed a .part the
+  //      stopped one was still appending to. remote.disableAll, not disable(): a remote-access Stop or
   //      a provider switch still running `tailscale … off` would otherwise be killed mid-call by the exit net.
   //      voice.stop: whisper-server, when a transcription started one (it is tethered as an engine is, so its owner
   //      stops it).
@@ -1280,12 +1304,17 @@ export async function bootDaemon(opts: BootOptions): Promise<BootedDaemon> {
     attachmentJanitor.stop()
     searchIndexBackfill.stop()
     clearInterval(cliInteractiveSweepTimer)
+    deps.media?.nsfw?.stop()
+    deps.media?.module.stop()
     clearTimeout(bootFlushTimer)
     comfy.stop()
     toolRegistry.disconnectAll()
     const stopping: Promise<unknown>[] = [manager.shutdown(), modelRouter.shutdownPool(), remote.disableAll(), voice.stop(), releaseAllWslScopes(), stopTethered(), chatTurns.turnsEnded()]
+    // A forwarding device's delete under way is answered and recorded before the database closes (ERRS-C-006.6).
+    if (deps.media) stopping.push(deps.media.module.settled())
     if (forRestart) stopping.push(downloads.pauseAll())
     else stopping.push(finalFlush(store.dir(), telemetryLevel, { after: manager.stoppedLoadReported() }))
+    stopping.push(downloads.stop())
     stopping.push(alsoWaitFor())
     return new Promise((closed) => {
       void Promise.all(stopping).finally(() => {

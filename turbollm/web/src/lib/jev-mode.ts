@@ -19,7 +19,7 @@ export type JevPresence = 'unknown' | 'none' | 'loaded'
 
 export const CHAT_PATH = '/workspace/chat'
 
-const WORK_PATHS = [CHAT_PATH, '/workspace/code', '/workspace/routines']
+const WORK_PATHS = [CHAT_PATH, '/workspace/code', '/workspace/routines', '/workspace/media']
 
 /** Status is the authority — its one text classification field first (ADR-444), where only a model on vLLM takes
  *  the Workspace over; then an older daemon's `jev` field. The models list is the fallback for a client that

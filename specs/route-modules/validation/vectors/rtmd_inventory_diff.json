@@ -1,0 +1,215 @@
+{
+ "function": "rtmd_inventory_diff",
+ "description": "Comparison of the route inventory of the routes in scope at the base commit and after the refactor (RTMD-C-001.1).",
+ "cases": [
+  {
+   "id": "iv-001",
+   "note": "RTMD-C-001.1 same pairs in another order pass",
+   "input": {
+    "base": [
+     [
+      "GET",
+      "/api/v1/folders"
+     ],
+     [
+      "POST",
+      "/api/v1/folders"
+     ],
+     [
+      "POST",
+      "/api/v1/conversations/:id/messages"
+     ]
+    ],
+    "after": [
+     [
+      "POST",
+      "/api/v1/conversations/:id/messages"
+     ],
+     [
+      "POST",
+      "/api/v1/folders"
+     ],
+     [
+      "GET",
+      "/api/v1/folders"
+     ]
+    ]
+   },
+   "expect": {
+    "verdict": "pass",
+    "added": [],
+    "removed": []
+   }
+  },
+  {
+   "id": "iv-002",
+   "note": "RTMD-C-001.1 a dropped route fails",
+   "input": {
+    "base": [
+     [
+      "GET",
+      "/api/v1/folders"
+     ],
+     [
+      "POST",
+      "/api/v1/folders"
+     ],
+     [
+      "POST",
+      "/api/v1/conversations/:id/messages"
+     ]
+    ],
+    "after": [
+     [
+      "GET",
+      "/api/v1/folders"
+     ],
+     [
+      "POST",
+      "/api/v1/folders"
+     ]
+    ]
+   },
+   "expect": {
+    "verdict": "fail",
+    "added": [],
+    "removed": [
+     "POST /api/v1/conversations/:id/messages"
+    ]
+   }
+  },
+  {
+   "id": "iv-003",
+   "note": "RTMD-C-001.1 an added route fails",
+   "input": {
+    "base": [
+     [
+      "GET",
+      "/api/v1/folders"
+     ],
+     [
+      "POST",
+      "/api/v1/folders"
+     ],
+     [
+      "POST",
+      "/api/v1/conversations/:id/messages"
+     ]
+    ],
+    "after": [
+     [
+      "GET",
+      "/api/v1/folders"
+     ],
+     [
+      "POST",
+      "/api/v1/folders"
+     ],
+     [
+      "POST",
+      "/api/v1/conversations/:id/messages"
+     ],
+     [
+      "GET",
+      "/api/v1/folders/:id"
+     ]
+    ]
+   },
+   "expect": {
+    "verdict": "fail",
+    "added": [
+     "GET /api/v1/folders/:id"
+    ],
+    "removed": []
+   }
+  },
+  {
+   "id": "iv-004",
+   "note": "RTMD-C-001.1 a renamed path parameter counts as removed and added",
+   "input": {
+    "base": [
+     [
+      "GET",
+      "/api/v1/folders"
+     ],
+     [
+      "POST",
+      "/api/v1/folders"
+     ],
+     [
+      "POST",
+      "/api/v1/conversations/:id/messages"
+     ]
+    ],
+    "after": [
+     [
+      "GET",
+      "/api/v1/folders"
+     ],
+     [
+      "POST",
+      "/api/v1/folders"
+     ],
+     [
+      "post",
+      "/api/v1/conversations/:conversationId/messages"
+     ]
+    ]
+   },
+   "expect": {
+    "verdict": "fail",
+    "added": [
+     "POST /api/v1/conversations/:conversationId/messages"
+    ],
+    "removed": [
+     "POST /api/v1/conversations/:id/messages"
+    ]
+   }
+  },
+  {
+   "id": "iv-005",
+   "note": "RTMD-C-001.1 a route registered twice fails",
+   "input": {
+    "base": [
+     [
+      "GET",
+      "/api/v1/folders"
+     ],
+     [
+      "POST",
+      "/api/v1/folders"
+     ],
+     [
+      "POST",
+      "/api/v1/conversations/:id/messages"
+     ]
+    ],
+    "after": [
+     [
+      "GET",
+      "/api/v1/folders"
+     ],
+     [
+      "POST",
+      "/api/v1/folders"
+     ],
+     [
+      "POST",
+      "/api/v1/conversations/:id/messages"
+     ],
+     [
+      "GET",
+      "/api/v1/folders"
+     ]
+    ]
+   },
+   "expect": {
+    "verdict": "fail",
+    "added": [
+     "GET /api/v1/folders"
+    ],
+    "removed": []
+   }
+  }
+ ]
+}

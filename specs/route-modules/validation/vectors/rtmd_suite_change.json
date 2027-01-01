@@ -1,0 +1,340 @@
+{
+ "function": "rtmd_suite_change",
+ "description": "Whether a change to an existing test file, judged by its diff against the base commit, is of a kind RTMD-C-002.11 to RTMD-C-002.14 allow (RTMD-C-002.10, RTMD-C-101). Applied by inspect:rtmd-suites-allowed-changes.",
+ "cases": [
+  {
+   "id": "sc-001",
+   "note": "RTMD-C-002.11 an import moved to the module the name now lives in",
+   "input": {
+    "kind": "import",
+    "before": [
+     {
+      "module": "./chat-routes",
+      "names": [
+       "registerChatRoutes",
+       "voiceClipsRefusal"
+      ]
+     }
+    ],
+    "after": [
+     {
+      "module": "./chat-routes",
+      "names": [
+       "registerChatRoutes"
+      ]
+     },
+     {
+      "module": "./chat-send-validate",
+      "names": [
+       "voiceClipsRefusal"
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "allowed": true,
+    "reasons": []
+   }
+  },
+  {
+   "id": "sc-002",
+   "note": "RTMD-C-002.11 one import split into one statement per module, the union of names unchanged",
+   "input": {
+    "kind": "import",
+    "before": [
+     {
+      "module": "./chat-routes",
+      "names": [
+       "readCappedJson",
+       "runGeneration",
+       "chatCodeAuthorization"
+      ]
+     }
+    ],
+    "after": [
+     {
+      "module": "./chat-body",
+      "names": [
+       "readCappedJson"
+      ]
+     },
+     {
+      "module": "./chat-generation",
+      "names": [
+       "runGeneration"
+      ]
+     },
+     {
+      "module": "./chat-send-turn",
+      "names": [
+       "chatCodeAuthorization"
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "allowed": true,
+    "reasons": []
+   }
+  },
+  {
+   "id": "sc-003",
+   "note": "RTMD-C-002.11 a name dropped from the imports fails",
+   "input": {
+    "kind": "import",
+    "before": [
+     {
+      "module": "./chat-routes",
+      "names": [
+       "registerChatRoutes",
+       "voiceClipsRefusal"
+      ]
+     }
+    ],
+    "after": [
+     {
+      "module": "./chat-routes",
+      "names": [
+       "registerChatRoutes"
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "allowed": false,
+    "reasons": [
+     "names_changed"
+    ]
+   }
+  },
+  {
+   "id": "sc-004",
+   "note": "RTMD-C-002.11 a name added to the imports fails",
+   "input": {
+    "kind": "import",
+    "before": [
+     {
+      "module": "./chat-routes",
+      "names": [
+       "registerChatRoutes"
+      ]
+     }
+    ],
+    "after": [
+     {
+      "module": "./chat-routes",
+      "names": [
+       "registerChatRoutes"
+      ]
+     },
+     {
+      "module": "./chat-send-turn",
+      "names": [
+       "validateSend"
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "allowed": false,
+    "reasons": [
+     "names_changed"
+    ]
+   }
+  },
+  {
+   "id": "sc-005",
+   "note": "RTMD-C-002.12 an assertion of the old malformed reading of send, listed by RTMD-C-011, now pins the new answer",
+   "input": {
+    "kind": "assertion",
+    "pinnedBefore": "old_malformed_reading",
+    "changedBy": [
+     "RTMD-C-011"
+    ],
+    "pinsAfter": "malformed_answer"
+   },
+   "expect": {
+    "allowed": true,
+    "reasons": []
+   }
+  },
+  {
+   "id": "sc-006",
+   "note": "RTMD-C-002.12 the capped reader's unit test now pins its malformed result",
+   "input": {
+    "kind": "assertion",
+    "pinnedBefore": "old_malformed_reading",
+    "changedBy": [
+     "RTMD-C-011"
+    ],
+    "pinsAfter": "capped_reader_malformed"
+   },
+   "expect": {
+    "allowed": true,
+    "reasons": []
+   }
+  },
+  {
+   "id": "sc-007",
+   "note": "RTMD-C-002.12 a changed assertion about something else fails",
+   "input": {
+    "kind": "assertion",
+    "pinnedBefore": "other",
+    "changedBy": [],
+    "pinsAfter": "other"
+   },
+   "expect": {
+    "allowed": false,
+    "reasons": [
+     "not_listed_by_rtmd_c_011",
+     "not_malformed_reading",
+     "wrong_new_answer"
+    ]
+   }
+  },
+  {
+   "id": "sc-008",
+   "note": "RTMD-C-002.12 an old malformed reading on a route the corpus does not list as changed (outside scope) fails",
+   "input": {
+    "kind": "assertion",
+    "pinnedBefore": "old_malformed_reading",
+    "changedBy": [],
+    "pinsAfter": "malformed_answer"
+   },
+   "expect": {
+    "allowed": false,
+    "reasons": [
+     "not_listed_by_rtmd_c_011"
+    ]
+   }
+  },
+  {
+   "id": "sc-009",
+   "note": "RTMD-C-002.12 an old malformed reading changed to an answer other than RTMD-C-011's fails",
+   "input": {
+    "kind": "assertion",
+    "pinnedBefore": "old_malformed_reading",
+    "changedBy": [
+     "RTMD-C-011"
+    ],
+    "pinsAfter": "other"
+   },
+   "expect": {
+    "allowed": false,
+    "reasons": [
+     "wrong_new_answer"
+    ]
+   }
+  },
+  {
+   "id": "sc-010",
+   "note": "RTMD-C-002.13 a source path literal changed to the module the code moved to",
+   "input": {
+    "kind": "source_reading",
+    "before": "  const src = readFileSync(new URL('./chat-routes.ts', import.meta.url), 'utf8')",
+    "after": "  const src = readFileSync(new URL('./chat-send-routes.ts', import.meta.url), 'utf8')"
+   },
+   "expect": {
+    "allowed": true,
+    "reasons": []
+   }
+  },
+  {
+   "id": "sc-011",
+   "note": "RTMD-C-002.13 an expected list of files grows by the new module",
+   "input": {
+    "kind": "source_reading",
+    "before": "  assert.deepEqual(own.sort(), ['api/http.ts', 'chat/chat-routes.ts', 'ext/routes.chats.ts'])",
+    "after": "  assert.deepEqual(own.sort(), ['api/http.ts', 'chat/chat-route-support.ts', 'chat/chat-send-routes.ts', 'ext/routes.chats.ts'])"
+   },
+   "expect": {
+    "allowed": true,
+    "reasons": []
+   }
+  },
+  {
+   "id": "sc-012",
+   "note": "RTMD-C-002.13 a changed pattern the test asserts about the code fails",
+   "input": {
+    "kind": "source_reading",
+    "before": "  assert.match(src, /isCodeAuthorized: ctx\\.isCodeAuthorized/)",
+    "after": "  assert.match(src, /isCodeAuthorized/)"
+   },
+   "expect": {
+    "allowed": false,
+    "reasons": [
+     "not_path_only"
+    ]
+   }
+  },
+  {
+   "id": "sc-013",
+   "note": "RTMD-C-002.13 a changed expected count beside a path fails",
+   "input": {
+    "kind": "source_reading",
+    "before": "  'chat/chat-routes.ts': { count: 1, why: 'a reply stream keepalive' },",
+    "after": "  'chat/chat-run-control.ts': { count: 2, why: 'a reply stream keepalive' },"
+   },
+   "expect": {
+    "allowed": false,
+    "reasons": [
+     "not_path_only"
+    ]
+   }
+  },
+  {
+   "id": "sc-014",
+   "note": "RTMD-C-002.13 a changed string that is not a file path fails",
+   "input": {
+    "kind": "source_reading",
+    "before": "  assert.equal(producers.length, 2, 'expected exactly two producers')",
+    "after": "  assert.equal(producers.length, 2, 'expected two producers')"
+   },
+   "expect": {
+    "allowed": false,
+    "reasons": [
+     "not_path_only"
+    ]
+   }
+  },
+  {
+   "id": "sc-015",
+   "note": "RTMD-C-002.14 the test counting the code-routine decision's call lines is removed",
+   "input": {
+    "kind": "removed_check",
+    "asserts": "decision_call_line_count"
+   },
+   "expect": {
+    "allowed": true,
+    "reasons": []
+   }
+  },
+  {
+   "id": "sc-016",
+   "note": "RTMD-C-002.14 removing any other test fails",
+   "input": {
+    "kind": "removed_check",
+    "asserts": "other"
+   },
+   "expect": {
+    "allowed": false,
+    "reasons": [
+     "not_the_retired_check"
+    ]
+   }
+  },
+  {
+   "id": "sc-017",
+   "note": "RTMD-C-002.10 a changed timeout, test name or skip marker is of no allowed kind",
+   "input": {
+    "kind": "other"
+   },
+   "expect": {
+    "allowed": false,
+    "reasons": [
+     "not_allowed"
+    ]
+   }
+  }
+ ]
+}

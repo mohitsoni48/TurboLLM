@@ -1,0 +1,672 @@
+{
+ "function": "mgwf_card_view",
+ "description": "What one mode card of Settings > Media generation > Workflows shows and where: one header badge with the readiness of the active workflow's version in effect, Check again in the header where the viewer may write, a body that lists only what the state needs (a default's waiting version once with its missing files, the active workflow's missing nodes and files) and never the state text, and one item per workflow with its version once, its Default and Active badges, and its own readiness only when it is not active and not ready. The layout goldens render this content (golden:mgwf-section-layout). Proves MGWF-C-074.1 to MGWF-C-074.7 (MGWF-C-112).",
+ "cases": [
+  {
+   "id": "cv-001",
+   "note": "MGWF-C-074.1, MGWF-C-074.3 a ready default: Ready once in the header badge, nothing in the body, the item has version 1 once with Default and Active and no readiness of its own",
+   "input": {
+    "may_write": true,
+    "mode": {
+     "active": "default.text_to_image",
+     "workflows": [
+      {
+       "id": "default.text_to_image",
+       "kind": "default",
+       "name": "TurboLLM text to image",
+       "version": 1,
+       "readiness": {
+        "state": "ready",
+        "missing_models": [],
+        "missing_nodes": [],
+        "reason": null
+       },
+       "waiting": null
+      }
+     ]
+    }
+   },
+   "expect": {
+    "header": {
+     "badge": "ready",
+     "recheck": true
+    },
+    "body": [],
+    "items": [
+     {
+      "name": "TurboLLM text to image",
+      "version": 1,
+      "badges": [
+       "default",
+       "active"
+      ],
+      "readiness": null
+     }
+    ]
+   }
+  },
+  {
+   "id": "cv-002",
+   "note": "MGWF-C-074.2 an active default reading models_missing: the state only in the badge, the body lists the missing files",
+   "input": {
+    "may_write": true,
+    "mode": {
+     "active": "default.text_to_image",
+     "workflows": [
+      {
+       "id": "default.text_to_image",
+       "kind": "default",
+       "name": "TurboLLM text to image",
+       "version": 1,
+       "readiness": {
+        "state": "models_missing",
+        "missing_models": [
+         {
+          "name": "mgwf_base_xl.safetensors",
+          "folder_kind": "checkpoints"
+         }
+        ],
+        "missing_nodes": [],
+        "reason": null
+       },
+       "waiting": null
+      }
+     ]
+    }
+   },
+   "expect": {
+    "header": {
+     "badge": "models_missing",
+     "recheck": true
+    },
+    "body": [
+     {
+      "part": "missing_models",
+      "files": [
+       {
+        "name": "mgwf_base_xl.safetensors",
+        "folder_kind": "checkpoints"
+       }
+      ]
+     }
+    ],
+    "items": [
+     {
+      "name": "TurboLLM text to image",
+      "version": 1,
+      "badges": [
+       "default",
+       "active"
+      ],
+      "readiness": null
+     }
+    ]
+   }
+  },
+  {
+   "id": "cv-003",
+   "note": "MGWF-C-074.4 an imported workflow active: its name only on its item with Active; the default item keeps Default only",
+   "input": {
+    "may_write": true,
+    "mode": {
+     "active": "imported.portraits",
+     "workflows": [
+      {
+       "id": "default.text_to_image",
+       "kind": "default",
+       "name": "TurboLLM text to image",
+       "version": 1,
+       "readiness": {
+        "state": "ready",
+        "missing_models": [],
+        "missing_nodes": [],
+        "reason": null
+       },
+       "waiting": null
+      },
+      {
+       "id": "imported.portraits",
+       "kind": "imported",
+       "name": "My portraits",
+       "version": 3,
+       "readiness": {
+        "state": "ready",
+        "missing_models": [],
+        "missing_nodes": [],
+        "reason": null
+       },
+       "waiting": null
+      }
+     ]
+    }
+   },
+   "expect": {
+    "header": {
+     "badge": "ready",
+     "recheck": true
+    },
+    "body": [],
+    "items": [
+     {
+      "name": "TurboLLM text to image",
+      "version": 1,
+      "badges": [
+       "default"
+      ],
+      "readiness": null
+     },
+     {
+      "name": "My portraits",
+      "version": 3,
+      "badges": [
+       "active"
+      ],
+      "readiness": null
+     }
+    ]
+   }
+  },
+  {
+   "id": "cv-004",
+   "note": "MGWF-C-074.6 a non-active import reading models_missing shows it on its item; a non-active ready default shows none",
+   "input": {
+    "may_write": true,
+    "mode": {
+     "active": "imported.portraits",
+     "workflows": [
+      {
+       "id": "default.text_to_image",
+       "kind": "default",
+       "name": "TurboLLM text to image",
+       "version": 1,
+       "readiness": {
+        "state": "ready",
+        "missing_models": [],
+        "missing_nodes": [],
+        "reason": null
+       },
+       "waiting": null
+      },
+      {
+       "id": "imported.portraits",
+       "kind": "imported",
+       "name": "My portraits",
+       "version": 3,
+       "readiness": {
+        "state": "ready",
+        "missing_models": [],
+        "missing_nodes": [],
+        "reason": null
+       },
+       "waiting": null
+      },
+      {
+       "id": "imported.lora",
+       "kind": "imported",
+       "name": "Detail LoRA test",
+       "version": 1,
+       "readiness": {
+        "state": "models_missing",
+        "missing_models": [
+         {
+          "name": "mgwf_detail_lora.safetensors",
+          "folder_kind": "loras"
+         }
+        ],
+        "missing_nodes": [],
+        "reason": null
+       },
+       "waiting": null
+      }
+     ]
+    }
+   },
+   "expect": {
+    "header": {
+     "badge": "ready",
+     "recheck": true
+    },
+    "body": [],
+    "items": [
+     {
+      "name": "TurboLLM text to image",
+      "version": 1,
+      "badges": [
+       "default"
+      ],
+      "readiness": null
+     },
+     {
+      "name": "My portraits",
+      "version": 3,
+      "badges": [
+       "active"
+      ],
+      "readiness": null
+     },
+     {
+      "name": "Detail LoRA test",
+      "version": 1,
+      "badges": [],
+      "readiness": "models_missing"
+     }
+    ]
+   }
+  },
+  {
+   "id": "cv-005",
+   "note": "MGWF-C-074.7 previous version 1 in effect while version 2 waits: the badge is version 1's Ready, the item shows version 1 once, the body names version 2 once with its missing file",
+   "input": {
+    "may_write": true,
+    "mode": {
+     "active": "default.text_to_image",
+     "workflows": [
+      {
+       "id": "default.text_to_image",
+       "kind": "default",
+       "name": "TurboLLM text to image",
+       "version": 1,
+       "readiness": {
+        "state": "ready",
+        "missing_models": [],
+        "missing_nodes": [],
+        "reason": null
+       },
+       "waiting": {
+        "version": 2,
+        "readiness": {
+         "state": "models_missing",
+         "missing_models": [
+          {
+           "name": "mgwf_detail_lora.safetensors",
+           "folder_kind": "loras"
+          }
+         ],
+         "missing_nodes": [],
+         "reason": null
+        }
+       }
+      }
+     ]
+    }
+   },
+   "expect": {
+    "header": {
+     "badge": "ready",
+     "recheck": true
+    },
+    "body": [
+     {
+      "part": "waiting_version",
+      "version": 2
+     },
+     {
+      "part": "missing_models",
+      "files": [
+       {
+        "name": "mgwf_detail_lora.safetensors",
+        "folder_kind": "loras"
+       }
+      ]
+     }
+    ],
+    "items": [
+     {
+      "name": "TurboLLM text to image",
+      "version": 1,
+      "badges": [
+       "default",
+       "active"
+      ],
+      "readiness": null
+     }
+    ]
+   }
+  },
+  {
+   "id": "cv-006",
+   "note": "MGWF-C-074.5 a viewer who may not write (a linked device) gets no Check again in the header",
+   "input": {
+    "may_write": false,
+    "mode": {
+     "active": "default.text_to_image",
+     "workflows": [
+      {
+       "id": "default.text_to_image",
+       "kind": "default",
+       "name": "TurboLLM text to image",
+       "version": 1,
+       "readiness": {
+        "state": "ready",
+        "missing_models": [],
+        "missing_nodes": [],
+        "reason": null
+       },
+       "waiting": null
+      }
+     ]
+    }
+   },
+   "expect": {
+    "header": {
+     "badge": "ready",
+     "recheck": false
+    },
+    "body": [],
+    "items": [
+     {
+      "name": "TurboLLM text to image",
+      "version": 1,
+      "badges": [
+       "default",
+       "active"
+      ],
+      "readiness": null
+     }
+    ]
+   }
+  },
+  {
+   "id": "cv-007",
+   "note": "an active import reading nodes_missing that also lacks a file: the body lists the node types and the file, the badge carries the state",
+   "input": {
+    "may_write": true,
+    "mode": {
+     "active": "imported.custom",
+     "workflows": [
+      {
+       "id": "default.text_to_image",
+       "kind": "default",
+       "name": "TurboLLM text to image",
+       "version": 1,
+       "readiness": {
+        "state": "ready",
+        "missing_models": [],
+        "missing_nodes": [],
+        "reason": null
+       },
+       "waiting": null
+      },
+      {
+       "id": "imported.custom",
+       "kind": "imported",
+       "name": "Sharpen",
+       "version": 1,
+       "readiness": {
+        "state": "nodes_missing",
+        "missing_models": [
+         {
+          "name": "mgwf_base_xl.safetensors",
+          "folder_kind": "checkpoints"
+         }
+        ],
+        "missing_nodes": [
+         "MgwfUltraSharpen"
+        ],
+        "reason": null
+       },
+       "waiting": null
+      }
+     ]
+    }
+   },
+   "expect": {
+    "header": {
+     "badge": "nodes_missing",
+     "recheck": true
+    },
+    "body": [
+     {
+      "part": "missing_nodes",
+      "nodes": [
+       "MgwfUltraSharpen"
+      ]
+     },
+     {
+      "part": "missing_models",
+      "files": [
+       {
+        "name": "mgwf_base_xl.safetensors",
+        "folder_kind": "checkpoints"
+       }
+      ]
+     }
+    ],
+    "items": [
+     {
+      "name": "TurboLLM text to image",
+      "version": 1,
+      "badges": [
+       "default"
+      ],
+      "readiness": null
+     },
+     {
+      "name": "Sharpen",
+      "version": 1,
+      "badges": [
+       "active"
+      ],
+      "readiness": null
+     }
+    ]
+   }
+  },
+  {
+   "id": "cv-008",
+   "note": "an active import reading invalid: the reason is in the badge text and the body is empty",
+   "input": {
+    "may_write": true,
+    "mode": {
+     "active": "imported.no_output",
+     "workflows": [
+      {
+       "id": "default.text_to_image",
+       "kind": "default",
+       "name": "TurboLLM text to image",
+       "version": 1,
+       "readiness": {
+        "state": "ready",
+        "missing_models": [],
+        "missing_nodes": [],
+        "reason": null
+       },
+       "waiting": null
+      },
+      {
+       "id": "imported.no_output",
+       "kind": "imported",
+       "name": "No output",
+       "version": 1,
+       "readiness": {
+        "state": "invalid",
+        "missing_models": [],
+        "missing_nodes": [],
+        "reason": "mgwf.import.error.no_output"
+       },
+       "waiting": null
+      }
+     ]
+    }
+   },
+   "expect": {
+    "header": {
+     "badge": "invalid",
+     "recheck": true
+    },
+    "body": [],
+    "items": [
+     {
+      "name": "TurboLLM text to image",
+      "version": 1,
+      "badges": [
+       "default"
+      ],
+      "readiness": null
+     },
+     {
+      "name": "No output",
+      "version": 1,
+      "badges": [
+       "active"
+      ],
+      "readiness": null
+     }
+    ]
+   }
+  },
+  {
+   "id": "cv-009",
+   "note": "with ComfyUI stopped every workflow reads not_checked: the badge says so once and non-active items show their own not_checked, since it is not ready",
+   "input": {
+    "may_write": true,
+    "mode": {
+     "active": "imported.portraits",
+     "workflows": [
+      {
+       "id": "default.text_to_image",
+       "kind": "default",
+       "name": "TurboLLM text to image",
+       "version": 1,
+       "readiness": {
+        "state": "not_checked",
+        "missing_models": [],
+        "missing_nodes": [],
+        "reason": null
+       },
+       "waiting": null
+      },
+      {
+       "id": "imported.portraits",
+       "kind": "imported",
+       "name": "My portraits",
+       "version": 3,
+       "readiness": {
+        "state": "not_checked",
+        "missing_models": [],
+        "missing_nodes": [],
+        "reason": null
+       },
+       "waiting": null
+      }
+     ]
+    }
+   },
+   "expect": {
+    "header": {
+     "badge": "not_checked",
+     "recheck": true
+    },
+    "body": [],
+    "items": [
+     {
+      "name": "TurboLLM text to image",
+      "version": 1,
+      "badges": [
+       "default"
+      ],
+      "readiness": "not_checked"
+     },
+     {
+      "name": "My portraits",
+      "version": 3,
+      "badges": [
+       "active"
+      ],
+      "readiness": null
+     }
+    ]
+   }
+  },
+  {
+   "id": "cv-010",
+   "note": "an import active while the non-active default's version 2 waits: the waiting version is still named once with its missing file, and the default item shows version 1",
+   "input": {
+    "may_write": true,
+    "mode": {
+     "active": "imported.portraits",
+     "workflows": [
+      {
+       "id": "default.text_to_image",
+       "kind": "default",
+       "name": "TurboLLM text to image",
+       "version": 1,
+       "readiness": {
+        "state": "ready",
+        "missing_models": [],
+        "missing_nodes": [],
+        "reason": null
+       },
+       "waiting": {
+        "version": 2,
+        "readiness": {
+         "state": "models_missing",
+         "missing_models": [
+          {
+           "name": "mgwf_detail_lora.safetensors",
+           "folder_kind": "loras"
+          }
+         ],
+         "missing_nodes": [],
+         "reason": null
+        }
+       }
+      },
+      {
+       "id": "imported.portraits",
+       "kind": "imported",
+       "name": "My portraits",
+       "version": 3,
+       "readiness": {
+        "state": "ready",
+        "missing_models": [],
+        "missing_nodes": [],
+        "reason": null
+       },
+       "waiting": null
+      }
+     ]
+    }
+   },
+   "expect": {
+    "header": {
+     "badge": "ready",
+     "recheck": true
+    },
+    "body": [
+     {
+      "part": "waiting_version",
+      "version": 2
+     },
+     {
+      "part": "missing_models",
+      "files": [
+       {
+        "name": "mgwf_detail_lora.safetensors",
+        "folder_kind": "loras"
+       }
+      ]
+     }
+    ],
+    "items": [
+     {
+      "name": "TurboLLM text to image",
+      "version": 1,
+      "badges": [
+       "default"
+      ],
+      "readiness": null
+     },
+     {
+      "name": "My portraits",
+      "version": 3,
+      "badges": [
+       "active"
+      ],
+      "readiness": null
+     }
+    ]
+   }
+  }
+ ]
+}

@@ -1,0 +1,252 @@
+{
+ "function": "dlsf_forwarded_range",
+ "description": "A forwarding device's answer to a ranged download or view request for an item on the media host, the same as the host's own transfer address (MGGL-C-104), and the relay of an older host that ignores Range. Proves DLSF-C-050 (DLSF-C-108).",
+ "cases": [
+  {
+   "id": "fr-001",
+   "note": "DLSF-C-050.1 bytes 100 to 199: 206 with exactly those bytes",
+   "input": {
+    "size": 5000000,
+    "media_id": "m-1",
+    "range": "bytes=100-199",
+    "if_range": null,
+    "host_honours_range": true
+   },
+   "expect": {
+    "status": 206,
+    "bytes": [
+     100,
+     199
+    ],
+    "content_range": "bytes 100-199/5000000",
+    "accept_ranges": "bytes",
+    "etag": "\"m-1\""
+   }
+  },
+  {
+   "id": "fr-002",
+   "note": "DLSF-C-050.2 resume from the received length to the end",
+   "input": {
+    "size": 5000000,
+    "media_id": "m-1",
+    "range": "bytes=2500000-",
+    "if_range": "\"m-1\"",
+    "host_honours_range": true
+   },
+   "expect": {
+    "status": 206,
+    "bytes": [
+     2500000,
+     4999999
+    ],
+    "content_range": "bytes 2500000-4999999/5000000",
+    "accept_ranges": "bytes",
+    "etag": "\"m-1\""
+   }
+  },
+  {
+   "id": "fr-003",
+   "note": "DLSF-C-050.3 If-Range naming another ETag: 200 with the whole file",
+   "input": {
+    "size": 5000000,
+    "media_id": "m-1",
+    "range": "bytes=100-199",
+    "if_range": "\"other\"",
+    "host_honours_range": true
+   },
+   "expect": {
+    "status": 200,
+    "bytes": [
+     0,
+     4999999
+    ],
+    "content_range": null,
+    "accept_ranges": "bytes",
+    "etag": "\"m-1\""
+   }
+  },
+  {
+   "id": "fr-004",
+   "note": "DLSF-C-050.4 a range starting at the file's size: 416 bytes */size",
+   "input": {
+    "size": 5000000,
+    "media_id": "m-1",
+    "range": "bytes=5000000-",
+    "if_range": null,
+    "host_honours_range": true
+   },
+   "expect": {
+    "status": 416,
+    "bytes": null,
+    "content_range": "bytes */5000000",
+    "accept_ranges": "bytes",
+    "etag": "\"m-1\""
+   }
+  },
+  {
+   "id": "fr-005",
+   "note": "DLSF-C-050.4 a range starting past the file's size: 416",
+   "input": {
+    "size": 5000000,
+    "media_id": "m-1",
+    "range": "bytes=5000010-5000020",
+    "if_range": null,
+    "host_honours_range": true
+   },
+   "expect": {
+    "status": 416,
+    "bytes": null,
+    "content_range": "bytes */5000000",
+    "accept_ranges": "bytes",
+    "etag": "\"m-1\""
+   }
+  },
+  {
+   "id": "fr-006",
+   "note": "DLSF-C-050.5 an older media host answering a ranged read whole: 200 with the whole file and no content-range",
+   "input": {
+    "size": 5000000,
+    "media_id": "m-1",
+    "range": "bytes=100-199",
+    "if_range": null,
+    "host_honours_range": false
+   },
+   "expect": {
+    "status": 200,
+    "bytes": [
+     0,
+     4999999
+    ],
+    "content_range": null,
+    "accept_ranges": "bytes",
+    "etag": "\"m-1\""
+   }
+  },
+  {
+   "id": "fr-007",
+   "note": "DLSF-C-050.6 the last megabyte of a video as a suffix range",
+   "input": {
+    "size": 5000000,
+    "media_id": "m-1",
+    "range": "bytes=-1048576",
+    "if_range": null,
+    "host_honours_range": true
+   },
+   "expect": {
+    "status": 206,
+    "bytes": [
+     3951424,
+     4999999
+    ],
+    "content_range": "bytes 3951424-4999999/5000000",
+    "accept_ranges": "bytes",
+    "etag": "\"m-1\""
+   }
+  },
+  {
+   "id": "fr-008",
+   "note": "DLSF-C-108 several spans serve the whole file",
+   "input": {
+    "size": 5000000,
+    "media_id": "m-1",
+    "range": "bytes=0-9,20-29",
+    "if_range": null,
+    "host_honours_range": true
+   },
+   "expect": {
+    "status": 200,
+    "bytes": [
+     0,
+     4999999
+    ],
+    "content_range": null,
+    "accept_ranges": "bytes",
+    "etag": "\"m-1\""
+   }
+  },
+  {
+   "id": "fr-009",
+   "note": "DLSF-C-108 another unit serves the whole file",
+   "input": {
+    "size": 5000000,
+    "media_id": "m-1",
+    "range": "items=0-9",
+    "if_range": null,
+    "host_honours_range": true
+   },
+   "expect": {
+    "status": 200,
+    "bytes": [
+     0,
+     4999999
+    ],
+    "content_range": null,
+    "accept_ranges": "bytes",
+    "etag": "\"m-1\""
+   }
+  },
+  {
+   "id": "fr-010",
+   "note": "no Range: 200 with the whole file, accept-ranges and the ETag",
+   "input": {
+    "size": 5000000,
+    "media_id": "m-1",
+    "range": null,
+    "if_range": null,
+    "host_honours_range": true
+   },
+   "expect": {
+    "status": 200,
+    "bytes": [
+     0,
+     4999999
+    ],
+    "content_range": null,
+    "accept_ranges": "bytes",
+    "etag": "\"m-1\""
+   }
+  },
+  {
+   "id": "fr-011",
+   "note": "boundary: the last byte alone",
+   "input": {
+    "size": 5000000,
+    "media_id": "m-1",
+    "range": "bytes=4999999-4999999",
+    "if_range": null,
+    "host_honours_range": true
+   },
+   "expect": {
+    "status": 206,
+    "bytes": [
+     4999999,
+     4999999
+    ],
+    "content_range": "bytes 4999999-4999999/5000000",
+    "accept_ranges": "bytes",
+    "etag": "\"m-1\""
+   }
+  },
+  {
+   "id": "fr-012",
+   "note": "an end past the file is cut at the last byte",
+   "input": {
+    "size": 5000000,
+    "media_id": "m-1",
+    "range": "bytes=100-5000100",
+    "if_range": null,
+    "host_honours_range": true
+   },
+   "expect": {
+    "status": 206,
+    "bytes": [
+     100,
+     4999999
+    ],
+    "content_range": "bytes 100-4999999/5000000",
+    "accept_ranges": "bytes",
+    "etag": "\"m-1\""
+   }
+  }
+ ]
+}

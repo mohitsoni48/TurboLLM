@@ -1,0 +1,17 @@
+id: dexter-atomic-file-write
+language: TypeScript
+severity: error
+message: Write whole files through writeFileAtomicSync (util/atomic-write.ts), or stream to a temporary name and rename it into place.
+note: fs.writeFile replaces a file in place, so a crash or a concurrent write leaves it truncated; media files must be written to a temporary name and moved into place only when complete (MGEN-C-108). RESEARCH.md R-D3.
+files:
+  - "turbollm/src/**/*.ts"
+ignores:
+  - "**/*.test.ts"
+  - "turbollm/src/test-support/**"
+  - "turbollm/src/util/atomic-write.ts"
+rule:
+  any:
+    - pattern: writeFileSync($$$ARGS)
+    - pattern: writeFile($$$ARGS)
+    - pattern: $FS.writeFileSync($$$ARGS)
+    - pattern: $FS.writeFile($$$ARGS)

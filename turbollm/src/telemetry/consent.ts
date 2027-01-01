@@ -28,6 +28,7 @@ import { recordSent } from './log'
 import { telemetryDisabled } from './disabled'
 import { CONSENT_LEVELS, TELEMETRY_SCHEMA_VERSION } from './schema'
 import { INGEST_URL, type Transport } from './uploader'
+import { telemetryFailures } from './failure-log'
 
 const httpTransport: Transport = async (events) => {
   const res = await fetch(INGEST_URL, {
@@ -53,7 +54,8 @@ export async function sendConsentChoice(
 
     const ping = { schema: TELEMETRY_SCHEMA_VERSION, event: 'consent_choice', level }
     if (await transport([ping])) recordSent(dataDir, [ping])
-  } catch {
+  } catch (error) {
+    telemetryFailures.caught('consent_choice', error)
     // Never retried, never surfaced.
   }
 }

@@ -34,6 +34,13 @@ export const LINK_PRESETS: Record<'inference' | 'server' | 'full', LinkCapabilit
   server: ['models:use', 'models:wake', 'models:load', 'models:unload'],
   full: [
     'models:use', 'models:wake', 'models:load', 'models:unload',
-    'downloads:read', 'downloads:write', 'config:read', 'config:write',
+    'downloads:read', 'downloads:write', 'config:read', 'config:write', 'media:generate',
   ],
 }
+
+/** The full preset as releases before media generation defined it. The preset name is not stored on a token, so a
+ *  link token whose grant lists exactly these is recognised as full-preset by the one-time migration (MGEN-C-070.6). */
+export const FULL_PRESET_BEFORE_MEDIA: readonly LinkCapability[] = [
+  'models:use', 'models:wake', 'models:load', 'models:unload',
+  'downloads:read', 'downloads:write', 'config:read', 'config:write',
+]

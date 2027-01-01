@@ -1,0 +1,14 @@
+{
+  "generator": "tools/reference/mgnb_golden.py",
+  "generator_sha256": "223d37bbc97316b12b0fab8d13b34300d77eb771f9ed034456edd26df6d69422",
+  "renderer": "the generator itself, Python standard library only; no browser or font is involved",
+  "value:mgnb.blur.strength": 0.08,
+  "outputs_sha256": {
+    "card-flagged-landscape.bounds.json": "21131ef92b919bd516dcfdf8d932520faffa74814861fb3d87386ae361045e35",
+    "card-flagged-landscape.png": "0c4a0814aec13bf53f6e198a5ef5a2125917724a4e8ac1d355af5e8061c4d2c0",
+    "card-flagged-landscape.source.png": "19c6c6655472f0cfbc1670811c8ba1b1543364a64b660bcaf34616d018e9819f",
+    "card-flagged-portrait.bounds.json": "10aeee971f17a4a6393d9521f5d85e125ea01e0196088ac155e6fe6fad9ef324",
+    "card-flagged-portrait.png": "4129381a809e75ad257887e5d6374146396ad159993c203a424141f10304b6db",
+    "card-flagged-portrait.source.png": "49dd6634cc1453dff97ec7aff837c8b254b412a04d6a3dc1ece2c0cf37f45c82"
+  }
+}

@@ -1,0 +1,35 @@
+{
+ "bytes": {
+  "image-4096.png": 4096,
+  "video-small.webm": 4096
+ },
+ "generator": "tools/reference/msti_fixtures.py",
+ "parent_fixtures_used": [
+  "output-with-metadata.png",
+  "output-second.png",
+  "video-with-metadata.mp4"
+ ],
+ "sha256": {
+  "image-4096.png": "7eaa704e059800722bfaa1b3ca9bbbdcccf3b5208156b24398789c26200a236e",
+  "video-small.webm": "ab9458d2ff050dc6b205ba7b89615e01f794b972bbe25a6cde54a86b124fad25"
+ },
+ "test_time": {
+  "gigabyte_video": {
+   "file": "video-1gib.mp4",
+   "generator": "tools/reference/mggl_fixtures.py --large"
+  },
+  "large": [
+   "image-8mib-1.png",
+   "image-8mib-2.png",
+   "image-8mib-3.png",
+   "image-8mib-4.png",
+   "image-8mib-5.png",
+   "image-8mib-6.png"
+  ],
+  "seek_video": {
+   "command": "ffmpeg -y -f lavfi -i testsrc2=size=1280x720:rate=30 -t 60 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -b:v 12M -minrate 12M -maxrate 12M -bufsize 6M -x264-params nal-hrd=cbr -movflags +faststart video-seek.mp4",
+   "file": "video-seek.mp4",
+   "properties": "H.264 in MP4 with its index at the start, 60 s, at least 64 MiB"
+  }
+ }
+}

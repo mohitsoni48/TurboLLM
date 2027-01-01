@@ -1,0 +1,214 @@
+{
+  "function": "mggl_delete_confirm",
+  "description": "The delete confirmation: one item names its one referencing chat, counts several, or says neither when none references it; several items ask once with the count; the title's type word comes from the record. Proves MGGL-C-008.1, MGGL-C-008.4, MGGL-C-008.8, MGGL-C-008.9 (MGGL-C-107).",
+  "cases": [
+    {
+      "id": "dc-001",
+      "note": "MGGL-C-008.1 one item names its chat",
+      "input": {
+        "selected": [
+          {
+            "id": "b1",
+            "type": "image",
+            "referencing_chats": [
+              "Trip ideas"
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "dialog": true,
+        "title": "mggl.delete.title_one",
+        "title_params": {
+          "type_key": "mggl.type.image"
+        },
+        "body": "mggl.delete.body_one",
+        "body_params": {
+          "chat": "Trip ideas"
+        }
+      }
+    },
+    {
+      "id": "dc-002",
+      "note": "MGGL-C-008.4 three items ask once with the count",
+      "input": {
+        "selected": [
+          {
+            "id": "a",
+            "type": "image",
+            "referencing_chats": [
+              "A"
+            ]
+          },
+          {
+            "id": "b",
+            "type": "video",
+            "referencing_chats": [
+              "B"
+            ]
+          },
+          {
+            "id": "c",
+            "type": "image",
+            "referencing_chats": [
+              "A"
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "dialog": true,
+        "title": "mggl.delete.title_many",
+        "title_params": {
+          "count": 3
+        },
+        "body": "mggl.delete.body_many",
+        "body_params": {}
+      }
+    },
+    {
+      "id": "dc-003",
+      "note": "boundary: two items already use the many form",
+      "input": {
+        "selected": [
+          {
+            "id": "a",
+            "type": "image",
+            "referencing_chats": [
+              "A"
+            ]
+          },
+          {
+            "id": "b",
+            "type": "image",
+            "referencing_chats": [
+              "A"
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "dialog": true,
+        "title": "mggl.delete.title_many",
+        "title_params": {
+          "count": 2
+        },
+        "body": "mggl.delete.body_many",
+        "body_params": {}
+      }
+    },
+    {
+      "id": "dc-004",
+      "note": "negative: an empty selection opens no confirmation",
+      "input": {
+        "selected": []
+      },
+      "expect": {
+        "dialog": false
+      }
+    },
+    {
+      "id": "dc-005",
+      "note": "MGGL-C-008.8 an item referenced by a source chat and a fork gives the count body with 2",
+      "input": {
+        "selected": [
+          {
+            "id": "s1",
+            "type": "image",
+            "referencing_chats": [
+              "Fox studies",
+              "Fox studies (fork)"
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "dialog": true,
+        "title": "mggl.delete.title_one",
+        "title_params": {
+          "type_key": "mggl.type.image"
+        },
+        "body": "mggl.delete.body_count",
+        "body_params": {
+          "count": 2
+        }
+      }
+    },
+    {
+      "id": "dc-006",
+      "note": "MGGL-C-008.9 an API-made item has no chat: body without a chat",
+      "input": {
+        "selected": [
+          {
+            "id": "p1",
+            "type": "image",
+            "referencing_chats": []
+          }
+        ]
+      },
+      "expect": {
+        "dialog": true,
+        "title": "mggl.delete.title_one",
+        "title_params": {
+          "type_key": "mggl.type.image"
+        },
+        "body": "mggl.delete.body_no_chat",
+        "body_params": {}
+      }
+    },
+    {
+      "id": "dc-007",
+      "note": "MGGL-C-061.3 a video's one-item title uses the video type word",
+      "input": {
+        "selected": [
+          {
+            "id": "v1",
+            "type": "video",
+            "referencing_chats": [
+              "Trip ideas"
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "dialog": true,
+        "title": "mggl.delete.title_one",
+        "title_params": {
+          "type_key": "mggl.type.video"
+        },
+        "body": "mggl.delete.body_one",
+        "body_params": {
+          "chat": "Trip ideas"
+        }
+      }
+    },
+    {
+      "id": "dc-008",
+      "note": "boundary: three referencing chats give the count body with 3",
+      "input": {
+        "selected": [
+          {
+            "id": "s1",
+            "type": "video",
+            "referencing_chats": [
+              "S",
+              "F1",
+              "F2"
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "dialog": true,
+        "title": "mggl.delete.title_one",
+        "title_params": {
+          "type_key": "mggl.type.video"
+        },
+        "body": "mggl.delete.body_count",
+        "body_params": {
+          "count": 3
+        }
+      }
+    }
+  ]
+}

@@ -9,12 +9,14 @@ import { FOLDER_FILES_DDL, runMigrations, SEARCH_INDEX_BACKFILL_TABLE, UNFINISHE
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import type { Routine, RoutineRun, RoutineFlavor, CodingAgentChoice, ScheduleRule } from '../routines/schema'
-import type { ToolOutput } from '../contract/chat'
+import type { NotRunReason, ToolOutput } from '../contract/chat'
 import { SqliteChatStore } from './store/sqlite-chat-store.js'
 import { AttachmentStore } from './attachments.js'
 import { LOCAL_SCOPE } from './store/chat-store.js'
 import type { FolderFile, FolderFileKind } from '../contract/folder-files'
 import { folderFileServeMime } from './folder-files/file-type-policy.js'
+import type { GenerationBlock, GenerationPart } from './media/domain/generation-part.js'
+import { copyPartsForFork } from './media/domain/copy-parts.js'
 
 export interface Conversation {
   id: string
@@ -415,6 +417,9 @@ export interface MessageStats {
   /** A reply to a hands-free cascade turn (ADR-501, ADR-502), for latency analysis. Generated as a typed reply is,
    *  so its ctxUsed measures the chat like any reply's. */
   voice?: boolean
+  /** The turn ended on its own with no visible text and no generation part (CHEF-C-115): the page shows
+   *  string:chef.reply.empty in place of the reply's text. The content itself stays as stored. */
+  noAnswer?: boolean
 }
 
 /** A file a run_python call handed back (GitHub #52): declared in the contract the web app reads too. */
@@ -453,6 +458,16 @@ export interface ToolCallRecord {
   reverted?: boolean
 }
 
+/** A chat reply's tool call with its approval gate state, kept beside ToolCallRecord's public and internal fields
+ *  (ext/dto.ts) and never sent by the External Chat API. */
+export interface GatedToolCallRecord extends ToolCallRecord {
+  /** A generate call that ended at the approval gate without running (MGCH-C-090, MGCH-C-091): why. */
+  notRun?: NotRunReason
+  /** A generate call still waiting for its approval, stored before the bar shows so a turn that ends meanwhile keeps
+   *  it (MGCH-C-091); the startup reconcile closes it as `notRun: 'stopped'` (abortUnfinishedReplies). */
+  awaitingApproval?: true
+}
+
 /** Code, item 6 (2026-07-13): an ordered text/tool-call timeline for an assistant message, in
  *  TRUE chronological order — the fix for completed Code turns rendering in a fixed "reasoning →
  *  all tool calls grouped → final text" layout regardless of how they actually interleaved live.
@@ -461,6 +476,7 @@ export interface ToolCallRecord {
 export type MessageTimelineBlock =
   | { type: 'text'; text: string }
   | { type: 'tool'; id: string }
+  | GenerationBlock
 
 /** F-021: research metadata attached to Research-persona assistant messages. */
 export interface ResearchMeta {
@@ -511,6 +527,8 @@ export interface Message {
    *  field existed, and on non-Code (chat) messages, which never populate it. */
   timeline?: MessageTimelineBlock[]
   stats: Partial<MessageStats>
+  /** Media generation in chat (MGCH-C-021): the reply's generation parts. Absent on every reply that holds none. */
+  generationParts?: GenerationPart[]
   /** F-021/F-022: research metadata (confidence, sources, referee verdicts). Absent on non-research messages. */
   researchMeta?: ResearchMeta
   createdAt: string
@@ -532,7 +550,7 @@ interface ConvRow { id: string; title: string; system_prompt: string; model_key:
 interface FolderRow { id: string; name: string; sort_order: number; created_at: string; updated_at: string }
 interface FolderFileRow { id: string; folder_id: string; name: string; ext: string; kind: FolderFileKind; size_bytes: number; created_at: string }
 interface ExtRunRow { id: string; chat_id: string; message_id: string; tenant: string; owner: string; status: string; event_seq: number; error: string | null; created_at: string; ended_at: string | null }
-interface MsgRow  { id: string; conv_id: string; seq: number; role: 'user' | 'assistant'; content: string; reasoning: string; attachments: string; text_attachments: string | null; tool_calls: string | null; timeline: string | null; stats: string; model_key: string | null; research_meta: string | null; created_at: string; variant_group: string | null; is_active: number; branch_of: string | null; edited: number; doc_context: string | null; transcript: string | null }
+interface MsgRow  { id: string; conv_id: string; seq: number; role: 'user' | 'assistant'; content: string; reasoning: string; attachments: string; text_attachments: string | null; tool_calls: string | null; timeline: string | null; stats: string; model_key: string | null; research_meta: string | null; created_at: string; variant_group: string | null; is_active: number; branch_of: string | null; edited: number; doc_context: string | null; transcript: string | null; generation_parts?: string | null }
 
 /** A column chat search indexes (v54), and its full-text table `<table>_fts`. */
 interface SearchIndexedColumn { table: 'messages' | 'conversations'; column: 'content' | 'title' }
@@ -600,7 +618,7 @@ function likeSubstring(text: string): string {
 const CONV_LIST_COLUMNS = `id, title, system_prompt, model_key, sampling, expert_mode, tool_policy, kind, folder_id, tool_overrides, agent_id, completed_at, read_scope, agent_mode, skill_ids, allowed_tools, chat_agent_id, preserve_thinking, NULL AS compaction_summary, compaction_upto_message_id, compaction_tokens_before, compaction_applied_at, created_at, updated_at`
 
 /** Message rows for display: every column but doc_context (getMessagesForDisplay). */
-const MSG_DISPLAY_COLUMNS = `id, conv_id, seq, role, content, reasoning, attachments, text_attachments, tool_calls, timeline, stats, model_key, research_meta, created_at, variant_group, is_active, branch_of, edited, NULL AS doc_context, transcript`
+const MSG_DISPLAY_COLUMNS = `id, conv_id, seq, role, content, reasoning, attachments, text_attachments, tool_calls, timeline, stats, model_key, research_meta, created_at, variant_group, is_active, branch_of, edited, NULL AS doc_context, transcript, generation_parts`
 
 function safeToolOverrides(s: string | null): Record<string, 'allow' | 'deny'> {
   if (!s) return {}
@@ -654,6 +672,7 @@ function rowToMsg(r: MsgRow): Message {
   if (r.timeline) msg.timeline = safeJson(r.timeline) as MessageTimelineBlock[]
   if (r.doc_context) msg.docContext = r.doc_context
   if (r.transcript !== null) msg.transcript = r.transcript
+  if (r.generation_parts) msg.generationParts = safeJson(r.generation_parts) as GenerationPart[]
   return msg
 }
 
@@ -670,14 +689,29 @@ export function ensureLateColumns(db: SqlDb): void {
   if (!tableHasColumn(db, 'agent_runs', 'shell')) db.exec('ALTER TABLE agent_runs ADD COLUMN shell TEXT;')
   // A data dir that ran the shell branch when it claimed v58 is at v59 without #341's folder_files step.
   if (!tableHasColumn(db, 'folder_files', 'id')) db.exec(FOLDER_FILES_DDL)
+  // Media generation in chat (MGCH-C-021): a reply's generation parts. A late column, not a migration step, so the
+  // migration ladder and its golden schema stay as they are.
+  if (!tableHasColumn(db, 'messages', 'generation_parts')) db.exec('ALTER TABLE messages ADD COLUMN generation_parts TEXT;')
 }
 
 function tableHasColumn(db: SqlDb, table: string, column: string): boolean {
   return (db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>).some((r) => r.name === column)
 }
 
+/** Told of every chat write that can drop or copy a message's media references (media generation's reference index,
+ *  MGEN-C-053, MGEN-C-108). */
+export interface ReferenceObserver {
+  /** Inside the fork's transaction: each copied message (old ID to new ID) references what its original does. */
+  messagesCopied(copied: ReadonlyMap<string, string>): void
+  /** After a delete of messages (a message, a chat, routine runs' chats) committed. */
+  messagesDeleted(): void
+}
+
 export class ConversationStore {
   private db: SqlDb
+
+  /** Media generation's reference index, set once at boot; null in a daemon or test without it. */
+  referenceObserver: ReferenceObserver | null = null
 
   /** The usage, routine and agent-run query groups over this same handle (5.7). */
   private readonly usage: UsageStatsQueries
@@ -826,9 +860,10 @@ export class ConversationStore {
     return { conversations: rows.map(rowToConv), nextCursor }
   }
 
-  createConversation(partial?: Partial<Pick<Conversation, 'title' | 'systemPrompt' | 'modelKey' | 'sampling' | 'expertMode' | 'toolPolicy' | 'kind' | 'folderId' | 'agentId' | 'skillIds' | 'allowedTools' | 'chatAgentId' | 'preserveThinking'>>): Conversation {
+  createConversation(partial?: Partial<Pick<Conversation, 'id' | 'title' | 'systemPrompt' | 'modelKey' | 'sampling' | 'expertMode' | 'toolPolicy' | 'kind' | 'folderId' | 'agentId' | 'skillIds' | 'allowedTools' | 'chatAgentId' | 'preserveThinking'>>): Conversation {
     const now = new Date().toISOString()
-    const id = randomUUID()
+    // An import names its chat before writing it, so the media it registers first can name their message's chat.
+    const id = partial?.id ?? randomUUID()
     // preserve_thinking's column default is baked in at ALTER TABLE time (v25) and can't
     // be changed retroactively for already-migrated DBs — so "on by default for new chats"
     // is enforced here instead, by always writing an explicit value.
@@ -908,7 +943,9 @@ export class ConversationStore {
   }
 
   deleteConversation(id: string): boolean {
-    return ((this.db.prepare(`DELETE FROM conversations WHERE id = $id`).run({ $id: id } as P) as unknown) as Changes).changes > 0
+    const deleted = ((this.db.prepare(`DELETE FROM conversations WHERE id = $id`).run({ $id: id } as P) as unknown) as Changes).changes > 0
+    if (deleted) this.referenceObserver?.messagesDeleted()
+    return deleted
   }
 
   /** Active-branch messages only — this is the conversation as the user sees it and as
@@ -976,8 +1013,8 @@ export class ConversationStore {
       .all({ $cid: convId, $seq: from.seq } as P) as unknown as MsgRow[]).map(rowToMsg)
   }
 
-  addMessage(convId: string, role: 'user' | 'assistant', content: string, extra?: Partial<Pick<Message, 'reasoning' | 'attachments' | 'textAttachments' | 'docContext' | 'toolCalls' | 'stats' | 'variantGroup'>>): Message {
-    const id = randomUUID()
+  addMessage(convId: string, role: 'user' | 'assistant', content: string, extra?: Partial<Pick<Message, 'id' | 'reasoning' | 'attachments' | 'textAttachments' | 'docContext' | 'toolCalls' | 'stats' | 'variantGroup'>>): Message {
+    const id = extra?.id ?? randomUUID()
     const now = new Date().toISOString()
     const row = this.db.prepare(`SELECT COALESCE(MAX(seq),0) AS ms FROM messages WHERE conv_id = $id`).get({ $id: convId } as P) as unknown as { ms: number }
     // Attribute assistant replies to the conversation's model so the Models screen
@@ -1002,7 +1039,7 @@ export class ConversationStore {
     return row ? rowToMsg(row) : null
   }
 
-  updateMessage(id: string, patch: Partial<Pick<Message, 'content' | 'reasoning' | 'attachments' | 'toolCalls' | 'timeline' | 'stats' | 'researchMeta' | 'edited'>>): boolean {
+  updateMessage(id: string, patch: Partial<Pick<Message, 'content' | 'reasoning' | 'attachments' | 'toolCalls' | 'timeline' | 'stats' | 'researchMeta' | 'edited' | 'generationParts'>>): boolean {
     const sets: string[] = []
     const params: Record<string, SqlValue> = { $id: id }
     if (patch.attachments  !== undefined) { sets.push('attachments = $att');         params.$att          = JSON.stringify(patch.attachments) }
@@ -1013,6 +1050,7 @@ export class ConversationStore {
     if (patch.stats        !== undefined) { sets.push('stats = $stats');             params.$stats        = JSON.stringify(patch.stats) }
     if (patch.researchMeta !== undefined) { sets.push('research_meta = $rm');        params.$rm           = JSON.stringify(patch.researchMeta) }
     if (patch.edited       !== undefined) { sets.push('edited = $edited');           params.$edited       = patch.edited ? 1 : 0 }
+    if (patch.generationParts !== undefined) { sets.push('generation_parts = $gp');  params.$gp           = JSON.stringify(patch.generationParts) }
     if (!sets.length) return false
     return ((this.db.prepare(`UPDATE messages SET ${sets.join(', ')} WHERE id = $id`).run(params) as unknown) as Changes).changes > 0
   }
@@ -1025,7 +1063,9 @@ export class ConversationStore {
   }
 
   deleteMessage(id: string): boolean {
-    return ((this.db.prepare(`DELETE FROM messages WHERE id = $id`).run({ $id: id } as P) as unknown) as Changes).changes > 0
+    const deleted = ((this.db.prepare(`DELETE FROM messages WHERE id = $id`).run({ $id: id } as P) as unknown) as Changes).changes > 0
+    if (deleted) this.referenceObserver?.messagesDeleted()
+    return deleted
   }
 
   /** On daemon startup: a chat reply still with its turn's placeholder stats (`{"aborted":false}`, the exact stats
@@ -1041,11 +1081,24 @@ export class ConversationStore {
   abortUnfinishedReplies(): number {
     // Reads only the partial index idx_messages_unfinished (v53), then checks each hit's
     // conversation by primary key — this runs at every startup, so it must not scan history.
-    return ((this.db.prepare(
-      `UPDATE messages SET stats = '{"aborted":true}'
-        WHERE ${UNFINISHED_REPLY}
-          AND EXISTS (SELECT 1 FROM conversations c WHERE c.id = messages.conv_id AND c.kind <> 'code')`,
-    ).run() as unknown) as Changes).changes
+    const ofChat = `${UNFINISHED_REPLY} AND EXISTS (SELECT 1 FROM conversations c WHERE c.id = messages.conv_id AND c.kind <> 'code')`
+    return this.transaction(() => {
+      this.stopAwaitingCalls(ofChat)
+      return ((this.db.prepare(`UPDATE messages SET stats = '{"aborted":true}' WHERE ${ofChat}`).run() as unknown) as Changes).changes
+    })
+  }
+
+  /** A generate call of an unfinished reply still waiting for its approval never ran: its turn died with the process
+   *  (MGCH-C-091.4). Closed as not run (stopped), so the reply shows it so. */
+  private stopAwaitingCalls(ofChat: string): void {
+    const rows = this.db.prepare(`SELECT id, tool_calls FROM messages WHERE ${ofChat} AND tool_calls LIKE '%"awaitingApproval"%'`).all() as unknown as Array<{ id: string; tool_calls: string }>
+    const write = this.db.prepare(`UPDATE messages SET tool_calls = $tc WHERE id = $id`)
+    for (const row of rows) {
+      const calls = safeJson(row.tool_calls) as GatedToolCallRecord[] | null
+      if (!Array.isArray(calls)) continue
+      const closed = calls.map(({ awaitingApproval, ...call }) => (awaitingApproval ? { ...call, notRun: 'stopped' as const } : call))
+      write.run({ $tc: JSON.stringify(closed), $id: row.id } as P)
+    }
   }
 
   /** Most-recent assistant gen t/s per model (spec 04 §5 `lastTps`). For each
@@ -1149,8 +1202,17 @@ export class ConversationStore {
    *  BEGIN/COMMIT/ROLLBACK like node:sqlite, and its periodic flush is a timer, which cannot fire
    *  in the middle either. */
   transaction<T>(fn: () => T): T {
-    return inTransaction(this.db, fn)
+    // A branch operation that runs inside a caller's transaction (a forced generation's edit stores its new question
+    // version with the reply and its part) joins it: SQLite has no nested BEGIN.
+    if (this.inTransactionNow) return fn()
+    this.inTransactionNow = true
+    try {
+      return inTransaction(this.db, fn)
+    } finally {
+      this.inTransactionNow = false
+    }
   }
+  private inTransactionNow = false
 
   // ── Folder methods (v10 migration) ────────────────────────────────────────
 
@@ -1375,11 +1437,13 @@ export class ConversationStore {
 
       const sourceIds = (this.db.prepare(`SELECT id FROM messages WHERE conv_id = $cid AND is_active = 1 AND seq <= $seq ORDER BY seq ASC`)
         .all({ $cid: sourceId, $seq: upto.seq } as P) as unknown as { id: string }[]).map((r) => r.id)
-      const copyMessage = this.db.prepare(`INSERT INTO messages (id,conv_id,seq,role,content,reasoning,attachments,stats,created_at,model_key,text_attachments,tool_calls,research_meta,is_active,edited,timeline,tenant,owner,status,metadata,doc_context,transcript)
-        SELECT $nid,$cid,$seq,role,content,reasoning,attachments,stats,created_at,model_key,text_attachments,tool_calls,research_meta,1,edited,timeline,tenant,owner,status,metadata,doc_context,transcript FROM messages WHERE id = $old`)
+      const copyMessage = this.db.prepare(`INSERT INTO messages (id,conv_id,seq,role,content,reasoning,attachments,stats,created_at,model_key,text_attachments,tool_calls,research_meta,is_active,edited,timeline,tenant,owner,status,metadata,doc_context,transcript,generation_parts)
+        SELECT $nid,$cid,$seq,role,content,reasoning,attachments,stats,created_at,model_key,text_attachments,tool_calls,research_meta,1,edited,timeline,tenant,owner,status,metadata,doc_context,transcript,generation_parts FROM messages WHERE id = $old`)
       const copiedIds = new Map<string, string>()
       const readToolCalls = this.db.prepare(`SELECT tool_calls FROM messages WHERE id = $id`)
       const writeToolCalls = this.db.prepare(`UPDATE messages SET tool_calls = $tc WHERE id = $id`)
+      const readParts = this.db.prepare(`SELECT generation_parts FROM messages WHERE id = $id`)
+      const writeParts = this.db.prepare(`UPDATE messages SET generation_parts = $gp WHERE id = $id`)
       sourceIds.forEach((old, i) => {
         const nid = randomUUID()
         copyMessage.run({ $nid: nid, $cid: id, $seq: i + 1, $old: old } as P)
@@ -1389,8 +1453,12 @@ export class ConversationStore {
           const calls = JSON.parse(raw) as ToolCallRecord[]
           writeToolCalls.run({ $id: nid, $tc: JSON.stringify(calls.map(({ patch: _patch, ...call }) => call)) } as P)
         }
+        // A copied reply's generation parts are references to the source's jobs and media (MGCH-C-082.1).
+        const parts = (readParts.get({ $id: nid } as P) as unknown as { generation_parts: string | null } | undefined)?.generation_parts
+        if (parts) writeParts.run({ $id: nid, $gp: JSON.stringify(copyPartsForFork(JSON.parse(parts) as GenerationPart[], old)) } as P)
       })
 
+      this.referenceObserver?.messagesCopied(copiedIds)
       const cut = src.compaction_upto_message_id ? copiedIds.get(src.compaction_upto_message_id) : undefined
       if (cut && src.compaction_summary !== null) {
         this.db.prepare(`UPDATE conversations SET compaction_summary = $s, compaction_upto_message_id = $cut, compaction_tokens_before = $t, compaction_applied_at = $at WHERE id = $id`)
@@ -1573,7 +1641,9 @@ export class ConversationStore {
   }
 
   deleteRoutineRuns(runs: PrunableRoutineRun[]): { runs: number; conversations: number } {
-    return this.routines.deleteRoutineRuns(runs)
+    const deleted = this.routines.deleteRoutineRuns(runs)
+    if (deleted.conversations > 0) this.referenceObserver?.messagesDeleted()
+    return deleted
   }
 
   listParkedRoutineRuns(): RoutineRun[] {

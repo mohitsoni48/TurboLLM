@@ -1,0 +1,202 @@
+{
+  "function": "mggl_list_toolbar",
+  "description": "The list toolbar keeps the same controls in the same order in Chat and Media; buttons that do not fit beside the search field's minimum width move, last first, into the More actions menu; the field's place and width depend only on the toolbar width. Button 28 px, gap 8 px and a 68 px minimum field are examples; flows measure the build's own. Proves MGGL-W-005.1 to MGGL-W-005.4, MGGL-A-008.2 (MGGL-C-111).",
+  "cases": [
+    {
+      "id": "lt-001",
+      "note": "MGGL-W-005.4 narrowest sidebar (200 px) in Chat: new folder and import move into More",
+      "input": {
+        "mode": "chat",
+        "inner_width": 176,
+        "gap": 8,
+        "button_width": 28,
+        "search_min_width": 68
+      },
+      "expect": {
+        "shown": [
+          "collapse",
+          "new_chat"
+        ],
+        "more": [
+          "new_folder",
+          "import"
+        ],
+        "search": {
+          "left": 36,
+          "width": 68
+        }
+      }
+    },
+    {
+      "id": "lt-002",
+      "note": "MGGL-W-005.2/.3 the same width in Media: identical",
+      "input": {
+        "mode": "media",
+        "inner_width": 176,
+        "gap": 8,
+        "button_width": 28,
+        "search_min_width": 68
+      },
+      "expect": {
+        "shown": [
+          "collapse",
+          "new_chat"
+        ],
+        "more": [
+          "new_folder",
+          "import"
+        ],
+        "search": {
+          "left": 36,
+          "width": 68
+        }
+      }
+    },
+    {
+      "id": "lt-003",
+      "note": "widest sidebar (480 px): every button beside the field",
+      "input": {
+        "mode": "chat",
+        "inner_width": 456,
+        "gap": 8,
+        "button_width": 28,
+        "search_min_width": 68
+      },
+      "expect": {
+        "shown": [
+          "collapse",
+          "new_chat",
+          "new_folder",
+          "import"
+        ],
+        "more": [],
+        "search": {
+          "left": 36,
+          "width": 312
+        }
+      }
+    },
+    {
+      "id": "lt-004",
+      "note": "MGGL-W-005.1 drawer at 390 (300 px) in Media: every button fits",
+      "input": {
+        "mode": "media",
+        "inner_width": 276,
+        "gap": 8,
+        "button_width": 28,
+        "search_min_width": 68
+      },
+      "expect": {
+        "shown": [
+          "collapse",
+          "new_chat",
+          "new_folder",
+          "import"
+        ],
+        "more": [],
+        "search": {
+          "left": 36,
+          "width": 132
+        }
+      }
+    },
+    {
+      "id": "lt-005",
+      "note": "boundary: one pixel less than every button needs moves import and new folder together, since More takes a slot",
+      "input": {
+        "mode": "chat",
+        "inner_width": 211,
+        "gap": 8,
+        "button_width": 28,
+        "search_min_width": 68
+      },
+      "expect": {
+        "shown": [
+          "collapse",
+          "new_chat"
+        ],
+        "more": [
+          "new_folder",
+          "import"
+        ],
+        "search": {
+          "left": 36,
+          "width": 103
+        }
+      }
+    },
+    {
+      "id": "lt-006",
+      "note": "boundary: exactly enough for every button",
+      "input": {
+        "mode": "chat",
+        "inner_width": 212,
+        "gap": 8,
+        "button_width": 28,
+        "search_min_width": 68
+      },
+      "expect": {
+        "shown": [
+          "collapse",
+          "new_chat",
+          "new_folder",
+          "import"
+        ],
+        "more": [],
+        "search": {
+          "left": 36,
+          "width": 68
+        }
+      }
+    },
+    {
+      "id": "lt-007",
+      "note": "a wider minimum field moves new chat too, last first",
+      "input": {
+        "mode": "chat",
+        "inner_width": 176,
+        "gap": 8,
+        "button_width": 28,
+        "search_min_width": 80
+      },
+      "expect": {
+        "shown": [
+          "collapse"
+        ],
+        "more": [
+          "new_chat",
+          "new_folder",
+          "import"
+        ],
+        "search": {
+          "left": 36,
+          "width": 104
+        }
+      }
+    },
+    {
+      "id": "lt-008",
+      "note": "MGGL-A-008.2 Android drawer in Chat and Media alike",
+      "input": {
+        "mode": "media",
+        "inner_width": 276,
+        "gap": 8,
+        "button_width": 28,
+        "search_min_width": 68
+      },
+      "expect": {
+        "shown": [
+          "collapse",
+          "new_chat",
+          "new_folder",
+          "import"
+        ],
+        "more": [],
+        "search": {
+          "left": 36,
+          "width": 132
+        }
+      }
+    }
+  ]
+}

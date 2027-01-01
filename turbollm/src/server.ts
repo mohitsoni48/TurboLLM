@@ -8,16 +8,20 @@ import { registerApi } from './api/routes'
 import { registerLinkAdminRoutes } from './api/link-admin-routes'
 import { registerRemoteApi } from './remote/routes'
 import { registerChatRoutes } from './chat/chat-routes'
+import { registerChatMediaRoutes } from './chat/media/chat-media-routes'
 import { registerFolderFileRoutes } from './chat/folder-file-routes'
 import { registerChatAgentRoutes } from './chat/chat-agent-routes'
 import { registerPresetRoutes } from './api/preset-routes'
 import { registerAgentRoutes } from './agents/agent-routes'
 import type { Deps } from './deps'
-import { registerGateway } from './gateway/gateway'
+import { type GatewayOptions, registerGateway } from './gateway/gateway'
 import { featureForPath } from './telemetry/feature-map'
 import { registerTerminalRoutes } from './terminal/terminal-routes'
 import { registerRoutineRoutes } from './routines/routine-routes'
 import { registerEventsRoutes } from './events/events-routes'
+import { eventChannel } from './services/event-channel'
+import { registerReloadRoutes } from './api/reload-routes'
+import { registerMedia } from './media/http/register-media'
 import { invalidateOnWrite } from './events/write-invalidation'
 import { lanAuth, codeAuth, appSecretProof, isTunneled, localPort } from './auth'
 import { registerLinkApi, registerLinkAuth } from './link/link-routes'
@@ -38,7 +42,7 @@ const WEB_ROOT = join(dirname(fileURLToPath(import.meta.url)), 'webdist')
 
 // createApp builds the daemon's full HTTP surface (spec 02/03/06/08): health,
 // the internal API, the engine gateway, and the embedded React SPA.
-export function createApp(d: Deps): Hono {
+export function createApp(d: Deps, opts: { gateway?: GatewayOptions } = {}): Hono {
   const app = new Hono()
 
   // Backstop for the "unhandled throw reaches Hono's default handler, which returns a bare,
@@ -171,6 +175,7 @@ export function createApp(d: Deps): Hono {
   registerRemoteApi(app, d)
   registerLinkAdminRoutes(app, d)
   registerChatRoutes(app, d)
+  registerChatMediaRoutes(app, d)
   registerFolderFileRoutes(app, d)
   registerChatAgentRoutes(app, d)
   registerPresetRoutes(app, d)
@@ -179,8 +184,10 @@ export function createApp(d: Deps): Hono {
   // not here, so createApp() itself never touches that dependency chain.
   registerTerminalRoutes(app, d)
   registerRoutineRoutes(app, d)
-  registerGateway(app, d)
-  registerEventsRoutes(app)
+  registerGateway(app, d, opts.gateway)
+  registerEventsRoutes(app, eventChannel(d))
+  registerReloadRoutes(app, d)
+  if (d.media) registerMedia(app, d, d.media)
 
   // External chat API (spec 27) — flag-gated off by default (config.ts's `api.ext.enabled`);
   // mountExtApi registers nothing at all when the flag is off, so this is a true no-op for

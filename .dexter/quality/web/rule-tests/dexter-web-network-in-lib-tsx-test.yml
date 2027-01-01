@@ -1,0 +1,13 @@
+id: dexter-web-network-in-lib-tsx
+valid:
+  - |
+    const items = await api.mediaList({ cursor })
+  - |
+    const { data } = useQuery({ queryKey: ['media'], queryFn: () => api.mediaList({}) })
+invalid:
+  - |
+    const res = await fetch('/api/v1/media')
+  - |
+    const source = new EventSource('/api/v1/events')
+  - |
+    const socket = new WebSocket(url)

@@ -8,6 +8,7 @@ import { ApiError } from './api'
 import { continueConversation, followChatTurn, sendMessage } from './chat-api'
 import { chatKeys } from './chat-queries'
 import type { ChatFrame, Conversation, LiveToolCall } from './chat-types'
+import { isGenerationFrame, type LiveWait, withGenerationFrame } from './live-generation'
 import { appendTextDelta, upsertToolCall, type LiveBlock } from './live-timeline'
 
 // Streaming state
@@ -22,6 +23,8 @@ export interface LiveState {
   /** True while an auto-compact call (ADR-420) is in flight for this conversation's
    *  current turn — drives the composer placeholder swap below. */
   compacting: boolean
+  /** The reply waits for the chat model, swapped out for media generation (MGCH-C-050), until its text starts. */
+  waiting: LiveWait | null
 }
 
 export interface ChatSessionSnapshot {
@@ -325,7 +328,7 @@ export class ChatSession {
           // the text so far is kept; a `reset` clears it when the replay starts the reply over.
           if (this.state.liveByConv[convId]?.assistantId !== replyId) {
             this.deltaTimestamps[convId] = []
-            this.setLiveByConv({ ...this.state.liveByConv, [convId]: { assistantId: replyId, content: '', reasoning: '', progress: null, liveGenTps: 0, genTokens: 0, timeline: [], compacting: false } })
+            this.setLiveByConv({ ...this.state.liveByConv, [convId]: { assistantId: replyId, content: '', reasoning: '', progress: null, liveGenTps: 0, genTokens: 0, timeline: [], compacting: false, waiting: null } })
           }
           // Optimistically reflect the new/last user msg in the UI by invalidating
           void qc.invalidateQueries({ queryKey: ['conversation', convId] })
@@ -334,7 +337,7 @@ export class ChatSession {
           this.handToAudio(convId, own ?? evt.data.replyId, evt)
         } else if (evt.event === 'reset') {
           this.deltaTimestamps[convId] = []
-          this.updateLive(convId, (l) => ({ ...l, content: '', reasoning: '', progress: null, liveGenTps: 0, genTokens: 0, timeline: [], compacting: false }))
+          this.updateLive(convId, (l) => ({ ...l, content: '', reasoning: '', progress: null, liveGenTps: 0, genTokens: 0, timeline: [], compacting: false, waiting: null }))
         } else if (evt.event === 'compaction') {
           this.updateLive(convId, (l) => ({ ...l, compacting: evt.data.phase === 'start' }))
         } else if (evt.event === 'progress') {
@@ -345,7 +348,7 @@ export class ChatSession {
           this.updateLive(convId, (l) => ({ ...l, reasoning: l.reasoning + evt.data.delta, progress: null, liveGenTps: liveTps, genTokens: l.genTokens + 1 }))
         } else if (evt.event === 'delta') {
           const liveTps = this.pushGenToken(convId)
-          this.updateLive(convId, (l) => ({ ...l, content: l.content + evt.data.delta, timeline: appendTextDelta(l.timeline, evt.data.delta), progress: null, liveGenTps: liveTps, genTokens: l.genTokens + 1 }))
+          this.updateLive(convId, (l) => ({ ...l, content: l.content + evt.data.delta, timeline: appendTextDelta(l.timeline, evt.data.delta), progress: null, liveGenTps: liveTps, genTokens: l.genTokens + 1, waiting: null }))
         } else if (evt.event === 'notice') {
           const key = `${convId}\n${evt.data.message}`
           if (!this.shownNotices.has(key)) {
@@ -354,8 +357,10 @@ export class ChatSession {
           }
         } else if (evt.event === 'tool_call') {
           const tc = evt.data
-          const call: LiveToolCall = { id: tc.id, name: tc.name, args: tc.args, status: tc.status, result: tc.result, files: tc.files, outputs: tc.outputs, notKept: tc.notKept }
+          const call: LiveToolCall = { id: tc.id, name: tc.name, args: tc.args, status: tc.status, notRun: tc.notRun, result: tc.result, files: tc.files, outputs: tc.outputs, notKept: tc.notKept }
           this.updateLive(convId, (l) => ({ ...l, timeline: upsertToolCall(l.timeline, call) }))
+        } else if (isGenerationFrame(evt)) {
+          this.updateLive(convId, (l) => ({ ...l, ...withGenerationFrame(l, evt) }))
         } else if (evt.event === 'done') {
           if (own) this.finishedReplies.add(own)
           // Patch the reply into the cache BEFORE clearing live state (pre-release review,

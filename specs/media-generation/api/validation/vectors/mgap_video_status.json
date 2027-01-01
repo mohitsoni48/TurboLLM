@@ -1,0 +1,263 @@
+{
+ "function": "mgap_video_status",
+ "description": "Video object status, progress and error over successive retrievals of one video (MGAP-C-041, MGAP-C-105).",
+ "cases": [
+  {
+   "id": "vs-001",
+   "note": "MGAP-C-040.1 a new video reads queued with progress 0",
+   "input": {
+    "reads": [
+     {
+      "state": "queued",
+      "percent": null
+     }
+    ]
+   },
+   "expect": {
+    "reads": [
+     {
+      "status": "queued",
+      "progress": 0,
+      "error": null,
+      "has_completed_at": false
+     }
+    ]
+   }
+  },
+  {
+   "id": "vs-002",
+   "note": "MGAP-C-041.1 every running stage reads in_progress, percent rounded down",
+   "input": {
+    "reads": [
+     {
+      "state": "starting",
+      "percent": 0
+     },
+     {
+      "state": "freeing_gpu",
+      "percent": 0
+     },
+     {
+      "state": "rendering",
+      "percent": 42.9
+     },
+     {
+      "state": "saving",
+      "percent": 99.5
+     }
+    ]
+   },
+   "expect": {
+    "reads": [
+     {
+      "status": "in_progress",
+      "progress": 0,
+      "error": null,
+      "has_completed_at": false
+     },
+     {
+      "status": "in_progress",
+      "progress": 0,
+      "error": null,
+      "has_completed_at": false
+     },
+     {
+      "status": "in_progress",
+      "progress": 42,
+      "error": null,
+      "has_completed_at": false
+     },
+     {
+      "status": "in_progress",
+      "progress": 99,
+      "error": null,
+      "has_completed_at": false
+     }
+    ]
+   }
+  },
+  {
+   "id": "vs-003",
+   "note": "MGAP-C-041.3 done reads completed with progress 100",
+   "input": {
+    "reads": [
+     {
+      "state": "rendering",
+      "percent": 80
+     },
+     {
+      "state": "done",
+      "percent": 100
+     }
+    ]
+   },
+   "expect": {
+    "reads": [
+     {
+      "status": "in_progress",
+      "progress": 80,
+      "error": null,
+      "has_completed_at": false
+     },
+     {
+      "status": "completed",
+      "progress": 100,
+      "error": null,
+      "has_completed_at": true
+     }
+    ]
+   }
+  },
+  {
+   "id": "vs-004",
+   "note": "MGAP-C-041.4 backend_failed",
+   "input": {
+    "reads": [
+     {
+      "state": "rendering",
+      "percent": 30
+     },
+     {
+      "state": "failed",
+      "percent": null,
+      "failure": {
+       "category": "backend_failed",
+       "reason": "KSampler: out of memory"
+      }
+     }
+    ]
+   },
+   "expect": {
+    "reads": [
+     {
+      "status": "in_progress",
+      "progress": 30,
+      "error": null,
+      "has_completed_at": false
+     },
+     {
+      "status": "failed",
+      "progress": 30,
+      "error": {
+       "code": "backend_failed",
+       "message": "KSampler: out of memory"
+      },
+      "has_completed_at": false
+     }
+    ]
+   }
+  },
+  {
+   "id": "vs-005",
+   "note": "MGAP-C-041.5 interrupted by a restart",
+   "input": {
+    "reads": [
+     {
+      "state": "rendering",
+      "percent": 55
+     },
+     {
+      "state": "interrupted",
+      "percent": null
+     }
+    ]
+   },
+   "expect": {
+    "reads": [
+     {
+      "status": "in_progress",
+      "progress": 55,
+      "error": null,
+      "has_completed_at": false
+     },
+     {
+      "status": "failed",
+      "progress": 55,
+      "error": {
+       "code": "interrupted",
+       "message": "mgen.state.interrupted"
+      },
+      "has_completed_at": false
+     }
+    ]
+   }
+  },
+  {
+   "id": "vs-006",
+   "note": "MGAP-C-041.6 cancelled",
+   "input": {
+    "reads": [
+     {
+      "state": "queued",
+      "percent": null
+     },
+     {
+      "state": "cancelled",
+      "percent": null
+     }
+    ]
+   },
+   "expect": {
+    "reads": [
+     {
+      "status": "queued",
+      "progress": 0,
+      "error": null,
+      "has_completed_at": false
+     },
+     {
+      "status": "failed",
+      "progress": 0,
+      "error": {
+       "code": "cancelled",
+       "message": "mgap.error.cancelled"
+      },
+      "has_completed_at": false
+     }
+    ]
+   }
+  },
+  {
+   "id": "vs-007",
+   "note": "MGAP-C-041.7 a second sampling pass whose parent percent drops never lowers progress",
+   "input": {
+    "reads": [
+     {
+      "state": "rendering",
+      "percent": 61.2
+     },
+     {
+      "state": "rendering",
+      "percent": 35.0
+     },
+     {
+      "state": "rendering",
+      "percent": 70.4
+     }
+    ]
+   },
+   "expect": {
+    "reads": [
+     {
+      "status": "in_progress",
+      "progress": 61,
+      "error": null,
+      "has_completed_at": false
+     },
+     {
+      "status": "in_progress",
+      "progress": 61,
+      "error": null,
+      "has_completed_at": false
+     },
+     {
+      "status": "in_progress",
+      "progress": 70,
+      "error": null,
+      "has_completed_at": false
+     }
+    ]
+   }
+  }
+ ]
+}

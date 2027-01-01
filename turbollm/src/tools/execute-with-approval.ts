@@ -7,7 +7,11 @@ import { ALWAYS_ASK_TOOLS, type ToolPolicy, resolveToolPolicy } from './tool-pol
 import { waitForToolApproval } from './approval-gate'
 import { RUN_PYTHON, RUN_PYTHON_UNAVAILABLE, type SandboxTurn } from '../sandbox/run-python'
 import type { ToolOutput } from '../chat/db'
-import type { TurnTool } from './turn-tool'
+import type { TurnTool, TurnToolCall } from './turn-tool'
+import { type NotRunReason, type NotRunTurnTool, showsNotRun } from './not-run-tool'
+
+/** What a turn tool settles to once it ran (TurnTool.run's `settle`): its result as the model reads it, or its error. */
+export type TurnToolSettled = { result: string; error?: string }
 
 /** The answer a call gets where nobody is there to approve it (a routine, the External Chat API), or null when such a
  *  call may go on to its policy. A tool that asks before every call (ALWAYS_ASK_TOOLS) never runs there, whatever an
@@ -100,7 +104,12 @@ export async function executeToolCallWithApproval(params: {
    *  ask and timeout handling as every other tool. A call to a turn-only tool this turn lacks is refused before its
    *  policy (ToolRegistry.refusalBeforePolicy). */
   turnTools?: TurnTool[]
-}): Promise<{ result: string; error?: string; files?: string[]; outputs?: ToolOutput[]; notKept?: string[] }> {
+  /** The reply's text written before this call, handed to a turn tool with the call. */
+  replyText?: string
+  /** Told just before a call of a turn tool that shows not run (not-run-tool.ts) starts waiting for its approval, so
+   *  the reply stores the call before the bar shows and a turn that ends meanwhile keeps it (MGCH-C-091). */
+  beforeApprovalWait?: () => void
+}): Promise<{ result: string; error?: string; files?: string[]; outputs?: ToolOutput[]; notKept?: string[]; settle?: () => Promise<TurnToolSettled>; notRun?: NotRunReason }> {
   const { tools, sink, convId, id, name, args, globalPolicies, convOverrides, signal, interactive, agentAllowedTools, autoAllowAll } = params
 
   // Refused before its policy is read: an 'ask' would put the approval to a caller whose own
@@ -123,6 +132,13 @@ export async function executeToolCallWithApproval(params: {
     await sink({ event: 'tool_call', data: { id, name, args, status: 'done', result: refusedBeforePolicy } })
     return { result: refusedBeforePolicy }
   }
+
+  // A tool that shows calls it never ran as not run (the generate tools) reports how each ended at the gate.
+  const notRunTool = showsNotRun(turnTool) ? turnTool : undefined
+  const turnCall: TurnToolCall = { id, replyText: params.replyText ?? '' }
+  const notRun = (tool: NotRunTurnTool, reason: NotRunReason, result: string) => answerNotRun(sink, tool, { id, name, args }, turnCall, reason, result)
+  const withheld = notRunTool?.withheldResult() ?? null
+  if (notRunTool && withheld !== null) return notRun(notRunTool, 'declined', withheld)
 
   const policy = resolveToolPolicy(name, globalPolicies, convOverrides, autoAllowAll)
 
@@ -152,8 +168,13 @@ export async function executeToolCallWithApproval(params: {
         // The reply's wait has run out: answered at once, as the call nobody answered was.
         budget.timedOut = true
         const result = approvalTimeoutResult(waitMinutes)
+        if (notRunTool) return notRun(notRunTool, 'expired', result)
         await sink({ event: 'tool_call', data: { id, name, args, status: 'done', result } })
         return { result }
+      }
+      if (notRunTool) {
+        params.beforeApprovalWait?.()
+        notRunTool.awaitingApproval(turnCall)
       }
       await sink({ event: 'tool_call', data: { id, name, args, status: 'awaiting_approval' } })
       const waitStarted = Date.now()
@@ -170,11 +191,14 @@ export async function executeToolCallWithApproval(params: {
         // in words that say no one answered: a Stop while waiting stays "Denied by user.".
         budget.timedOut = true
         const result = approvalTimeoutResult(waitMinutes)
+        if (notRunTool) return notRun(notRunTool, 'expired', result)
         await sink({ event: 'tool_call', data: { id, name, args, status: 'done', result } })
         return { result }
       }
       if (decision === 'deny') {
         const result = 'Denied by user.'
+        // The gate answers a deny when the turn ends while the call waits (a Stop, an error, the daemon stopping).
+        if (notRunTool) return notRun(notRunTool, signal.aborted ? 'stopped' : 'declined', result)
         await sink({ event: 'tool_call', data: { id, name, args, status: 'done', result } })
         return { result }
       }
@@ -192,9 +216,13 @@ export async function executeToolCallWithApproval(params: {
   let files: string[] | undefined
   let outputs: ToolOutput[] | undefined
   let notKept: string[] | undefined
+  let settle: (() => Promise<TurnToolSettled>) | undefined
   try {
     if (turnTool) {
-      result = (await turnTool.run(args, signal)).result
+      const ran = await turnTool.run(args, signal, turnCall)
+      result = ran.result
+      error = ran.error
+      settle = ran.settle
     } else if (name === RUN_PYTHON && params.sandbox) {
       // Reached only through an approved 'ask' (resolveToolPolicy never allows it outright).
       const ran = await params.sandbox.run(args, signal)
@@ -211,6 +239,23 @@ export async function executeToolCallWithApproval(params: {
     result = `Error: ${error}`
   }
 
+  // A parked call (a generate call waiting on its job) is announced done by the turn once it settles.
+  if (settle) return { result, error, settle }
   await sink({ event: 'tool_call', data: { id, name, args, status: error ? 'error' : 'done', result, ...(files ? { files } : {}), ...(outputs ? { outputs } : {}), ...(notKept ? { notKept } : {}) } })
   return { result, error, files, outputs, notKept }
+}
+
+/** A call of a tool that shows not run ended at the gate without running: the tool is told, and the call's row reads
+ *  not run for `reason`, never done (MGCH-C-090). The result the model reads is the gate's own text. */
+async function answerNotRun(
+  sink: ToolCallSink,
+  tool: NotRunTurnTool,
+  frame: { id: string; name: string; args: Record<string, unknown> },
+  call: TurnToolCall,
+  reason: NotRunReason,
+  result: string,
+): Promise<{ result: string; notRun: NotRunReason }> {
+  tool.notRun(call, reason)
+  await sink({ event: 'tool_call', data: { ...frame, status: 'not_run', notRun: reason, result } })
+  return { result, notRun: reason }
 }

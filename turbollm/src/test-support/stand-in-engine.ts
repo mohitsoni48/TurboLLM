@@ -9,7 +9,7 @@ import { join } from 'node:path'
 import { Manager } from '../engines/manager'
 import { ModelRouter } from '../gateway/model-router'
 import { ConfigStore, type Engine } from '../config/config'
-import { ComfyGuard } from '../engines/comfy-guard'
+import { bindableGateway, ComfyGuard, systemGuardClock } from '../engines/comfy-guard'
 import type { Registry } from '../engines/registry'
 import type { Scanner, ModelEntry } from '../models/scanner'
 import { tmpDir } from './tmp'
@@ -82,12 +82,22 @@ export async function realEngineSetUp(t: { after: (fn: () => unknown) => void },
   })
   const manager = new Manager(store)
   const comfyFree: { hook: (() => Promise<void>) | null } = { hook: null }
+  const gateway = bindableGateway()
   const guard = opts.comfy
-    ? new ComfyGuard(store, manager, 30, async (url) => {
-      const hook = url.endsWith('/free') ? comfyFree.hook : null
-      comfyFree.hook = null
-      await hook?.()
-      return { ok: true, status: 200 }
+    ? new ComfyGuard({
+      store,
+      manager,
+      http: async (url) => {
+        const hook = url.endsWith('/free') ? comfyFree.hook : null
+        comfyFree.hook = null
+        await hook?.()
+        return { ok: true, status: 200 }
+      },
+      clock: systemGuardClock,
+      autoTune: { isRunning: () => false, cancel: () => {} },
+      engineLookup: (id) => (id === engine.id ? engine : undefined),
+      leaseMinutes: 30,
+      ...gateway.ports,
     })
     : undefined
   const registry = { active: () => engine, layaEngine: () => undefined } as unknown as Registry
@@ -96,13 +106,7 @@ export async function realEngineSetUp(t: { after: (fn: () => unknown) => void },
     get: (key: string) => models.find((m) => m.key === key),
   } as unknown as Scanner
   const modelRouter = new ModelRouter(store, registry, manager, scanner, guard)
-  if (guard) {
-    guard.setPoolStopper(async () => {
-      await Promise.all([...modelRouter.poolEngineIds()].map((id) => modelRouter.stopPoolSlotsOnEngine(id, { force: true })))
-    })
-    guard.setSwapLock((fn) => modelRouter.withSwapLock(fn))
-    guard.setOnReloaded((modelKey, engineId) => modelRouter.reloadedAfterRender(modelKey, engineId))
-  }
+  gateway.bind(modelRouter)
   t.after(async () => {
     guard?.stop()
     await manager.stopAndWait({ force: true })

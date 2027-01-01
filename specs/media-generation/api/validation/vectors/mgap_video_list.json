@@ -1,0 +1,551 @@
+{
+ "function": "mgap_video_list",
+ "description": "Paging, order and visibility of GET /v1/videos (MGAP-C-043, MGAP-C-046, MGAP-C-105, MGAP-C-108). Generated videos v001.. are created at 1001.. so a higher number is newer.",
+ "cases": [
+  {
+   "id": "vl-001",
+   "note": "MGAP-C-043.1 45 videos, no parameters",
+   "input": {
+    "generate": {
+     "count": 45,
+     "creator": "loopback"
+    },
+    "caller": {
+     "kind": "loopback",
+     "identity": "loopback"
+    }
+   },
+   "expect": {
+    "object": "list",
+    "data": [
+     "v045",
+     "v044",
+     "v043",
+     "v042",
+     "v041",
+     "v040",
+     "v039",
+     "v038",
+     "v037",
+     "v036",
+     "v035",
+     "v034",
+     "v033",
+     "v032",
+     "v031",
+     "v030",
+     "v029",
+     "v028",
+     "v027",
+     "v026"
+    ],
+    "first_id": "v045",
+    "last_id": "v026",
+    "has_more": true
+   }
+  },
+  {
+   "id": "vl-002",
+   "note": "MGAP-C-043.2 the next page after the first page's last_id",
+   "input": {
+    "generate": {
+     "count": 45,
+     "creator": "loopback"
+    },
+    "caller": {
+     "kind": "loopback",
+     "identity": "loopback"
+    },
+    "query": {
+     "after": "v026"
+    }
+   },
+   "expect": {
+    "object": "list",
+    "data": [
+     "v025",
+     "v024",
+     "v023",
+     "v022",
+     "v021",
+     "v020",
+     "v019",
+     "v018",
+     "v017",
+     "v016",
+     "v015",
+     "v014",
+     "v013",
+     "v012",
+     "v011",
+     "v010",
+     "v009",
+     "v008",
+     "v007",
+     "v006"
+    ],
+    "first_id": "v025",
+    "last_id": "v006",
+    "has_more": true
+   }
+  },
+  {
+   "id": "vl-003",
+   "note": "MGAP-C-043.2 the last page",
+   "input": {
+    "generate": {
+     "count": 45,
+     "creator": "loopback"
+    },
+    "caller": {
+     "kind": "loopback",
+     "identity": "loopback"
+    },
+    "query": {
+     "after": "v006"
+    }
+   },
+   "expect": {
+    "object": "list",
+    "data": [
+     "v005",
+     "v004",
+     "v003",
+     "v002",
+     "v001"
+    ],
+    "first_id": "v005",
+    "last_id": "v001",
+    "has_more": false
+   }
+  },
+  {
+   "id": "vl-004",
+   "note": "MGAP-C-043.3 limit 500 is lowered to value:mgap.videos.list.max_limit",
+   "input": {
+    "generate": {
+     "count": 120,
+     "creator": "loopback"
+    },
+    "caller": {
+     "kind": "loopback",
+     "identity": "loopback"
+    },
+    "query": {
+     "limit": 500
+    }
+   },
+   "expect": {
+    "object": "list",
+    "data": [
+     "v120",
+     "v119",
+     "v118",
+     "v117",
+     "v116",
+     "v115",
+     "v114",
+     "v113",
+     "v112",
+     "v111",
+     "v110",
+     "v109",
+     "v108",
+     "v107",
+     "v106",
+     "v105",
+     "v104",
+     "v103",
+     "v102",
+     "v101",
+     "v100",
+     "v099",
+     "v098",
+     "v097",
+     "v096",
+     "v095",
+     "v094",
+     "v093",
+     "v092",
+     "v091",
+     "v090",
+     "v089",
+     "v088",
+     "v087",
+     "v086",
+     "v085",
+     "v084",
+     "v083",
+     "v082",
+     "v081",
+     "v080",
+     "v079",
+     "v078",
+     "v077",
+     "v076",
+     "v075",
+     "v074",
+     "v073",
+     "v072",
+     "v071",
+     "v070",
+     "v069",
+     "v068",
+     "v067",
+     "v066",
+     "v065",
+     "v064",
+     "v063",
+     "v062",
+     "v061",
+     "v060",
+     "v059",
+     "v058",
+     "v057",
+     "v056",
+     "v055",
+     "v054",
+     "v053",
+     "v052",
+     "v051",
+     "v050",
+     "v049",
+     "v048",
+     "v047",
+     "v046",
+     "v045",
+     "v044",
+     "v043",
+     "v042",
+     "v041",
+     "v040",
+     "v039",
+     "v038",
+     "v037",
+     "v036",
+     "v035",
+     "v034",
+     "v033",
+     "v032",
+     "v031",
+     "v030",
+     "v029",
+     "v028",
+     "v027",
+     "v026",
+     "v025",
+     "v024",
+     "v023",
+     "v022",
+     "v021"
+    ],
+    "first_id": "v120",
+    "last_id": "v021",
+    "has_more": true
+   }
+  },
+  {
+   "id": "vl-005",
+   "note": "boundary: limit equal to the count",
+   "input": {
+    "generate": {
+     "count": 3,
+     "creator": "loopback"
+    },
+    "caller": {
+     "kind": "loopback",
+     "identity": "loopback"
+    },
+    "query": {
+     "limit": 3
+    }
+   },
+   "expect": {
+    "object": "list",
+    "data": [
+     "v003",
+     "v002",
+     "v001"
+    ],
+    "first_id": "v003",
+    "last_id": "v001",
+    "has_more": false
+   }
+  },
+  {
+   "id": "vl-006",
+   "note": "order asc",
+   "input": {
+    "generate": {
+     "count": 3,
+     "creator": "loopback"
+    },
+    "caller": {
+     "kind": "loopback",
+     "identity": "loopback"
+    },
+    "query": {
+     "order": "asc"
+    }
+   },
+   "expect": {
+    "object": "list",
+    "data": [
+     "v001",
+     "v002",
+     "v003"
+    ],
+    "first_id": "v001",
+    "last_id": "v003",
+    "has_more": false
+   }
+  },
+  {
+   "id": "vl-007",
+   "note": "same created time: then by ID",
+   "input": {
+    "records": [
+     {
+      "id": "va",
+      "created": 5,
+      "origin": "api",
+      "creator": "loopback",
+      "deleted": false
+     },
+     {
+      "id": "vb",
+      "created": 5,
+      "origin": "api",
+      "creator": "loopback",
+      "deleted": false
+     }
+    ],
+    "caller": {
+     "kind": "loopback",
+     "identity": "loopback"
+    }
+   },
+   "expect": {
+    "object": "list",
+    "data": [
+     "vb",
+     "va"
+    ],
+    "first_id": "vb",
+    "last_id": "va",
+    "has_more": false
+   }
+  },
+  {
+   "id": "vl-008",
+   "note": "MGAP-C-043.4 videos made from chat or forwarding never appear; deleted ones neither",
+   "input": {
+    "records": [
+     {
+      "id": "v001",
+      "created": 1001,
+      "origin": "api",
+      "creator": "remote-A",
+      "deleted": false
+     },
+     {
+      "id": "v002",
+      "created": 1002,
+      "origin": "api",
+      "creator": "remote-B",
+      "deleted": false
+     },
+     {
+      "id": "c003",
+      "created": 1003,
+      "origin": "chat",
+      "creator": "owner",
+      "deleted": false
+     },
+     {
+      "id": "v004",
+      "created": 1004,
+      "origin": "api",
+      "creator": "ungranted-key",
+      "deleted": false
+     },
+     {
+      "id": "v005",
+      "created": 1005,
+      "origin": "api",
+      "creator": "remote-A",
+      "deleted": true
+     },
+     {
+      "id": "f006",
+      "created": 1006,
+      "origin": "forward",
+      "creator": "link",
+      "deleted": false
+     }
+    ],
+    "caller": {
+     "kind": "loopback",
+     "identity": "loopback"
+    }
+   },
+   "expect": {
+    "object": "list",
+    "data": [
+     "v004",
+     "v002",
+     "v001"
+    ],
+    "first_id": "v004",
+    "last_id": "v001",
+    "has_more": false
+   }
+  },
+  {
+   "id": "vl-009",
+   "note": "MGAP-C-046.3 a remote credential sees only its own videos",
+   "input": {
+    "records": [
+     {
+      "id": "v001",
+      "created": 1001,
+      "origin": "api",
+      "creator": "remote-A",
+      "deleted": false
+     },
+     {
+      "id": "v002",
+      "created": 1002,
+      "origin": "api",
+      "creator": "remote-B",
+      "deleted": false
+     },
+     {
+      "id": "c003",
+      "created": 1003,
+      "origin": "chat",
+      "creator": "owner",
+      "deleted": false
+     },
+     {
+      "id": "v004",
+      "created": 1004,
+      "origin": "api",
+      "creator": "ungranted-key",
+      "deleted": false
+     },
+     {
+      "id": "v005",
+      "created": 1005,
+      "origin": "api",
+      "creator": "remote-A",
+      "deleted": true
+     },
+     {
+      "id": "f006",
+      "created": 1006,
+      "origin": "forward",
+      "creator": "link",
+      "deleted": false
+     }
+    ],
+    "caller": {
+     "kind": "remote",
+     "identity": "remote-B"
+    }
+   },
+   "expect": {
+    "object": "list",
+    "data": [
+     "v002"
+    ],
+    "first_id": "v002",
+    "last_id": "v002",
+    "has_more": false
+   }
+  },
+  {
+   "id": "vl-010",
+   "note": "MGAP-C-046.4 an ungranted key sees every API video",
+   "input": {
+    "records": [
+     {
+      "id": "v001",
+      "created": 1001,
+      "origin": "api",
+      "creator": "remote-A",
+      "deleted": false
+     },
+     {
+      "id": "v002",
+      "created": 1002,
+      "origin": "api",
+      "creator": "remote-B",
+      "deleted": false
+     },
+     {
+      "id": "c003",
+      "created": 1003,
+      "origin": "chat",
+      "creator": "owner",
+      "deleted": false
+     },
+     {
+      "id": "v004",
+      "created": 1004,
+      "origin": "api",
+      "creator": "ungranted-key",
+      "deleted": false
+     },
+     {
+      "id": "v005",
+      "created": 1005,
+      "origin": "api",
+      "creator": "remote-A",
+      "deleted": true
+     },
+     {
+      "id": "f006",
+      "created": 1006,
+      "origin": "forward",
+      "creator": "link",
+      "deleted": false
+     }
+    ],
+    "caller": {
+     "kind": "ungranted_key",
+     "identity": "ungranted-key"
+    }
+   },
+   "expect": {
+    "object": "list",
+    "data": [
+     "v004",
+     "v002",
+     "v001"
+    ],
+    "first_id": "v004",
+    "last_id": "v001",
+    "has_more": false
+   }
+  },
+  {
+   "id": "vl-011",
+   "note": "no videos",
+   "input": {
+    "records": [],
+    "caller": {
+     "kind": "loopback",
+     "identity": "loopback"
+    }
+   },
+   "expect": {
+    "object": "list",
+    "data": [],
+    "first_id": null,
+    "last_id": null,
+    "has_more": false
+   }
+  }
+ ]
+}

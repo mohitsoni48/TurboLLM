@@ -1,0 +1,278 @@
+{
+ "function": "gpgs_restore_wait",
+ "description": "The prompt-cache restore after the reload follows the engine's readiness change (GPGS-C-103, GPGS-C-006.2, GPGS-C-006.4, GPGS-C-006.6): when the restore is requested on the manual clock, what ends the wait, whether the saved file is carried to the next release and the warning a failed restore logs.",
+ "cases": [
+  {
+   "id": "rw-001",
+   "note": "GPGS-C-103.1 restore at the running change, no poll interval",
+   "input": {
+    "saved": "k-m",
+    "state_at_settle": "starting",
+    "changes": [
+     {
+      "at_ms": 1,
+      "to": "running"
+     }
+    ],
+    "running_key": "k-m",
+    "restore": "ok",
+    "model": "model-m"
+   },
+   "expect": {
+    "restore_at_ms": 1,
+    "ended_by": "running",
+    "carried": false,
+    "warnings_naming": []
+   }
+  },
+  {
+   "id": "rw-002",
+   "note": "GPGS-C-103.1 restore at a late running change at its exact time",
+   "input": {
+    "saved": "k-m",
+    "state_at_settle": "starting",
+    "changes": [
+     {
+      "at_ms": 47123,
+      "to": "running"
+     }
+    ],
+    "running_key": "k-m",
+    "restore": "ok",
+    "model": "model-m"
+   },
+   "expect": {
+    "restore_at_ms": 47123,
+    "ended_by": "running",
+    "carried": false,
+    "warnings_naming": []
+   }
+  },
+  {
+   "id": "rw-003",
+   "note": "GPGS-C-103.1 already running when the start settles: restore at once",
+   "input": {
+    "saved": "k-m",
+    "state_at_settle": "running",
+    "changes": [],
+    "running_key": "k-m",
+    "restore": "ok",
+    "model": "model-m"
+   },
+   "expect": {
+    "restore_at_ms": 0,
+    "ended_by": "running",
+    "carried": false,
+    "warnings_naming": []
+   }
+  },
+  {
+   "id": "rw-004",
+   "note": "GPGS-C-103.2 an error state ends the wait, no restore",
+   "input": {
+    "saved": "k-m",
+    "state_at_settle": "starting",
+    "changes": [
+     {
+      "at_ms": 3000,
+      "to": "error"
+     },
+     {
+      "at_ms": 4000,
+      "to": "running"
+     }
+    ],
+    "running_key": "k-m",
+    "restore": "ok",
+    "model": "model-m"
+   },
+   "expect": {
+    "restore_at_ms": null,
+    "ended_by": "error",
+    "carried": false,
+    "warnings_naming": []
+   }
+  },
+  {
+   "id": "rw-005",
+   "note": "GPGS-C-103.2 already in error when the start settles: no restore",
+   "input": {
+    "saved": "k-m",
+    "state_at_settle": "error",
+    "changes": [],
+    "running_key": "k-m",
+    "restore": "ok",
+    "model": "model-m"
+   },
+   "expect": {
+    "restore_at_ms": null,
+    "ended_by": "error",
+    "carried": false,
+    "warnings_naming": []
+   }
+  },
+  {
+   "id": "rw-006",
+   "note": "GPGS-C-103.3 running just inside the restore deadline restores",
+   "input": {
+    "saved": "k-m",
+    "state_at_settle": "starting",
+    "changes": [
+     {
+      "at_ms": 129999,
+      "to": "running"
+     }
+    ],
+    "running_key": "k-m",
+    "restore": "ok",
+    "model": "model-m"
+   },
+   "expect": {
+    "restore_at_ms": 129999,
+    "ended_by": "running",
+    "carried": false,
+    "warnings_naming": []
+   }
+  },
+  {
+   "id": "rw-007",
+   "note": "GPGS-C-103.3 no running state within the deadline: no restore",
+   "input": {
+    "saved": "k-m",
+    "state_at_settle": "starting",
+    "changes": [
+     {
+      "at_ms": 130001,
+      "to": "running"
+     }
+    ],
+    "running_key": "k-m",
+    "restore": "ok",
+    "model": "model-m"
+   },
+   "expect": {
+    "restore_at_ms": null,
+    "ended_by": "deadline",
+    "carried": false,
+    "warnings_naming": []
+   }
+  },
+  {
+   "id": "rw-008",
+   "note": "GPGS-C-103.3 never running: the deadline ends the wait",
+   "input": {
+    "saved": "k-m",
+    "state_at_settle": "starting",
+    "changes": [],
+    "running_key": "k-m",
+    "restore": "ok",
+    "model": "model-m"
+   },
+   "expect": {
+    "restore_at_ms": null,
+    "ended_by": "deadline",
+    "carried": false,
+    "warnings_naming": []
+   }
+  },
+  {
+   "id": "rw-009",
+   "note": "GPGS-C-006.6 a new acquire that saved none ends the wait and carries the file",
+   "input": {
+    "saved": "k-m",
+    "state_at_settle": "starting",
+    "changes": [
+     {
+      "at_ms": 900,
+      "acquire": true,
+      "saves": false
+     },
+     {
+      "at_ms": 2000,
+      "to": "running"
+     }
+    ],
+    "running_key": "k-m",
+    "restore": "ok",
+    "model": "model-m"
+   },
+   "expect": {
+    "restore_at_ms": null,
+    "ended_by": "acquire",
+    "carried": true,
+    "warnings_naming": []
+   }
+  },
+  {
+   "id": "rw-010",
+   "note": "GPGS-C-006.4 the running model's cache key differs: no restore",
+   "input": {
+    "saved": "k-m",
+    "state_at_settle": "starting",
+    "changes": [
+     {
+      "at_ms": 10,
+      "to": "running"
+     }
+    ],
+    "running_key": "k-other",
+    "restore": "ok",
+    "model": "model-m"
+   },
+   "expect": {
+    "restore_at_ms": null,
+    "ended_by": "running",
+    "carried": false,
+    "warnings_naming": []
+   }
+  },
+  {
+   "id": "rw-011",
+   "note": "GPGS-C-006.2 nothing saved: no wait, no restore",
+   "input": {
+    "saved": null,
+    "state_at_settle": "starting",
+    "changes": [
+     {
+      "at_ms": 10,
+      "to": "running"
+     }
+    ],
+    "running_key": "k-m",
+    "restore": "ok",
+    "model": "model-m"
+   },
+   "expect": {
+    "restore_at_ms": null,
+    "ended_by": "nothing saved",
+    "carried": false,
+    "warnings_naming": []
+   }
+  },
+  {
+   "id": "rw-012",
+   "note": "GPGS-C-103.5 a failed restore logs one warning naming the model",
+   "input": {
+    "saved": "k-m",
+    "state_at_settle": "starting",
+    "changes": [
+     {
+      "at_ms": 10,
+      "to": "running"
+     }
+    ],
+    "running_key": "k-m",
+    "restore": "fails",
+    "model": "model-m"
+   },
+   "expect": {
+    "restore_at_ms": 10,
+    "ended_by": "running",
+    "carried": false,
+    "warnings_naming": [
+     "model-m"
+    ]
+   }
+  }
+ ]
+}

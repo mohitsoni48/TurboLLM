@@ -10,7 +10,11 @@
 //    grace period go, so an image saved for a row not yet written survives.
 // Desktop runs node:sqlite synchronously on the event loop, so both walk messages in windows of rowids with a yield to
 // the event loop between windows, and the backfill holds at most one row's images in memory at a time.
+// A row whose attachments value cannot be read (error surfacing ERRS-C-005) is left as it is and named in one warn line
+// per run, and a run that met one deletes no attachment file: the files it may name cannot be told from orphans.
+import { stderrWarn, type WarnLine } from '../observability/warn-line'
 import { daemonTick } from '../util/daemon-ticks'
+import { readAttachmentList } from './attachment-list'
 import { attachmentRefId } from './attachments'
 import type { ConversationStore } from './db'
 import type { FolderFileService } from './folder-files/folder-file-service'
@@ -25,13 +29,22 @@ const REFERENCE = '"attachment:'
 
 export interface AttachmentJanitorDeps {
   db: ConversationStore
+  /** What a run did (standard output in the daemon). */
   log: (line: string) => void
+  /** A row the run could not read: standard error (ERRS-W-001) unless the caller passes its own. */
+  warn?: WarnLine
   /** How old an unreferenced file must be before it is deleted. */
   graceMs?: number
   /** Message rowids per scan window. */
   scanWindow?: number
   /** Chat folder files (GitHub #341): their orphaned blobs are swept after the attachment collection. */
   folderFiles?: Pick<FolderFileService, 'sweepOrphans'>
+  /** Generated and registered media (MGEN-C-053, MGEN-C-054): the files of items deleted longer ago than the grace
+   *  period, and files no item names, are removed after the attachment collection. */
+  media?: { sweepOrphans(graceMs: number): Promise<number> }
+  /** The gallery's thumbnails (media-generation/gallery MGGL-C-102): a thumbnail goes with its item, after the media
+   *  step. */
+  thumbnails?: { sweepOrphans(graceMs: number): Promise<number> }
 }
 
 export interface AttachmentJanitorSummary {
@@ -42,21 +55,21 @@ export interface AttachmentJanitorSummary {
 
 const yieldToEventLoop = () => new Promise<void>((resolve) => setImmediate(resolve))
 
-function parseAttachments(json: string): string[] {
-  try {
-    const parsed: unknown = JSON.parse(json)
-    return Array.isArray(parsed) ? parsed.filter((a): a is string => typeof a === 'string') : []
-  } catch {
-    return []
-  }
+/** One run's state: its summary and the rows it could not read, each warned once (ERRS-C-005.8). */
+interface JanitorRun {
+  summary: AttachmentJanitorSummary
+  unreadable: Set<string>
 }
 
 export class AttachmentJanitor {
   private inFlight: Promise<AttachmentJanitorSummary | null> | null = null
   private firstRun: ReturnType<typeof setTimeout> | null = null
   private daily: ReturnType<typeof setInterval> | null = null
+  private readonly warn: WarnLine
 
-  constructor(private readonly d: AttachmentJanitorDeps) {}
+  constructor(private readonly d: AttachmentJanitorDeps) {
+    this.warn = d.warn ?? stderrWarn
+  }
 
   /** Neither timer keeps the process alive; the daily one is a daemonTick, which the restart keeper stops. */
   start(): void {
@@ -79,10 +92,14 @@ export class AttachmentJanitor {
 
   private async work(): Promise<AttachmentJanitorSummary | null> {
     const summary: AttachmentJanitorSummary = { converted: 0, deleted: 0, batches: 0 }
-    if (!this.d.db.attachments.enabled) return summary
+    if (!this.d.db.attachments.enabled) {
+      await this.sweepMedia()
+      return summary
+    }
+    const run: JanitorRun = { summary, unreadable: new Set() }
     try {
-      await this.backfill(summary)
-      await this.collect(summary)
+      await this.backfill(run)
+      await this.collect(run)
       if (summary.converted || summary.deleted) {
         this.d.log(`[attachments] moved images of ${summary.converted} messages into files; deleted ${summary.deleted} unused files`)
       }
@@ -92,6 +109,30 @@ export class AttachmentJanitor {
       return null
     } finally {
       await this.sweepFolderFiles()
+      await this.sweepMedia()
+      await this.sweepThumbnails()
+    }
+  }
+
+  /** Its own failure is logged and never fails the attachment run. */
+  private async sweepMedia(): Promise<void> {
+    if (!this.d.media) return
+    try {
+      const deleted = await this.d.media.sweepOrphans(this.d.graceMs ?? DEFAULT_GRACE_MS)
+      if (deleted) this.d.log(`[media] deleted ${deleted} media files no item keeps`)
+    } catch (e) {
+      this.d.log(`[media] orphan sweep failed: ${e instanceof Error ? e.message : String(e)}`)
+    }
+  }
+
+  /** The gallery's thumbnails of items now gone; after the media step, and its own failure is logged the same way. */
+  private async sweepThumbnails(): Promise<void> {
+    if (!this.d.thumbnails) return
+    try {
+      const deleted = await this.d.thumbnails.sweepOrphans(this.d.graceMs ?? DEFAULT_GRACE_MS)
+      if (deleted) this.d.log(`[gallery] deleted ${deleted} thumbnails no item keeps`)
+    } catch (e) {
+      this.d.log(`[gallery] thumbnail sweep failed: ${e instanceof Error ? e.message : String(e)}`)
     }
   }
 
@@ -106,26 +147,39 @@ export class AttachmentJanitor {
     }
   }
 
-  private async backfill(summary: AttachmentJanitorSummary): Promise<void> {
-    await this.eachMessageWith(INLINE_IMAGE, LOCAL_SCOPE.tenant, summary, async (id) => {
+  private async backfill(run: JanitorRun): Promise<void> {
+    await this.eachMessageWith(INLINE_IMAGE, LOCAL_SCOPE.tenant, run.summary, async (id) => {
       const json = this.d.db.messageAttachmentsJson(id)
       if (json === null) return
-      const attachments = parseAttachments(json)
-      const stored = await this.d.db.attachments.save(attachments)
-      if (stored.every((a, i) => a === attachments[i])) return
-      if (this.d.db.replaceMessageAttachments(id, json, stored)) summary.converted++
+      const list = this.readRow(run, id, json)
+      if (list === null) return
+      const stored = await this.d.db.attachments.save(list)
+      if (stored.every((a, i) => a === list[i])) return
+      if (this.d.db.replaceMessageAttachments(id, json, stored)) run.summary.converted++
     })
   }
 
-  private async collect(summary: AttachmentJanitorSummary): Promise<void> {
+  /** Deletes the files no row names, unless the run met a row it could not read (ERRS-C-107). */
+  private async collect(run: JanitorRun): Promise<void> {
     const referenced = new Set<string>()
-    await this.eachMessageWith(REFERENCE, undefined, summary, async (id) => {
-      for (const attachment of parseAttachments(this.d.db.messageAttachmentsJson(id) ?? '[]')) {
+    await this.eachMessageWith(REFERENCE, undefined, run.summary, async (id) => {
+      for (const attachment of this.readRow(run, id, this.d.db.messageAttachmentsJson(id) ?? '[]') ?? []) {
         const fileId = attachmentRefId(attachment)
         if (fileId) referenced.add(fileId)
       }
     })
-    summary.deleted = await this.d.db.attachments.collectGarbage(referenced, this.d.graceMs ?? DEFAULT_GRACE_MS)
+    if (run.unreadable.size > 0) return
+    run.summary.deleted = await this.d.db.attachments.collectGarbage(referenced, this.d.graceMs ?? DEFAULT_GRACE_MS)
+  }
+
+  /** The row's attachments, or null when its value cannot be read: the row is then named once in this run, by its ID
+   *  only, as the value may hold a user's content. */
+  private readRow(run: JanitorRun, id: string, json: string): string[] | null {
+    const list = readAttachmentList(json)
+    if (list.kind === 'list') return list.attachments
+    if (!run.unreadable.has(id)) this.warn(`[attachments] message ${id} has unreadable attachments; nothing collected`)
+    run.unreadable.add(id)
+    return null
   }
 
   /** Each message (of `tenant` only, when given) whose attachments contain `needle`. */

@@ -1,0 +1,147 @@
+{
+ "function": "dlsf_disk_rule",
+ "description": "The disk rule: free space must hold every unfinished row's remaining bytes on the volume plus the new bytes, times value:mgwf.download.disk_margin; an unreadable free space refuses. Proves DLSF-C-006 (DLSF-C-103 supplies the free space).",
+ "cases": [
+  {
+   "id": "dr-001",
+   "note": "DLSF-C-006.1 an enqueue of 10 GB beside a paused row with 5 GB left, 16 GB free: need 16.5 GB, refused",
+   "input": {
+    "free": 16000000000,
+    "unfinished_remaining": [
+     5000000000
+    ],
+    "new_bytes": 10000000000
+   },
+   "expect": {
+    "refused": {
+     "code": "insufficient_disk",
+     "need": 16500000000,
+     "free": 16000000000,
+     "string": "dlsf.error.insufficient_disk",
+     "params": {
+      "need": "16.5",
+      "free": "16.0"
+     }
+    }
+   }
+  },
+  {
+   "id": "dr-002",
+   "note": "boundary: free space exactly the bytes to write times the margin is allowed",
+   "input": {
+    "free": 16500000000,
+    "unfinished_remaining": [
+     5000000000
+    ],
+    "new_bytes": 10000000000
+   },
+   "expect": {
+    "allowed": true
+   }
+  },
+  {
+   "id": "dr-003",
+   "note": "boundary: one byte less is refused",
+   "input": {
+    "free": 16499999999,
+    "unfinished_remaining": [
+     5000000000
+    ],
+    "new_bytes": 10000000000
+   },
+   "expect": {
+    "refused": {
+     "code": "insufficient_disk",
+     "need": 16500000000,
+     "free": 16499999999,
+     "string": "dlsf.error.insufficient_disk",
+     "params": {
+      "need": "16.5",
+      "free": "16.5"
+     }
+    }
+   }
+  },
+  {
+   "id": "dr-004",
+   "note": "DLSF-C-006.2 a reply first naming 3 GB for a row of unknown length, 3 GB free: refused before any byte",
+   "input": {
+    "free": 3000000000,
+    "unfinished_remaining": [],
+    "new_bytes": 3000000000
+   },
+   "expect": {
+    "refused": {
+     "code": "insufficient_disk",
+     "need": 3300000000,
+     "free": 3000000000,
+     "string": "dlsf.error.insufficient_disk",
+     "params": {
+      "need": "3.3",
+      "free": "3.0"
+     }
+    }
+   }
+  },
+  {
+   "id": "dr-005",
+   "note": "DLSF-C-006.3 resuming a row with 4 GB left beside another paused row's 2 GB, 6 GB free: refused",
+   "input": {
+    "free": 6000000000,
+    "unfinished_remaining": [
+     2000000000
+    ],
+    "new_bytes": 4000000000
+   },
+   "expect": {
+    "refused": {
+     "code": "insufficient_disk",
+     "need": 6600000000,
+     "free": 6000000000,
+     "string": "dlsf.error.insufficient_disk",
+     "params": {
+      "need": "6.6",
+      "free": "6.0"
+     }
+    }
+   }
+  },
+  {
+   "id": "dr-006",
+   "note": "DLSF-C-006.4 a free space that cannot be read refuses with its own string and a warning naming the folder",
+   "input": {
+    "free": null,
+    "unfinished_remaining": [],
+    "new_bytes": 1
+   },
+   "expect": {
+    "refused": {
+     "code": "insufficient_disk",
+     "string": "dlsf.error.free_space_unreadable",
+     "warning": "names the folder"
+    }
+   }
+  },
+  {
+   "id": "dr-007",
+   "note": "a margin rounded up: 7 bytes to write need 8",
+   "input": {
+    "free": 7,
+    "unfinished_remaining": [],
+    "new_bytes": 7
+   },
+   "expect": {
+    "refused": {
+     "code": "insufficient_disk",
+     "need": 8,
+     "free": 7,
+     "string": "dlsf.error.insufficient_disk",
+     "params": {
+      "need": "0.0",
+      "free": "0.0"
+     }
+    }
+   }
+  }
+ ]
+}

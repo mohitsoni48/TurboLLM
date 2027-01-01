@@ -1,0 +1,6369 @@
+{
+ "function": "mgwf_resolve",
+ "description": "A submission resolved against the named or active workflow: unknown or not-ready workflows refused, seed and steps checked against the workflow's ranges, unsupported fields ignored, an empty seed drawn once for every seed target, and prompt, negative prompt and input image written unchanged. Writes list only changed inputs; every other input keeps the file's value. Proves MGWF-C-012.1, MGWF-C-012.2, MGWF-C-045.1, MGWF-C-051.1, MGWF-C-051.2, MGWF-C-064.1, MGWF-C-064.2, MGWF-C-065.1, MGWF-C-065.2, MGWF-C-065.3 and the rules behind MGWF-C-005.1, MGWF-C-043.4, MGWF-C-048.1 (MGWF-C-106).",
+ "cases": [
+  {
+   "id": "rs-001",
+   "note": "the active default; an empty seed is drawn, missing steps take the workflow default, an absent negative prompt is written empty",
+   "input": {
+    "workflows": [
+     {
+      "id": "default.text_to_image",
+      "mode": "text_to_image",
+      "kind": "default",
+      "name": "TurboLLM text to image",
+      "version": 1,
+      "readiness": "ready",
+      "graph": "t2i-basic.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "negative_prompt": [
+        [
+         "7",
+         "text"
+        ]
+       ],
+       "width": [
+        [
+         "5",
+         "width"
+        ]
+       ],
+       "height": [
+        [
+         "5",
+         "height"
+        ]
+       ],
+       "seed": [
+        [
+         "3",
+         "seed"
+        ]
+       ],
+       "steps": [
+        [
+         "3",
+         "steps"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        4294967295
+       ],
+       "steps": [
+        1,
+        150
+       ]
+      },
+      "defaults": {
+       "steps": 25
+      }
+     },
+     {
+      "id": "default.image_to_video",
+      "mode": "image_to_video",
+      "kind": "default",
+      "name": "TurboLLM image to video",
+      "version": 1,
+      "readiness": "ready",
+      "graph": "i2v-wan.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "negative_prompt": [
+        [
+         "7",
+         "text"
+        ]
+       ],
+       "input_image": [
+        [
+         "52",
+         "image"
+        ]
+       ],
+       "width": [
+        [
+         "50",
+         "width"
+        ]
+       ],
+       "height": [
+        [
+         "50",
+         "height"
+        ]
+       ],
+       "length": [
+        [
+         "50",
+         "length"
+        ]
+       ],
+       "seed": [
+        [
+         "3",
+         "seed"
+        ]
+       ],
+       "steps": [
+        [
+         "3",
+         "steps"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        4294967295
+       ],
+       "steps": [
+        1,
+        150
+       ]
+      },
+      "defaults": {
+       "steps": 20
+      }
+     },
+     {
+      "id": "imp-nosteps",
+      "mode": "text_to_image",
+      "kind": "imported",
+      "name": "No steps",
+      "version": 1,
+      "readiness": "ready",
+      "graph": "t2i-basic.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "negative_prompt": [
+        [
+         "7",
+         "text"
+        ]
+       ],
+       "width": [
+        [
+         "5",
+         "width"
+        ]
+       ],
+       "height": [
+        [
+         "5",
+         "height"
+        ]
+       ],
+       "seed": [
+        [
+         "3",
+         "seed"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        4294967295
+       ]
+      },
+      "defaults": {}
+     },
+     {
+      "id": "imp-narrow",
+      "mode": "text_to_image",
+      "kind": "imported",
+      "name": "Narrow",
+      "version": 3,
+      "readiness": "ready",
+      "graph": "t2i-basic.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "negative_prompt": [
+        [
+         "7",
+         "text"
+        ]
+       ],
+       "width": [
+        [
+         "5",
+         "width"
+        ]
+       ],
+       "height": [
+        [
+         "5",
+         "height"
+        ]
+       ],
+       "seed": [
+        [
+         "3",
+         "seed"
+        ]
+       ],
+       "steps": [
+        [
+         "3",
+         "steps"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        1000
+       ],
+       "steps": [
+        10,
+        40
+       ]
+      },
+      "defaults": {
+       "steps": 30
+      }
+     },
+     {
+      "id": "imp-two",
+      "mode": "text_to_image",
+      "kind": "imported",
+      "name": "Two samplers",
+      "version": 2,
+      "readiness": "ready",
+      "graph": "t2i-two-samplers.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "negative_prompt": [
+        [
+         "7",
+         "text"
+        ]
+       ],
+       "seed": [
+        [
+         "10",
+         "noise_seed"
+        ],
+        [
+         "11",
+         "noise_seed"
+        ]
+       ],
+       "steps": [
+        [
+         "10",
+         "steps"
+        ],
+        [
+         "11",
+         "steps"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        4294967295
+       ],
+       "steps": [
+        1,
+        150
+       ]
+      },
+      "defaults": {
+       "steps": 30
+      }
+     },
+     {
+      "id": "imp-noneg",
+      "mode": "text_to_image",
+      "kind": "imported",
+      "name": "No negative",
+      "version": 1,
+      "readiness": "ready",
+      "graph": "t2i-basic.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "seed": [
+        [
+         "3",
+         "seed"
+        ]
+       ],
+       "steps": [
+        [
+         "3",
+         "steps"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        4294967295
+       ],
+       "steps": [
+        1,
+        150
+       ]
+      },
+      "defaults": {
+       "steps": 25
+      }
+     }
+    ],
+    "active": {
+     "text_to_image": "default.text_to_image",
+     "image_to_video": "default.image_to_video"
+    },
+    "request": {
+     "mode": "text_to_image",
+     "prompt": "a red fox"
+    },
+    "random_seed": 777
+   },
+   "expect": {
+    "workflow": "default.text_to_image",
+    "version": 1,
+    "ignored": [],
+    "seed": 777,
+    "steps": 25,
+    "writes": {
+     "6/text": "a red fox",
+     "7/text": "",
+     "3/seed": 777,
+     "3/steps": 25
+    }
+   }
+  },
+  {
+   "id": "rs-002",
+   "note": "MGWF-C-065.1 a prompt with quotes, braces, line breaks and a tab reaches its target unchanged",
+   "input": {
+    "workflows": [
+     {
+      "id": "default.text_to_image",
+      "mode": "text_to_image",
+      "kind": "default",
+      "name": "TurboLLM text to image",
+      "version": 1,
+      "readiness": "ready",
+      "graph": "t2i-basic.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "negative_prompt": [
+        [
+         "7",
+         "text"
+        ]
+       ],
+       "width": [
+        [
+         "5",
+         "width"
+        ]
+       ],
+       "height": [
+        [
+         "5",
+         "height"
+        ]
+       ],
+       "seed": [
+        [
+         "3",
+         "seed"
+        ]
+       ],
+       "steps": [
+        [
+         "3",
+         "steps"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        4294967295
+       ],
+       "steps": [
+        1,
+        150
+       ]
+      },
+      "defaults": {
+       "steps": 25
+      }
+     },
+     {
+      "id": "default.image_to_video",
+      "mode": "image_to_video",
+      "kind": "default",
+      "name": "TurboLLM image to video",
+      "version": 1,
+      "readiness": "ready",
+      "graph": "i2v-wan.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "negative_prompt": [
+        [
+         "7",
+         "text"
+        ]
+       ],
+       "input_image": [
+        [
+         "52",
+         "image"
+        ]
+       ],
+       "width": [
+        [
+         "50",
+         "width"
+        ]
+       ],
+       "height": [
+        [
+         "50",
+         "height"
+        ]
+       ],
+       "length": [
+        [
+         "50",
+         "length"
+        ]
+       ],
+       "seed": [
+        [
+         "3",
+         "seed"
+        ]
+       ],
+       "steps": [
+        [
+         "3",
+         "steps"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        4294967295
+       ],
+       "steps": [
+        1,
+        150
+       ]
+      },
+      "defaults": {
+       "steps": 20
+      }
+     },
+     {
+      "id": "imp-nosteps",
+      "mode": "text_to_image",
+      "kind": "imported",
+      "name": "No steps",
+      "version": 1,
+      "readiness": "ready",
+      "graph": "t2i-basic.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "negative_prompt": [
+        [
+         "7",
+         "text"
+        ]
+       ],
+       "width": [
+        [
+         "5",
+         "width"
+        ]
+       ],
+       "height": [
+        [
+         "5",
+         "height"
+        ]
+       ],
+       "seed": [
+        [
+         "3",
+         "seed"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        4294967295
+       ]
+      },
+      "defaults": {}
+     },
+     {
+      "id": "imp-narrow",
+      "mode": "text_to_image",
+      "kind": "imported",
+      "name": "Narrow",
+      "version": 3,
+      "readiness": "ready",
+      "graph": "t2i-basic.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "negative_prompt": [
+        [
+         "7",
+         "text"
+        ]
+       ],
+       "width": [
+        [
+         "5",
+         "width"
+        ]
+       ],
+       "height": [
+        [
+         "5",
+         "height"
+        ]
+       ],
+       "seed": [
+        [
+         "3",
+         "seed"
+        ]
+       ],
+       "steps": [
+        [
+         "3",
+         "steps"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        1000
+       ],
+       "steps": [
+        10,
+        40
+       ]
+      },
+      "defaults": {
+       "steps": 30
+      }
+     },
+     {
+      "id": "imp-two",
+      "mode": "text_to_image",
+      "kind": "imported",
+      "name": "Two samplers",
+      "version": 2,
+      "readiness": "ready",
+      "graph": "t2i-two-samplers.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "negative_prompt": [
+        [
+         "7",
+         "text"
+        ]
+       ],
+       "seed": [
+        [
+         "10",
+         "noise_seed"
+        ],
+        [
+         "11",
+         "noise_seed"
+        ]
+       ],
+       "steps": [
+        [
+         "10",
+         "steps"
+        ],
+        [
+         "11",
+         "steps"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        4294967295
+       ],
+       "steps": [
+        1,
+        150
+       ]
+      },
+      "defaults": {
+       "steps": 30
+      }
+     },
+     {
+      "id": "imp-noneg",
+      "mode": "text_to_image",
+      "kind": "imported",
+      "name": "No negative",
+      "version": 1,
+      "readiness": "ready",
+      "graph": "t2i-basic.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "seed": [
+        [
+         "3",
+         "seed"
+        ]
+       ],
+       "steps": [
+        [
+         "3",
+         "steps"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        4294967295
+       ],
+       "steps": [
+        1,
+        150
+       ]
+      },
+      "defaults": {
+       "steps": 25
+      }
+     }
+    ],
+    "active": {
+     "text_to_image": "default.text_to_image",
+     "image_to_video": "default.image_to_video"
+    },
+    "request": {
+     "mode": "text_to_image",
+     "prompt": "a \"quoted\" {braced} fox\nsecond line\ttab",
+     "negative_prompt": "blur",
+     "seed": 5,
+     "steps": 20
+    },
+    "random_seed": 777
+   },
+   "expect": {
+    "workflow": "default.text_to_image",
+    "version": 1,
+    "ignored": [],
+    "seed": 5,
+    "steps": 20,
+    "writes": {
+     "6/text": "a \"quoted\" {braced} fox\nsecond line\ttab",
+     "7/text": "blur",
+     "3/seed": 5,
+     "3/steps": 20
+    }
+   }
+  },
+  {
+   "id": "rs-003",
+   "note": "MGWF-C-045.1 steps requested on a workflow without a steps mapping: accepted, steps ignored, the file's value stays",
+   "input": {
+    "workflows": [
+     {
+      "id": "default.text_to_image",
+      "mode": "text_to_image",
+      "kind": "default",
+      "name": "TurboLLM text to image",
+      "version": 1,
+      "readiness": "ready",
+      "graph": "t2i-basic.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "negative_prompt": [
+        [
+         "7",
+         "text"
+        ]
+       ],
+       "width": [
+        [
+         "5",
+         "width"
+        ]
+       ],
+       "height": [
+        [
+         "5",
+         "height"
+        ]
+       ],
+       "seed": [
+        [
+         "3",
+         "seed"
+        ]
+       ],
+       "steps": [
+        [
+         "3",
+         "steps"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        4294967295
+       ],
+       "steps": [
+        1,
+        150
+       ]
+      },
+      "defaults": {
+       "steps": 25
+      }
+     },
+     {
+      "id": "default.image_to_video",
+      "mode": "image_to_video",
+      "kind": "default",
+      "name": "TurboLLM image to video",
+      "version": 1,
+      "readiness": "ready",
+      "graph": "i2v-wan.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "negative_prompt": [
+        [
+         "7",
+         "text"
+        ]
+       ],
+       "input_image": [
+        [
+         "52",
+         "image"
+        ]
+       ],
+       "width": [
+        [
+         "50",
+         "width"
+        ]
+       ],
+       "height": [
+        [
+         "50",
+         "height"
+        ]
+       ],
+       "length": [
+        [
+         "50",
+         "length"
+        ]
+       ],
+       "seed": [
+        [
+         "3",
+         "seed"
+        ]
+       ],
+       "steps": [
+        [
+         "3",
+         "steps"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        4294967295
+       ],
+       "steps": [
+        1,
+        150
+       ]
+      },
+      "defaults": {
+       "steps": 20
+      }
+     },
+     {
+      "id": "imp-nosteps",
+      "mode": "text_to_image",
+      "kind": "imported",
+      "name": "No steps",
+      "version": 1,
+      "readiness": "ready",
+      "graph": "t2i-basic.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "negative_prompt": [
+        [
+         "7",
+         "text"
+        ]
+       ],
+       "width": [
+        [
+         "5",
+         "width"
+        ]
+       ],
+       "height": [
+        [
+         "5",
+         "height"
+        ]
+       ],
+       "seed": [
+        [
+         "3",
+         "seed"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        4294967295
+       ]
+      },
+      "defaults": {}
+     },
+     {
+      "id": "imp-narrow",
+      "mode": "text_to_image",
+      "kind": "imported",
+      "name": "Narrow",
+      "version": 3,
+      "readiness": "ready",
+      "graph": "t2i-basic.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "negative_prompt": [
+        [
+         "7",
+         "text"
+        ]
+       ],
+       "width": [
+        [
+         "5",
+         "width"
+        ]
+       ],
+       "height": [
+        [
+         "5",
+         "height"
+        ]
+       ],
+       "seed": [
+        [
+         "3",
+         "seed"
+        ]
+       ],
+       "steps": [
+        [
+         "3",
+         "steps"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        1000
+       ],
+       "steps": [
+        10,
+        40
+       ]
+      },
+      "defaults": {
+       "steps": 30
+      }
+     },
+     {
+      "id": "imp-two",
+      "mode": "text_to_image",
+      "kind": "imported",
+      "name": "Two samplers",
+      "version": 2,
+      "readiness": "ready",
+      "graph": "t2i-two-samplers.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "negative_prompt": [
+        [
+         "7",
+         "text"
+        ]
+       ],
+       "seed": [
+        [
+         "10",
+         "noise_seed"
+        ],
+        [
+         "11",
+         "noise_seed"
+        ]
+       ],
+       "steps": [
+        [
+         "10",
+         "steps"
+        ],
+        [
+         "11",
+         "steps"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        4294967295
+       ],
+       "steps": [
+        1,
+        150
+       ]
+      },
+      "defaults": {
+       "steps": 30
+      }
+     },
+     {
+      "id": "imp-noneg",
+      "mode": "text_to_image",
+      "kind": "imported",
+      "name": "No negative",
+      "version": 1,
+      "readiness": "ready",
+      "graph": "t2i-basic.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "seed": [
+        [
+         "3",
+         "seed"
+        ]
+       ],
+       "steps": [
+        [
+         "3",
+         "steps"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        4294967295
+       ],
+       "steps": [
+        1,
+        150
+       ]
+      },
+      "defaults": {
+       "steps": 25
+      }
+     }
+    ],
+    "active": {
+     "text_to_image": "imp-nosteps"
+    },
+    "request": {
+     "mode": "text_to_image",
+     "prompt": "fox",
+     "seed": 1,
+     "steps": 30
+    },
+    "random_seed": 777
+   },
+   "expect": {
+    "workflow": "imp-nosteps",
+    "version": 1,
+    "ignored": [
+     "steps"
+    ],
+    "seed": 1,
+    "steps": null,
+    "writes": {
+     "6/text": "fox",
+     "7/text": "",
+     "3/seed": 1
+    }
+   }
+  },
+  {
+   "id": "rs-004",
+   "note": "MGWF-C-064.1 steps inside the parent's range but above the workflow's maximum is refused naming steps",
+   "input": {
+    "workflows": [
+     {
+      "id": "default.text_to_image",
+      "mode": "text_to_image",
+      "kind": "default",
+      "name": "TurboLLM text to image",
+      "version": 1,
+      "readiness": "ready",
+      "graph": "t2i-basic.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "negative_prompt": [
+        [
+         "7",
+         "text"
+        ]
+       ],
+       "width": [
+        [
+         "5",
+         "width"
+        ]
+       ],
+       "height": [
+        [
+         "5",
+         "height"
+        ]
+       ],
+       "seed": [
+        [
+         "3",
+         "seed"
+        ]
+       ],
+       "steps": [
+        [
+         "3",
+         "steps"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        4294967295
+       ],
+       "steps": [
+        1,
+        150
+       ]
+      },
+      "defaults": {
+       "steps": 25
+      }
+     },
+     {
+      "id": "default.image_to_video",
+      "mode": "image_to_video",
+      "kind": "default",
+      "name": "TurboLLM image to video",
+      "version": 1,
+      "readiness": "ready",
+      "graph": "i2v-wan.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "negative_prompt": [
+        [
+         "7",
+         "text"
+        ]
+       ],
+       "input_image": [
+        [
+         "52",
+         "image"
+        ]
+       ],
+       "width": [
+        [
+         "50",
+         "width"
+        ]
+       ],
+       "height": [
+        [
+         "50",
+         "height"
+        ]
+       ],
+       "length": [
+        [
+         "50",
+         "length"
+        ]
+       ],
+       "seed": [
+        [
+         "3",
+         "seed"
+        ]
+       ],
+       "steps": [
+        [
+         "3",
+         "steps"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        4294967295
+       ],
+       "steps": [
+        1,
+        150
+       ]
+      },
+      "defaults": {
+       "steps": 20
+      }
+     },
+     {
+      "id": "imp-nosteps",
+      "mode": "text_to_image",
+      "kind": "imported",
+      "name": "No steps",
+      "version": 1,
+      "readiness": "ready",
+      "graph": "t2i-basic.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "negative_prompt": [
+        [
+         "7",
+         "text"
+        ]
+       ],
+       "width": [
+        [
+         "5",
+         "width"
+        ]
+       ],
+       "height": [
+        [
+         "5",
+         "height"
+        ]
+       ],
+       "seed": [
+        [
+         "3",
+         "seed"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        4294967295
+       ]
+      },
+      "defaults": {}
+     },
+     {
+      "id": "imp-narrow",
+      "mode": "text_to_image",
+      "kind": "imported",
+      "name": "Narrow",
+      "version": 3,
+      "readiness": "ready",
+      "graph": "t2i-basic.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "negative_prompt": [
+        [
+         "7",
+         "text"
+        ]
+       ],
+       "width": [
+        [
+         "5",
+         "width"
+        ]
+       ],
+       "height": [
+        [
+         "5",
+         "height"
+        ]
+       ],
+       "seed": [
+        [
+         "3",
+         "seed"
+        ]
+       ],
+       "steps": [
+        [
+         "3",
+         "steps"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        1000
+       ],
+       "steps": [
+        10,
+        40
+       ]
+      },
+      "defaults": {
+       "steps": 30
+      }
+     },
+     {
+      "id": "imp-two",
+      "mode": "text_to_image",
+      "kind": "imported",
+      "name": "Two samplers",
+      "version": 2,
+      "readiness": "ready",
+      "graph": "t2i-two-samplers.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "negative_prompt": [
+        [
+         "7",
+         "text"
+        ]
+       ],
+       "seed": [
+        [
+         "10",
+         "noise_seed"
+        ],
+        [
+         "11",
+         "noise_seed"
+        ]
+       ],
+       "steps": [
+        [
+         "10",
+         "steps"
+        ],
+        [
+         "11",
+         "steps"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        4294967295
+       ],
+       "steps": [
+        1,
+        150
+       ]
+      },
+      "defaults": {
+       "steps": 30
+      }
+     },
+     {
+      "id": "imp-noneg",
+      "mode": "text_to_image",
+      "kind": "imported",
+      "name": "No negative",
+      "version": 1,
+      "readiness": "ready",
+      "graph": "t2i-basic.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "seed": [
+        [
+         "3",
+         "seed"
+        ]
+       ],
+       "steps": [
+        [
+         "3",
+         "steps"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        4294967295
+       ],
+       "steps": [
+        1,
+        150
+       ]
+      },
+      "defaults": {
+       "steps": 25
+      }
+     }
+    ],
+    "active": {
+     "text_to_image": "imp-narrow"
+    },
+    "request": {
+     "mode": "text_to_image",
+     "prompt": "fox",
+     "steps": 60
+    },
+    "random_seed": 777
+   },
+   "expect": {
+    "refused": [
+     {
+      "field": "steps",
+      "rule": "mgwf.rule.out_of_workflow_range",
+      "params": {
+       "min": 10,
+       "max": 40,
+       "workflow": "Narrow"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": "rs-005",
+   "note": "boundary: steps at the workflow's maximum",
+   "input": {
+    "workflows": [
+     {
+      "id": "default.text_to_image",
+      "mode": "text_to_image",
+      "kind": "default",
+      "name": "TurboLLM text to image",
+      "version": 1,
+      "readiness": "ready",
+      "graph": "t2i-basic.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "negative_prompt": [
+        [
+         "7",
+         "text"
+        ]
+       ],
+       "width": [
+        [
+         "5",
+         "width"
+        ]
+       ],
+       "height": [
+        [
+         "5",
+         "height"
+        ]
+       ],
+       "seed": [
+        [
+         "3",
+         "seed"
+        ]
+       ],
+       "steps": [
+        [
+         "3",
+         "steps"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        4294967295
+       ],
+       "steps": [
+        1,
+        150
+       ]
+      },
+      "defaults": {
+       "steps": 25
+      }
+     },
+     {
+      "id": "default.image_to_video",
+      "mode": "image_to_video",
+      "kind": "default",
+      "name": "TurboLLM image to video",
+      "version": 1,
+      "readiness": "ready",
+      "graph": "i2v-wan.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "negative_prompt": [
+        [
+         "7",
+         "text"
+        ]
+       ],
+       "input_image": [
+        [
+         "52",
+         "image"
+        ]
+       ],
+       "width": [
+        [
+         "50",
+         "width"
+        ]
+       ],
+       "height": [
+        [
+         "50",
+         "height"
+        ]
+       ],
+       "length": [
+        [
+         "50",
+         "length"
+        ]
+       ],
+       "seed": [
+        [
+         "3",
+         "seed"
+        ]
+       ],
+       "steps": [
+        [
+         "3",
+         "steps"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        4294967295
+       ],
+       "steps": [
+        1,
+        150
+       ]
+      },
+      "defaults": {
+       "steps": 20
+      }
+     },
+     {
+      "id": "imp-nosteps",
+      "mode": "text_to_image",
+      "kind": "imported",
+      "name": "No steps",
+      "version": 1,
+      "readiness": "ready",
+      "graph": "t2i-basic.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "negative_prompt": [
+        [
+         "7",
+         "text"
+        ]
+       ],
+       "width": [
+        [
+         "5",
+         "width"
+        ]
+       ],
+       "height": [
+        [
+         "5",
+         "height"
+        ]
+       ],
+       "seed": [
+        [
+         "3",
+         "seed"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        4294967295
+       ]
+      },
+      "defaults": {}
+     },
+     {
+      "id": "imp-narrow",
+      "mode": "text_to_image",
+      "kind": "imported",
+      "name": "Narrow",
+      "version": 3,
+      "readiness": "ready",
+      "graph": "t2i-basic.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "negative_prompt": [
+        [
+         "7",
+         "text"
+        ]
+       ],
+       "width": [
+        [
+         "5",
+         "width"
+        ]
+       ],
+       "height": [
+        [
+         "5",
+         "height"
+        ]
+       ],
+       "seed": [
+        [
+         "3",
+         "seed"
+        ]
+       ],
+       "steps": [
+        [
+         "3",
+         "steps"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        1000
+       ],
+       "steps": [
+        10,
+        40
+       ]
+      },
+      "defaults": {
+       "steps": 30
+      }
+     },
+     {
+      "id": "imp-two",
+      "mode": "text_to_image",
+      "kind": "imported",
+      "name": "Two samplers",
+      "version": 2,
+      "readiness": "ready",
+      "graph": "t2i-two-samplers.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "negative_prompt": [
+        [
+         "7",
+         "text"
+        ]
+       ],
+       "seed": [
+        [
+         "10",
+         "noise_seed"
+        ],
+        [
+         "11",
+         "noise_seed"
+        ]
+       ],
+       "steps": [
+        [
+         "10",
+         "steps"
+        ],
+        [
+         "11",
+         "steps"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        4294967295
+       ],
+       "steps": [
+        1,
+        150
+       ]
+      },
+      "defaults": {
+       "steps": 30
+      }
+     },
+     {
+      "id": "imp-noneg",
+      "mode": "text_to_image",
+      "kind": "imported",
+      "name": "No negative",
+      "version": 1,
+      "readiness": "ready",
+      "graph": "t2i-basic.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "seed": [
+        [
+         "3",
+         "seed"
+        ]
+       ],
+       "steps": [
+        [
+         "3",
+         "steps"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        4294967295
+       ],
+       "steps": [
+        1,
+        150
+       ]
+      },
+      "defaults": {
+       "steps": 25
+      }
+     }
+    ],
+    "active": {
+     "text_to_image": "imp-narrow"
+    },
+    "request": {
+     "mode": "text_to_image",
+     "prompt": "fox",
+     "steps": 40,
+     "seed": 3
+    },
+    "random_seed": 777
+   },
+   "expect": {
+    "workflow": "imp-narrow",
+    "version": 3,
+    "ignored": [],
+    "seed": 3,
+    "steps": 40,
+    "writes": {
+     "6/text": "fox",
+     "7/text": "",
+     "3/seed": 3,
+     "3/steps": 40
+    }
+   }
+  },
+  {
+   "id": "rs-006",
+   "note": "a seed above the workflow's seed range is refused naming seed",
+   "input": {
+    "workflows": [
+     {
+      "id": "default.text_to_image",
+      "mode": "text_to_image",
+      "kind": "default",
+      "name": "TurboLLM text to image",
+      "version": 1,
+      "readiness": "ready",
+      "graph": "t2i-basic.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "negative_prompt": [
+        [
+         "7",
+         "text"
+        ]
+       ],
+       "width": [
+        [
+         "5",
+         "width"
+        ]
+       ],
+       "height": [
+        [
+         "5",
+         "height"
+        ]
+       ],
+       "seed": [
+        [
+         "3",
+         "seed"
+        ]
+       ],
+       "steps": [
+        [
+         "3",
+         "steps"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        4294967295
+       ],
+       "steps": [
+        1,
+        150
+       ]
+      },
+      "defaults": {
+       "steps": 25
+      }
+     },
+     {
+      "id": "default.image_to_video",
+      "mode": "image_to_video",
+      "kind": "default",
+      "name": "TurboLLM image to video",
+      "version": 1,
+      "readiness": "ready",
+      "graph": "i2v-wan.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "negative_prompt": [
+        [
+         "7",
+         "text"
+        ]
+       ],
+       "input_image": [
+        [
+         "52",
+         "image"
+        ]
+       ],
+       "width": [
+        [
+         "50",
+         "width"
+        ]
+       ],
+       "height": [
+        [
+         "50",
+         "height"
+        ]
+       ],
+       "length": [
+        [
+         "50",
+         "length"
+        ]
+       ],
+       "seed": [
+        [
+         "3",
+         "seed"
+        ]
+       ],
+       "steps": [
+        [
+         "3",
+         "steps"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        4294967295
+       ],
+       "steps": [
+        1,
+        150
+       ]
+      },
+      "defaults": {
+       "steps": 20
+      }
+     },
+     {
+      "id": "imp-nosteps",
+      "mode": "text_to_image",
+      "kind": "imported",
+      "name": "No steps",
+      "version": 1,
+      "readiness": "ready",
+      "graph": "t2i-basic.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "negative_prompt": [
+        [
+         "7",
+         "text"
+        ]
+       ],
+       "width": [
+        [
+         "5",
+         "width"
+        ]
+       ],
+       "height": [
+        [
+         "5",
+         "height"
+        ]
+       ],
+       "seed": [
+        [
+         "3",
+         "seed"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        4294967295
+       ]
+      },
+      "defaults": {}
+     },
+     {
+      "id": "imp-narrow",
+      "mode": "text_to_image",
+      "kind": "imported",
+      "name": "Narrow",
+      "version": 3,
+      "readiness": "ready",
+      "graph": "t2i-basic.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "negative_prompt": [
+        [
+         "7",
+         "text"
+        ]
+       ],
+       "width": [
+        [
+         "5",
+         "width"
+        ]
+       ],
+       "height": [
+        [
+         "5",
+         "height"
+        ]
+       ],
+       "seed": [
+        [
+         "3",
+         "seed"
+        ]
+       ],
+       "steps": [
+        [
+         "3",
+         "steps"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        1000
+       ],
+       "steps": [
+        10,
+        40
+       ]
+      },
+      "defaults": {
+       "steps": 30
+      }
+     },
+     {
+      "id": "imp-two",
+      "mode": "text_to_image",
+      "kind": "imported",
+      "name": "Two samplers",
+      "version": 2,
+      "readiness": "ready",
+      "graph": "t2i-two-samplers.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "negative_prompt": [
+        [
+         "7",
+         "text"
+        ]
+       ],
+       "seed": [
+        [
+         "10",
+         "noise_seed"
+        ],
+        [
+         "11",
+         "noise_seed"
+        ]
+       ],
+       "steps": [
+        [
+         "10",
+         "steps"
+        ],
+        [
+         "11",
+         "steps"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        4294967295
+       ],
+       "steps": [
+        1,
+        150
+       ]
+      },
+      "defaults": {
+       "steps": 30
+      }
+     },
+     {
+      "id": "imp-noneg",
+      "mode": "text_to_image",
+      "kind": "imported",
+      "name": "No negative",
+      "version": 1,
+      "readiness": "ready",
+      "graph": "t2i-basic.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "seed": [
+        [
+         "3",
+         "seed"
+        ]
+       ],
+       "steps": [
+        [
+         "3",
+         "steps"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        4294967295
+       ],
+       "steps": [
+        1,
+        150
+       ]
+      },
+      "defaults": {
+       "steps": 25
+      }
+     }
+    ],
+    "active": {
+     "text_to_image": "imp-narrow"
+    },
+    "request": {
+     "mode": "text_to_image",
+     "prompt": "fox",
+     "seed": 1001
+    },
+    "random_seed": 777
+   },
+   "expect": {
+    "refused": [
+     {
+      "field": "seed",
+      "rule": "mgwf.rule.out_of_workflow_range",
+      "params": {
+       "min": 0,
+       "max": 1000,
+       "workflow": "Narrow"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": "rs-007",
+   "note": "seed and steps both outside are both listed",
+   "input": {
+    "workflows": [
+     {
+      "id": "default.text_to_image",
+      "mode": "text_to_image",
+      "kind": "default",
+      "name": "TurboLLM text to image",
+      "version": 1,
+      "readiness": "ready",
+      "graph": "t2i-basic.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "negative_prompt": [
+        [
+         "7",
+         "text"
+        ]
+       ],
+       "width": [
+        [
+         "5",
+         "width"
+        ]
+       ],
+       "height": [
+        [
+         "5",
+         "height"
+        ]
+       ],
+       "seed": [
+        [
+         "3",
+         "seed"
+        ]
+       ],
+       "steps": [
+        [
+         "3",
+         "steps"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        4294967295
+       ],
+       "steps": [
+        1,
+        150
+       ]
+      },
+      "defaults": {
+       "steps": 25
+      }
+     },
+     {
+      "id": "default.image_to_video",
+      "mode": "image_to_video",
+      "kind": "default",
+      "name": "TurboLLM image to video",
+      "version": 1,
+      "readiness": "ready",
+      "graph": "i2v-wan.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "negative_prompt": [
+        [
+         "7",
+         "text"
+        ]
+       ],
+       "input_image": [
+        [
+         "52",
+         "image"
+        ]
+       ],
+       "width": [
+        [
+         "50",
+         "width"
+        ]
+       ],
+       "height": [
+        [
+         "50",
+         "height"
+        ]
+       ],
+       "length": [
+        [
+         "50",
+         "length"
+        ]
+       ],
+       "seed": [
+        [
+         "3",
+         "seed"
+        ]
+       ],
+       "steps": [
+        [
+         "3",
+         "steps"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        4294967295
+       ],
+       "steps": [
+        1,
+        150
+       ]
+      },
+      "defaults": {
+       "steps": 20
+      }
+     },
+     {
+      "id": "imp-nosteps",
+      "mode": "text_to_image",
+      "kind": "imported",
+      "name": "No steps",
+      "version": 1,
+      "readiness": "ready",
+      "graph": "t2i-basic.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "negative_prompt": [
+        [
+         "7",
+         "text"
+        ]
+       ],
+       "width": [
+        [
+         "5",
+         "width"
+        ]
+       ],
+       "height": [
+        [
+         "5",
+         "height"
+        ]
+       ],
+       "seed": [
+        [
+         "3",
+         "seed"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        4294967295
+       ]
+      },
+      "defaults": {}
+     },
+     {
+      "id": "imp-narrow",
+      "mode": "text_to_image",
+      "kind": "imported",
+      "name": "Narrow",
+      "version": 3,
+      "readiness": "ready",
+      "graph": "t2i-basic.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "negative_prompt": [
+        [
+         "7",
+         "text"
+        ]
+       ],
+       "width": [
+        [
+         "5",
+         "width"
+        ]
+       ],
+       "height": [
+        [
+         "5",
+         "height"
+        ]
+       ],
+       "seed": [
+        [
+         "3",
+         "seed"
+        ]
+       ],
+       "steps": [
+        [
+         "3",
+         "steps"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        1000
+       ],
+       "steps": [
+        10,
+        40
+       ]
+      },
+      "defaults": {
+       "steps": 30
+      }
+     },
+     {
+      "id": "imp-two",
+      "mode": "text_to_image",
+      "kind": "imported",
+      "name": "Two samplers",
+      "version": 2,
+      "readiness": "ready",
+      "graph": "t2i-two-samplers.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "negative_prompt": [
+        [
+         "7",
+         "text"
+        ]
+       ],
+       "seed": [
+        [
+         "10",
+         "noise_seed"
+        ],
+        [
+         "11",
+         "noise_seed"
+        ]
+       ],
+       "steps": [
+        [
+         "10",
+         "steps"
+        ],
+        [
+         "11",
+         "steps"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        4294967295
+       ],
+       "steps": [
+        1,
+        150
+       ]
+      },
+      "defaults": {
+       "steps": 30
+      }
+     },
+     {
+      "id": "imp-noneg",
+      "mode": "text_to_image",
+      "kind": "imported",
+      "name": "No negative",
+      "version": 1,
+      "readiness": "ready",
+      "graph": "t2i-basic.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "seed": [
+        [
+         "3",
+         "seed"
+        ]
+       ],
+       "steps": [
+        [
+         "3",
+         "steps"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        4294967295
+       ],
+       "steps": [
+        1,
+        150
+       ]
+      },
+      "defaults": {
+       "steps": 25
+      }
+     }
+    ],
+    "active": {
+     "text_to_image": "imp-narrow"
+    },
+    "request": {
+     "mode": "text_to_image",
+     "prompt": "fox",
+     "seed": 5000,
+     "steps": 5
+    },
+    "random_seed": 777
+   },
+   "expect": {
+    "refused": [
+     {
+      "field": "seed",
+      "rule": "mgwf.rule.out_of_workflow_range",
+      "params": {
+       "min": 0,
+       "max": 1000,
+       "workflow": "Narrow"
+      }
+     },
+     {
+      "field": "steps",
+      "rule": "mgwf.rule.out_of_workflow_range",
+      "params": {
+       "min": 10,
+       "max": 40,
+       "workflow": "Narrow"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": "rs-008",
+   "note": "MGWF-C-064.2 an empty seed on a workflow with two seed targets writes one drawn value to both and records it",
+   "input": {
+    "workflows": [
+     {
+      "id": "default.text_to_image",
+      "mode": "text_to_image",
+      "kind": "default",
+      "name": "TurboLLM text to image",
+      "version": 1,
+      "readiness": "ready",
+      "graph": "t2i-basic.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "negative_prompt": [
+        [
+         "7",
+         "text"
+        ]
+       ],
+       "width": [
+        [
+         "5",
+         "width"
+        ]
+       ],
+       "height": [
+        [
+         "5",
+         "height"
+        ]
+       ],
+       "seed": [
+        [
+         "3",
+         "seed"
+        ]
+       ],
+       "steps": [
+        [
+         "3",
+         "steps"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        4294967295
+       ],
+       "steps": [
+        1,
+        150
+       ]
+      },
+      "defaults": {
+       "steps": 25
+      }
+     },
+     {
+      "id": "default.image_to_video",
+      "mode": "image_to_video",
+      "kind": "default",
+      "name": "TurboLLM image to video",
+      "version": 1,
+      "readiness": "ready",
+      "graph": "i2v-wan.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "negative_prompt": [
+        [
+         "7",
+         "text"
+        ]
+       ],
+       "input_image": [
+        [
+         "52",
+         "image"
+        ]
+       ],
+       "width": [
+        [
+         "50",
+         "width"
+        ]
+       ],
+       "height": [
+        [
+         "50",
+         "height"
+        ]
+       ],
+       "length": [
+        [
+         "50",
+         "length"
+        ]
+       ],
+       "seed": [
+        [
+         "3",
+         "seed"
+        ]
+       ],
+       "steps": [
+        [
+         "3",
+         "steps"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        4294967295
+       ],
+       "steps": [
+        1,
+        150
+       ]
+      },
+      "defaults": {
+       "steps": 20
+      }
+     },
+     {
+      "id": "imp-nosteps",
+      "mode": "text_to_image",
+      "kind": "imported",
+      "name": "No steps",
+      "version": 1,
+      "readiness": "ready",
+      "graph": "t2i-basic.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "negative_prompt": [
+        [
+         "7",
+         "text"
+        ]
+       ],
+       "width": [
+        [
+         "5",
+         "width"
+        ]
+       ],
+       "height": [
+        [
+         "5",
+         "height"
+        ]
+       ],
+       "seed": [
+        [
+         "3",
+         "seed"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        4294967295
+       ]
+      },
+      "defaults": {}
+     },
+     {
+      "id": "imp-narrow",
+      "mode": "text_to_image",
+      "kind": "imported",
+      "name": "Narrow",
+      "version": 3,
+      "readiness": "ready",
+      "graph": "t2i-basic.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "negative_prompt": [
+        [
+         "7",
+         "text"
+        ]
+       ],
+       "width": [
+        [
+         "5",
+         "width"
+        ]
+       ],
+       "height": [
+        [
+         "5",
+         "height"
+        ]
+       ],
+       "seed": [
+        [
+         "3",
+         "seed"
+        ]
+       ],
+       "steps": [
+        [
+         "3",
+         "steps"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        1000
+       ],
+       "steps": [
+        10,
+        40
+       ]
+      },
+      "defaults": {
+       "steps": 30
+      }
+     },
+     {
+      "id": "imp-two",
+      "mode": "text_to_image",
+      "kind": "imported",
+      "name": "Two samplers",
+      "version": 2,
+      "readiness": "ready",
+      "graph": "t2i-two-samplers.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "negative_prompt": [
+        [
+         "7",
+         "text"
+        ]
+       ],
+       "seed": [
+        [
+         "10",
+         "noise_seed"
+        ],
+        [
+         "11",
+         "noise_seed"
+        ]
+       ],
+       "steps": [
+        [
+         "10",
+         "steps"
+        ],
+        [
+         "11",
+         "steps"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        4294967295
+       ],
+       "steps": [
+        1,
+        150
+       ]
+      },
+      "defaults": {
+       "steps": 30
+      }
+     },
+     {
+      "id": "imp-noneg",
+      "mode": "text_to_image",
+      "kind": "imported",
+      "name": "No negative",
+      "version": 1,
+      "readiness": "ready",
+      "graph": "t2i-basic.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "seed": [
+        [
+         "3",
+         "seed"
+        ]
+       ],
+       "steps": [
+        [
+         "3",
+         "steps"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        4294967295
+       ],
+       "steps": [
+        1,
+        150
+       ]
+      },
+      "defaults": {
+       "steps": 25
+      }
+     }
+    ],
+    "active": {
+     "text_to_image": "imp-two"
+    },
+    "request": {
+     "mode": "text_to_image",
+     "prompt": "fox"
+    },
+    "random_seed": 123456
+   },
+   "expect": {
+    "workflow": "imp-two",
+    "version": 2,
+    "ignored": [],
+    "seed": 123456,
+    "steps": 30,
+    "writes": {
+     "6/text": "fox",
+     "7/text": "",
+     "10/noise_seed": 123456,
+     "11/noise_seed": 123456,
+     "10/steps": 30,
+     "11/steps": 30
+    }
+   }
+  },
+  {
+   "id": "rs-009",
+   "note": "MGWF-C-043.4 one requested seed reaches both of its targets",
+   "input": {
+    "workflows": [
+     {
+      "id": "default.text_to_image",
+      "mode": "text_to_image",
+      "kind": "default",
+      "name": "TurboLLM text to image",
+      "version": 1,
+      "readiness": "ready",
+      "graph": "t2i-basic.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "negative_prompt": [
+        [
+         "7",
+         "text"
+        ]
+       ],
+       "width": [
+        [
+         "5",
+         "width"
+        ]
+       ],
+       "height": [
+        [
+         "5",
+         "height"
+        ]
+       ],
+       "seed": [
+        [
+         "3",
+         "seed"
+        ]
+       ],
+       "steps": [
+        [
+         "3",
+         "steps"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        4294967295
+       ],
+       "steps": [
+        1,
+        150
+       ]
+      },
+      "defaults": {
+       "steps": 25
+      }
+     },
+     {
+      "id": "default.image_to_video",
+      "mode": "image_to_video",
+      "kind": "default",
+      "name": "TurboLLM image to video",
+      "version": 1,
+      "readiness": "ready",
+      "graph": "i2v-wan.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "negative_prompt": [
+        [
+         "7",
+         "text"
+        ]
+       ],
+       "input_image": [
+        [
+         "52",
+         "image"
+        ]
+       ],
+       "width": [
+        [
+         "50",
+         "width"
+        ]
+       ],
+       "height": [
+        [
+         "50",
+         "height"
+        ]
+       ],
+       "length": [
+        [
+         "50",
+         "length"
+        ]
+       ],
+       "seed": [
+        [
+         "3",
+         "seed"
+        ]
+       ],
+       "steps": [
+        [
+         "3",
+         "steps"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        4294967295
+       ],
+       "steps": [
+        1,
+        150
+       ]
+      },
+      "defaults": {
+       "steps": 20
+      }
+     },
+     {
+      "id": "imp-nosteps",
+      "mode": "text_to_image",
+      "kind": "imported",
+      "name": "No steps",
+      "version": 1,
+      "readiness": "ready",
+      "graph": "t2i-basic.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "negative_prompt": [
+        [
+         "7",
+         "text"
+        ]
+       ],
+       "width": [
+        [
+         "5",
+         "width"
+        ]
+       ],
+       "height": [
+        [
+         "5",
+         "height"
+        ]
+       ],
+       "seed": [
+        [
+         "3",
+         "seed"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        4294967295
+       ]
+      },
+      "defaults": {}
+     },
+     {
+      "id": "imp-narrow",
+      "mode": "text_to_image",
+      "kind": "imported",
+      "name": "Narrow",
+      "version": 3,
+      "readiness": "ready",
+      "graph": "t2i-basic.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "negative_prompt": [
+        [
+         "7",
+         "text"
+        ]
+       ],
+       "width": [
+        [
+         "5",
+         "width"
+        ]
+       ],
+       "height": [
+        [
+         "5",
+         "height"
+        ]
+       ],
+       "seed": [
+        [
+         "3",
+         "seed"
+        ]
+       ],
+       "steps": [
+        [
+         "3",
+         "steps"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        1000
+       ],
+       "steps": [
+        10,
+        40
+       ]
+      },
+      "defaults": {
+       "steps": 30
+      }
+     },
+     {
+      "id": "imp-two",
+      "mode": "text_to_image",
+      "kind": "imported",
+      "name": "Two samplers",
+      "version": 2,
+      "readiness": "ready",
+      "graph": "t2i-two-samplers.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "negative_prompt": [
+        [
+         "7",
+         "text"
+        ]
+       ],
+       "seed": [
+        [
+         "10",
+         "noise_seed"
+        ],
+        [
+         "11",
+         "noise_seed"
+        ]
+       ],
+       "steps": [
+        [
+         "10",
+         "steps"
+        ],
+        [
+         "11",
+         "steps"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        4294967295
+       ],
+       "steps": [
+        1,
+        150
+       ]
+      },
+      "defaults": {
+       "steps": 30
+      }
+     },
+     {
+      "id": "imp-noneg",
+      "mode": "text_to_image",
+      "kind": "imported",
+      "name": "No negative",
+      "version": 1,
+      "readiness": "ready",
+      "graph": "t2i-basic.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "seed": [
+        [
+         "3",
+         "seed"
+        ]
+       ],
+       "steps": [
+        [
+         "3",
+         "steps"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        4294967295
+       ],
+       "steps": [
+        1,
+        150
+       ]
+      },
+      "defaults": {
+       "steps": 25
+      }
+     }
+    ],
+    "active": {
+     "text_to_image": "imp-two"
+    },
+    "request": {
+     "mode": "text_to_image",
+     "prompt": "fox",
+     "seed": 42,
+     "steps": 12
+    },
+    "random_seed": 777
+   },
+   "expect": {
+    "workflow": "imp-two",
+    "version": 2,
+    "ignored": [],
+    "seed": 42,
+    "steps": 12,
+    "writes": {
+     "6/text": "fox",
+     "7/text": "",
+     "10/noise_seed": 42,
+     "11/noise_seed": 42,
+     "10/steps": 12,
+     "11/steps": 12
+    }
+   }
+  },
+  {
+   "id": "rs-010",
+   "note": "MGWF-C-012.1 the active workflow reads models_missing: refused naming the workflow field",
+   "input": {
+    "workflows": [
+     {
+      "id": "default.text_to_image",
+      "mode": "text_to_image",
+      "kind": "default",
+      "name": "TurboLLM text to image",
+      "version": 1,
+      "readiness": "models_missing",
+      "graph": "t2i-basic.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "negative_prompt": [
+        [
+         "7",
+         "text"
+        ]
+       ],
+       "width": [
+        [
+         "5",
+         "width"
+        ]
+       ],
+       "height": [
+        [
+         "5",
+         "height"
+        ]
+       ],
+       "seed": [
+        [
+         "3",
+         "seed"
+        ]
+       ],
+       "steps": [
+        [
+         "3",
+         "steps"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        4294967295
+       ],
+       "steps": [
+        1,
+        150
+       ]
+      },
+      "defaults": {
+       "steps": 25
+      }
+     }
+    ],
+    "active": {
+     "text_to_image": "default.text_to_image",
+     "image_to_video": "default.image_to_video"
+    },
+    "request": {
+     "mode": "text_to_image",
+     "prompt": "fox"
+    },
+    "random_seed": 777
+   },
+   "expect": {
+    "refused": [
+     {
+      "field": "workflow",
+      "rule": "mgwf.rule.workflow_not_ready",
+      "params": {
+       "readiness": "models_missing"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": "rs-011",
+   "note": "nodes_missing is refused",
+   "input": {
+    "workflows": [
+     {
+      "id": "default.text_to_image",
+      "mode": "text_to_image",
+      "kind": "default",
+      "name": "TurboLLM text to image",
+      "version": 1,
+      "readiness": "nodes_missing",
+      "graph": "t2i-basic.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "negative_prompt": [
+        [
+         "7",
+         "text"
+        ]
+       ],
+       "width": [
+        [
+         "5",
+         "width"
+        ]
+       ],
+       "height": [
+        [
+         "5",
+         "height"
+        ]
+       ],
+       "seed": [
+        [
+         "3",
+         "seed"
+        ]
+       ],
+       "steps": [
+        [
+         "3",
+         "steps"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        4294967295
+       ],
+       "steps": [
+        1,
+        150
+       ]
+      },
+      "defaults": {
+       "steps": 25
+      }
+     }
+    ],
+    "active": {
+     "text_to_image": "default.text_to_image",
+     "image_to_video": "default.image_to_video"
+    },
+    "request": {
+     "mode": "text_to_image",
+     "prompt": "fox"
+    },
+    "random_seed": 777
+   },
+   "expect": {
+    "refused": [
+     {
+      "field": "workflow",
+      "rule": "mgwf.rule.workflow_not_ready",
+      "params": {
+       "readiness": "nodes_missing"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": "rs-012",
+   "note": "invalid is refused",
+   "input": {
+    "workflows": [
+     {
+      "id": "default.text_to_image",
+      "mode": "text_to_image",
+      "kind": "default",
+      "name": "TurboLLM text to image",
+      "version": 1,
+      "readiness": "invalid",
+      "graph": "t2i-basic.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "negative_prompt": [
+        [
+         "7",
+         "text"
+        ]
+       ],
+       "width": [
+        [
+         "5",
+         "width"
+        ]
+       ],
+       "height": [
+        [
+         "5",
+         "height"
+        ]
+       ],
+       "seed": [
+        [
+         "3",
+         "seed"
+        ]
+       ],
+       "steps": [
+        [
+         "3",
+         "steps"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        4294967295
+       ],
+       "steps": [
+        1,
+        150
+       ]
+      },
+      "defaults": {
+       "steps": 25
+      }
+     }
+    ],
+    "active": {
+     "text_to_image": "default.text_to_image",
+     "image_to_video": "default.image_to_video"
+    },
+    "request": {
+     "mode": "text_to_image",
+     "prompt": "fox"
+    },
+    "random_seed": 777
+   },
+   "expect": {
+    "refused": [
+     {
+      "field": "workflow",
+      "rule": "mgwf.rule.workflow_not_ready",
+      "params": {
+       "readiness": "invalid"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": "rs-013",
+   "note": "MGWF-C-012.2 not_checked is accepted so the parent can start ComfyUI",
+   "input": {
+    "workflows": [
+     {
+      "id": "default.text_to_image",
+      "mode": "text_to_image",
+      "kind": "default",
+      "name": "TurboLLM text to image",
+      "version": 1,
+      "readiness": "not_checked",
+      "graph": "t2i-basic.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "negative_prompt": [
+        [
+         "7",
+         "text"
+        ]
+       ],
+       "width": [
+        [
+         "5",
+         "width"
+        ]
+       ],
+       "height": [
+        [
+         "5",
+         "height"
+        ]
+       ],
+       "seed": [
+        [
+         "3",
+         "seed"
+        ]
+       ],
+       "steps": [
+        [
+         "3",
+         "steps"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        4294967295
+       ],
+       "steps": [
+        1,
+        150
+       ]
+      },
+      "defaults": {
+       "steps": 25
+      }
+     }
+    ],
+    "active": {
+     "text_to_image": "default.text_to_image",
+     "image_to_video": "default.image_to_video"
+    },
+    "request": {
+     "mode": "text_to_image",
+     "prompt": "fox",
+     "seed": 9
+    },
+    "random_seed": 777
+   },
+   "expect": {
+    "workflow": "default.text_to_image",
+    "version": 1,
+    "ignored": [],
+    "seed": 9,
+    "steps": 25,
+    "writes": {
+     "6/text": "fox",
+     "7/text": "",
+     "3/seed": 9,
+     "3/steps": 25
+    }
+   }
+  },
+  {
+   "id": "rs-014",
+   "note": "MGWF-C-005.1 a default whose previous version is in effect and ready runs and records that version",
+   "input": {
+    "workflows": [
+     {
+      "id": "default.text_to_image",
+      "mode": "text_to_image",
+      "kind": "default",
+      "name": "TurboLLM text to image",
+      "version": 1,
+      "readiness": "ready",
+      "graph": "t2i-basic.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "negative_prompt": [
+        [
+         "7",
+         "text"
+        ]
+       ],
+       "width": [
+        [
+         "5",
+         "width"
+        ]
+       ],
+       "height": [
+        [
+         "5",
+         "height"
+        ]
+       ],
+       "seed": [
+        [
+         "3",
+         "seed"
+        ]
+       ],
+       "steps": [
+        [
+         "3",
+         "steps"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        4294967295
+       ],
+       "steps": [
+        1,
+        150
+       ]
+      },
+      "defaults": {
+       "steps": 25
+      }
+     }
+    ],
+    "active": {
+     "text_to_image": "default.text_to_image",
+     "image_to_video": "default.image_to_video"
+    },
+    "request": {
+     "mode": "text_to_image",
+     "prompt": "fox",
+     "seed": 9
+    },
+    "random_seed": 777
+   },
+   "expect": {
+    "workflow": "default.text_to_image",
+    "version": 1,
+    "ignored": [],
+    "seed": 9,
+    "steps": 25,
+    "writes": {
+     "6/text": "fox",
+     "7/text": "",
+     "3/seed": 9,
+     "3/steps": 25
+    }
+   }
+  },
+  {
+   "id": "rs-015",
+   "note": "MGWF-C-051.1 a job naming a non-active workflow of its mode runs that one",
+   "input": {
+    "workflows": [
+     {
+      "id": "default.text_to_image",
+      "mode": "text_to_image",
+      "kind": "default",
+      "name": "TurboLLM text to image",
+      "version": 1,
+      "readiness": "ready",
+      "graph": "t2i-basic.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "negative_prompt": [
+        [
+         "7",
+         "text"
+        ]
+       ],
+       "width": [
+        [
+         "5",
+         "width"
+        ]
+       ],
+       "height": [
+        [
+         "5",
+         "height"
+        ]
+       ],
+       "seed": [
+        [
+         "3",
+         "seed"
+        ]
+       ],
+       "steps": [
+        [
+         "3",
+         "steps"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        4294967295
+       ],
+       "steps": [
+        1,
+        150
+       ]
+      },
+      "defaults": {
+       "steps": 25
+      }
+     },
+     {
+      "id": "default.image_to_video",
+      "mode": "image_to_video",
+      "kind": "default",
+      "name": "TurboLLM image to video",
+      "version": 1,
+      "readiness": "ready",
+      "graph": "i2v-wan.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "negative_prompt": [
+        [
+         "7",
+         "text"
+        ]
+       ],
+       "input_image": [
+        [
+         "52",
+         "image"
+        ]
+       ],
+       "width": [
+        [
+         "50",
+         "width"
+        ]
+       ],
+       "height": [
+        [
+         "50",
+         "height"
+        ]
+       ],
+       "length": [
+        [
+         "50",
+         "length"
+        ]
+       ],
+       "seed": [
+        [
+         "3",
+         "seed"
+        ]
+       ],
+       "steps": [
+        [
+         "3",
+         "steps"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        4294967295
+       ],
+       "steps": [
+        1,
+        150
+       ]
+      },
+      "defaults": {
+       "steps": 20
+      }
+     },
+     {
+      "id": "imp-nosteps",
+      "mode": "text_to_image",
+      "kind": "imported",
+      "name": "No steps",
+      "version": 1,
+      "readiness": "ready",
+      "graph": "t2i-basic.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "negative_prompt": [
+        [
+         "7",
+         "text"
+        ]
+       ],
+       "width": [
+        [
+         "5",
+         "width"
+        ]
+       ],
+       "height": [
+        [
+         "5",
+         "height"
+        ]
+       ],
+       "seed": [
+        [
+         "3",
+         "seed"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        4294967295
+       ]
+      },
+      "defaults": {}
+     },
+     {
+      "id": "imp-narrow",
+      "mode": "text_to_image",
+      "kind": "imported",
+      "name": "Narrow",
+      "version": 3,
+      "readiness": "ready",
+      "graph": "t2i-basic.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "negative_prompt": [
+        [
+         "7",
+         "text"
+        ]
+       ],
+       "width": [
+        [
+         "5",
+         "width"
+        ]
+       ],
+       "height": [
+        [
+         "5",
+         "height"
+        ]
+       ],
+       "seed": [
+        [
+         "3",
+         "seed"
+        ]
+       ],
+       "steps": [
+        [
+         "3",
+         "steps"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        1000
+       ],
+       "steps": [
+        10,
+        40
+       ]
+      },
+      "defaults": {
+       "steps": 30
+      }
+     },
+     {
+      "id": "imp-two",
+      "mode": "text_to_image",
+      "kind": "imported",
+      "name": "Two samplers",
+      "version": 2,
+      "readiness": "ready",
+      "graph": "t2i-two-samplers.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "negative_prompt": [
+        [
+         "7",
+         "text"
+        ]
+       ],
+       "seed": [
+        [
+         "10",
+         "noise_seed"
+        ],
+        [
+         "11",
+         "noise_seed"
+        ]
+       ],
+       "steps": [
+        [
+         "10",
+         "steps"
+        ],
+        [
+         "11",
+         "steps"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        4294967295
+       ],
+       "steps": [
+        1,
+        150
+       ]
+      },
+      "defaults": {
+       "steps": 30
+      }
+     },
+     {
+      "id": "imp-noneg",
+      "mode": "text_to_image",
+      "kind": "imported",
+      "name": "No negative",
+      "version": 1,
+      "readiness": "ready",
+      "graph": "t2i-basic.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "seed": [
+        [
+         "3",
+         "seed"
+        ]
+       ],
+       "steps": [
+        [
+         "3",
+         "steps"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        4294967295
+       ],
+       "steps": [
+        1,
+        150
+       ]
+      },
+      "defaults": {
+       "steps": 25
+      }
+     }
+    ],
+    "active": {
+     "text_to_image": "default.text_to_image",
+     "image_to_video": "default.image_to_video"
+    },
+    "request": {
+     "mode": "text_to_image",
+     "workflow": "imp-narrow",
+     "prompt": "fox",
+     "seed": 4
+    },
+    "random_seed": 777
+   },
+   "expect": {
+    "workflow": "imp-narrow",
+    "version": 3,
+    "ignored": [],
+    "seed": 4,
+    "steps": 30,
+    "writes": {
+     "6/text": "fox",
+     "7/text": "",
+     "3/seed": 4,
+     "3/steps": 30
+    }
+   }
+  },
+  {
+   "id": "rs-016",
+   "note": "MGWF-C-051.2 a text to image job naming an image to video workflow is refused naming the workflow field",
+   "input": {
+    "workflows": [
+     {
+      "id": "default.text_to_image",
+      "mode": "text_to_image",
+      "kind": "default",
+      "name": "TurboLLM text to image",
+      "version": 1,
+      "readiness": "ready",
+      "graph": "t2i-basic.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "negative_prompt": [
+        [
+         "7",
+         "text"
+        ]
+       ],
+       "width": [
+        [
+         "5",
+         "width"
+        ]
+       ],
+       "height": [
+        [
+         "5",
+         "height"
+        ]
+       ],
+       "seed": [
+        [
+         "3",
+         "seed"
+        ]
+       ],
+       "steps": [
+        [
+         "3",
+         "steps"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        4294967295
+       ],
+       "steps": [
+        1,
+        150
+       ]
+      },
+      "defaults": {
+       "steps": 25
+      }
+     },
+     {
+      "id": "default.image_to_video",
+      "mode": "image_to_video",
+      "kind": "default",
+      "name": "TurboLLM image to video",
+      "version": 1,
+      "readiness": "ready",
+      "graph": "i2v-wan.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "negative_prompt": [
+        [
+         "7",
+         "text"
+        ]
+       ],
+       "input_image": [
+        [
+         "52",
+         "image"
+        ]
+       ],
+       "width": [
+        [
+         "50",
+         "width"
+        ]
+       ],
+       "height": [
+        [
+         "50",
+         "height"
+        ]
+       ],
+       "length": [
+        [
+         "50",
+         "length"
+        ]
+       ],
+       "seed": [
+        [
+         "3",
+         "seed"
+        ]
+       ],
+       "steps": [
+        [
+         "3",
+         "steps"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        4294967295
+       ],
+       "steps": [
+        1,
+        150
+       ]
+      },
+      "defaults": {
+       "steps": 20
+      }
+     },
+     {
+      "id": "imp-nosteps",
+      "mode": "text_to_image",
+      "kind": "imported",
+      "name": "No steps",
+      "version": 1,
+      "readiness": "ready",
+      "graph": "t2i-basic.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "negative_prompt": [
+        [
+         "7",
+         "text"
+        ]
+       ],
+       "width": [
+        [
+         "5",
+         "width"
+        ]
+       ],
+       "height": [
+        [
+         "5",
+         "height"
+        ]
+       ],
+       "seed": [
+        [
+         "3",
+         "seed"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        4294967295
+       ]
+      },
+      "defaults": {}
+     },
+     {
+      "id": "imp-narrow",
+      "mode": "text_to_image",
+      "kind": "imported",
+      "name": "Narrow",
+      "version": 3,
+      "readiness": "ready",
+      "graph": "t2i-basic.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "negative_prompt": [
+        [
+         "7",
+         "text"
+        ]
+       ],
+       "width": [
+        [
+         "5",
+         "width"
+        ]
+       ],
+       "height": [
+        [
+         "5",
+         "height"
+        ]
+       ],
+       "seed": [
+        [
+         "3",
+         "seed"
+        ]
+       ],
+       "steps": [
+        [
+         "3",
+         "steps"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        1000
+       ],
+       "steps": [
+        10,
+        40
+       ]
+      },
+      "defaults": {
+       "steps": 30
+      }
+     },
+     {
+      "id": "imp-two",
+      "mode": "text_to_image",
+      "kind": "imported",
+      "name": "Two samplers",
+      "version": 2,
+      "readiness": "ready",
+      "graph": "t2i-two-samplers.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "negative_prompt": [
+        [
+         "7",
+         "text"
+        ]
+       ],
+       "seed": [
+        [
+         "10",
+         "noise_seed"
+        ],
+        [
+         "11",
+         "noise_seed"
+        ]
+       ],
+       "steps": [
+        [
+         "10",
+         "steps"
+        ],
+        [
+         "11",
+         "steps"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        4294967295
+       ],
+       "steps": [
+        1,
+        150
+       ]
+      },
+      "defaults": {
+       "steps": 30
+      }
+     },
+     {
+      "id": "imp-noneg",
+      "mode": "text_to_image",
+      "kind": "imported",
+      "name": "No negative",
+      "version": 1,
+      "readiness": "ready",
+      "graph": "t2i-basic.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "seed": [
+        [
+         "3",
+         "seed"
+        ]
+       ],
+       "steps": [
+        [
+         "3",
+         "steps"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        4294967295
+       ],
+       "steps": [
+        1,
+        150
+       ]
+      },
+      "defaults": {
+       "steps": 25
+      }
+     }
+    ],
+    "active": {
+     "text_to_image": "default.text_to_image",
+     "image_to_video": "default.image_to_video"
+    },
+    "request": {
+     "mode": "text_to_image",
+     "workflow": "default.image_to_video",
+     "prompt": "fox"
+    },
+    "random_seed": 777
+   },
+   "expect": {
+    "refused": [
+     {
+      "field": "workflow",
+      "rule": "mgwf.rule.workflow_unknown",
+      "params": {
+       "mode": "text_to_image"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": "rs-017",
+   "note": "an unknown workflow ID is refused",
+   "input": {
+    "workflows": [
+     {
+      "id": "default.text_to_image",
+      "mode": "text_to_image",
+      "kind": "default",
+      "name": "TurboLLM text to image",
+      "version": 1,
+      "readiness": "ready",
+      "graph": "t2i-basic.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "negative_prompt": [
+        [
+         "7",
+         "text"
+        ]
+       ],
+       "width": [
+        [
+         "5",
+         "width"
+        ]
+       ],
+       "height": [
+        [
+         "5",
+         "height"
+        ]
+       ],
+       "seed": [
+        [
+         "3",
+         "seed"
+        ]
+       ],
+       "steps": [
+        [
+         "3",
+         "steps"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        4294967295
+       ],
+       "steps": [
+        1,
+        150
+       ]
+      },
+      "defaults": {
+       "steps": 25
+      }
+     },
+     {
+      "id": "default.image_to_video",
+      "mode": "image_to_video",
+      "kind": "default",
+      "name": "TurboLLM image to video",
+      "version": 1,
+      "readiness": "ready",
+      "graph": "i2v-wan.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "negative_prompt": [
+        [
+         "7",
+         "text"
+        ]
+       ],
+       "input_image": [
+        [
+         "52",
+         "image"
+        ]
+       ],
+       "width": [
+        [
+         "50",
+         "width"
+        ]
+       ],
+       "height": [
+        [
+         "50",
+         "height"
+        ]
+       ],
+       "length": [
+        [
+         "50",
+         "length"
+        ]
+       ],
+       "seed": [
+        [
+         "3",
+         "seed"
+        ]
+       ],
+       "steps": [
+        [
+         "3",
+         "steps"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        4294967295
+       ],
+       "steps": [
+        1,
+        150
+       ]
+      },
+      "defaults": {
+       "steps": 20
+      }
+     },
+     {
+      "id": "imp-nosteps",
+      "mode": "text_to_image",
+      "kind": "imported",
+      "name": "No steps",
+      "version": 1,
+      "readiness": "ready",
+      "graph": "t2i-basic.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "negative_prompt": [
+        [
+         "7",
+         "text"
+        ]
+       ],
+       "width": [
+        [
+         "5",
+         "width"
+        ]
+       ],
+       "height": [
+        [
+         "5",
+         "height"
+        ]
+       ],
+       "seed": [
+        [
+         "3",
+         "seed"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        4294967295
+       ]
+      },
+      "defaults": {}
+     },
+     {
+      "id": "imp-narrow",
+      "mode": "text_to_image",
+      "kind": "imported",
+      "name": "Narrow",
+      "version": 3,
+      "readiness": "ready",
+      "graph": "t2i-basic.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "negative_prompt": [
+        [
+         "7",
+         "text"
+        ]
+       ],
+       "width": [
+        [
+         "5",
+         "width"
+        ]
+       ],
+       "height": [
+        [
+         "5",
+         "height"
+        ]
+       ],
+       "seed": [
+        [
+         "3",
+         "seed"
+        ]
+       ],
+       "steps": [
+        [
+         "3",
+         "steps"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        1000
+       ],
+       "steps": [
+        10,
+        40
+       ]
+      },
+      "defaults": {
+       "steps": 30
+      }
+     },
+     {
+      "id": "imp-two",
+      "mode": "text_to_image",
+      "kind": "imported",
+      "name": "Two samplers",
+      "version": 2,
+      "readiness": "ready",
+      "graph": "t2i-two-samplers.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "negative_prompt": [
+        [
+         "7",
+         "text"
+        ]
+       ],
+       "seed": [
+        [
+         "10",
+         "noise_seed"
+        ],
+        [
+         "11",
+         "noise_seed"
+        ]
+       ],
+       "steps": [
+        [
+         "10",
+         "steps"
+        ],
+        [
+         "11",
+         "steps"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        4294967295
+       ],
+       "steps": [
+        1,
+        150
+       ]
+      },
+      "defaults": {
+       "steps": 30
+      }
+     },
+     {
+      "id": "imp-noneg",
+      "mode": "text_to_image",
+      "kind": "imported",
+      "name": "No negative",
+      "version": 1,
+      "readiness": "ready",
+      "graph": "t2i-basic.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "seed": [
+        [
+         "3",
+         "seed"
+        ]
+       ],
+       "steps": [
+        [
+         "3",
+         "steps"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        4294967295
+       ],
+       "steps": [
+        1,
+        150
+       ]
+      },
+      "defaults": {
+       "steps": 25
+      }
+     }
+    ],
+    "active": {
+     "text_to_image": "default.text_to_image",
+     "image_to_video": "default.image_to_video"
+    },
+    "request": {
+     "mode": "text_to_image",
+     "workflow": "no-such-id",
+     "prompt": "fox"
+    },
+    "random_seed": 777
+   },
+   "expect": {
+    "refused": [
+     {
+      "field": "workflow",
+      "rule": "mgwf.rule.workflow_unknown",
+      "params": {
+       "mode": "text_to_image"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": "rs-018",
+   "note": "MGWF-C-048.1 an active ID that no longer exists reads as the mode's default",
+   "input": {
+    "workflows": [
+     {
+      "id": "default.text_to_image",
+      "mode": "text_to_image",
+      "kind": "default",
+      "name": "TurboLLM text to image",
+      "version": 1,
+      "readiness": "ready",
+      "graph": "t2i-basic.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "negative_prompt": [
+        [
+         "7",
+         "text"
+        ]
+       ],
+       "width": [
+        [
+         "5",
+         "width"
+        ]
+       ],
+       "height": [
+        [
+         "5",
+         "height"
+        ]
+       ],
+       "seed": [
+        [
+         "3",
+         "seed"
+        ]
+       ],
+       "steps": [
+        [
+         "3",
+         "steps"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        4294967295
+       ],
+       "steps": [
+        1,
+        150
+       ]
+      },
+      "defaults": {
+       "steps": 25
+      }
+     },
+     {
+      "id": "default.image_to_video",
+      "mode": "image_to_video",
+      "kind": "default",
+      "name": "TurboLLM image to video",
+      "version": 1,
+      "readiness": "ready",
+      "graph": "i2v-wan.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "negative_prompt": [
+        [
+         "7",
+         "text"
+        ]
+       ],
+       "input_image": [
+        [
+         "52",
+         "image"
+        ]
+       ],
+       "width": [
+        [
+         "50",
+         "width"
+        ]
+       ],
+       "height": [
+        [
+         "50",
+         "height"
+        ]
+       ],
+       "length": [
+        [
+         "50",
+         "length"
+        ]
+       ],
+       "seed": [
+        [
+         "3",
+         "seed"
+        ]
+       ],
+       "steps": [
+        [
+         "3",
+         "steps"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        4294967295
+       ],
+       "steps": [
+        1,
+        150
+       ]
+      },
+      "defaults": {
+       "steps": 20
+      }
+     },
+     {
+      "id": "imp-nosteps",
+      "mode": "text_to_image",
+      "kind": "imported",
+      "name": "No steps",
+      "version": 1,
+      "readiness": "ready",
+      "graph": "t2i-basic.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "negative_prompt": [
+        [
+         "7",
+         "text"
+        ]
+       ],
+       "width": [
+        [
+         "5",
+         "width"
+        ]
+       ],
+       "height": [
+        [
+         "5",
+         "height"
+        ]
+       ],
+       "seed": [
+        [
+         "3",
+         "seed"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        4294967295
+       ]
+      },
+      "defaults": {}
+     },
+     {
+      "id": "imp-narrow",
+      "mode": "text_to_image",
+      "kind": "imported",
+      "name": "Narrow",
+      "version": 3,
+      "readiness": "ready",
+      "graph": "t2i-basic.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "negative_prompt": [
+        [
+         "7",
+         "text"
+        ]
+       ],
+       "width": [
+        [
+         "5",
+         "width"
+        ]
+       ],
+       "height": [
+        [
+         "5",
+         "height"
+        ]
+       ],
+       "seed": [
+        [
+         "3",
+         "seed"
+        ]
+       ],
+       "steps": [
+        [
+         "3",
+         "steps"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        1000
+       ],
+       "steps": [
+        10,
+        40
+       ]
+      },
+      "defaults": {
+       "steps": 30
+      }
+     },
+     {
+      "id": "imp-two",
+      "mode": "text_to_image",
+      "kind": "imported",
+      "name": "Two samplers",
+      "version": 2,
+      "readiness": "ready",
+      "graph": "t2i-two-samplers.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "negative_prompt": [
+        [
+         "7",
+         "text"
+        ]
+       ],
+       "seed": [
+        [
+         "10",
+         "noise_seed"
+        ],
+        [
+         "11",
+         "noise_seed"
+        ]
+       ],
+       "steps": [
+        [
+         "10",
+         "steps"
+        ],
+        [
+         "11",
+         "steps"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        4294967295
+       ],
+       "steps": [
+        1,
+        150
+       ]
+      },
+      "defaults": {
+       "steps": 30
+      }
+     },
+     {
+      "id": "imp-noneg",
+      "mode": "text_to_image",
+      "kind": "imported",
+      "name": "No negative",
+      "version": 1,
+      "readiness": "ready",
+      "graph": "t2i-basic.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "seed": [
+        [
+         "3",
+         "seed"
+        ]
+       ],
+       "steps": [
+        [
+         "3",
+         "steps"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        4294967295
+       ],
+       "steps": [
+        1,
+        150
+       ]
+      },
+      "defaults": {
+       "steps": 25
+      }
+     }
+    ],
+    "active": {
+     "text_to_image": "deleted-id"
+    },
+    "request": {
+     "mode": "text_to_image",
+     "prompt": "fox",
+     "seed": 2
+    },
+    "random_seed": 777
+   },
+   "expect": {
+    "workflow": "default.text_to_image",
+    "version": 1,
+    "ignored": [],
+    "seed": 2,
+    "steps": 25,
+    "writes": {
+     "6/text": "fox",
+     "7/text": "",
+     "3/seed": 2,
+     "3/steps": 25
+    }
+   }
+  },
+  {
+   "id": "rs-019",
+   "note": "MGWF-C-065.2 an image to video job's loader target holds the uploaded image's ComfyUI name",
+   "input": {
+    "workflows": [
+     {
+      "id": "default.text_to_image",
+      "mode": "text_to_image",
+      "kind": "default",
+      "name": "TurboLLM text to image",
+      "version": 1,
+      "readiness": "ready",
+      "graph": "t2i-basic.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "negative_prompt": [
+        [
+         "7",
+         "text"
+        ]
+       ],
+       "width": [
+        [
+         "5",
+         "width"
+        ]
+       ],
+       "height": [
+        [
+         "5",
+         "height"
+        ]
+       ],
+       "seed": [
+        [
+         "3",
+         "seed"
+        ]
+       ],
+       "steps": [
+        [
+         "3",
+         "steps"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        4294967295
+       ],
+       "steps": [
+        1,
+        150
+       ]
+      },
+      "defaults": {
+       "steps": 25
+      }
+     },
+     {
+      "id": "default.image_to_video",
+      "mode": "image_to_video",
+      "kind": "default",
+      "name": "TurboLLM image to video",
+      "version": 1,
+      "readiness": "ready",
+      "graph": "i2v-wan.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "negative_prompt": [
+        [
+         "7",
+         "text"
+        ]
+       ],
+       "input_image": [
+        [
+         "52",
+         "image"
+        ]
+       ],
+       "width": [
+        [
+         "50",
+         "width"
+        ]
+       ],
+       "height": [
+        [
+         "50",
+         "height"
+        ]
+       ],
+       "length": [
+        [
+         "50",
+         "length"
+        ]
+       ],
+       "seed": [
+        [
+         "3",
+         "seed"
+        ]
+       ],
+       "steps": [
+        [
+         "3",
+         "steps"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        4294967295
+       ],
+       "steps": [
+        1,
+        150
+       ]
+      },
+      "defaults": {
+       "steps": 20
+      }
+     },
+     {
+      "id": "imp-nosteps",
+      "mode": "text_to_image",
+      "kind": "imported",
+      "name": "No steps",
+      "version": 1,
+      "readiness": "ready",
+      "graph": "t2i-basic.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "negative_prompt": [
+        [
+         "7",
+         "text"
+        ]
+       ],
+       "width": [
+        [
+         "5",
+         "width"
+        ]
+       ],
+       "height": [
+        [
+         "5",
+         "height"
+        ]
+       ],
+       "seed": [
+        [
+         "3",
+         "seed"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        4294967295
+       ]
+      },
+      "defaults": {}
+     },
+     {
+      "id": "imp-narrow",
+      "mode": "text_to_image",
+      "kind": "imported",
+      "name": "Narrow",
+      "version": 3,
+      "readiness": "ready",
+      "graph": "t2i-basic.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "negative_prompt": [
+        [
+         "7",
+         "text"
+        ]
+       ],
+       "width": [
+        [
+         "5",
+         "width"
+        ]
+       ],
+       "height": [
+        [
+         "5",
+         "height"
+        ]
+       ],
+       "seed": [
+        [
+         "3",
+         "seed"
+        ]
+       ],
+       "steps": [
+        [
+         "3",
+         "steps"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        1000
+       ],
+       "steps": [
+        10,
+        40
+       ]
+      },
+      "defaults": {
+       "steps": 30
+      }
+     },
+     {
+      "id": "imp-two",
+      "mode": "text_to_image",
+      "kind": "imported",
+      "name": "Two samplers",
+      "version": 2,
+      "readiness": "ready",
+      "graph": "t2i-two-samplers.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "negative_prompt": [
+        [
+         "7",
+         "text"
+        ]
+       ],
+       "seed": [
+        [
+         "10",
+         "noise_seed"
+        ],
+        [
+         "11",
+         "noise_seed"
+        ]
+       ],
+       "steps": [
+        [
+         "10",
+         "steps"
+        ],
+        [
+         "11",
+         "steps"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        4294967295
+       ],
+       "steps": [
+        1,
+        150
+       ]
+      },
+      "defaults": {
+       "steps": 30
+      }
+     },
+     {
+      "id": "imp-noneg",
+      "mode": "text_to_image",
+      "kind": "imported",
+      "name": "No negative",
+      "version": 1,
+      "readiness": "ready",
+      "graph": "t2i-basic.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "seed": [
+        [
+         "3",
+         "seed"
+        ]
+       ],
+       "steps": [
+        [
+         "3",
+         "steps"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        4294967295
+       ],
+       "steps": [
+        1,
+        150
+       ]
+      },
+      "defaults": {
+       "steps": 25
+      }
+     }
+    ],
+    "active": {
+     "text_to_image": "default.text_to_image",
+     "image_to_video": "default.image_to_video"
+    },
+    "request": {
+     "mode": "image_to_video",
+     "prompt": "turn",
+     "input_image_name": "turbollm_upload_7f3a.png",
+     "seed": 8
+    },
+    "random_seed": 777
+   },
+   "expect": {
+    "workflow": "default.image_to_video",
+    "version": 1,
+    "ignored": [],
+    "seed": 8,
+    "steps": 20,
+    "writes": {
+     "6/text": "turn",
+     "7/text": "",
+     "52/image": "turbollm_upload_7f3a.png",
+     "3/seed": 8,
+     "3/steps": 20
+    }
+   }
+  },
+  {
+   "id": "rs-020",
+   "note": "a negative prompt on a workflow that does not map it is ignored and written nowhere",
+   "input": {
+    "workflows": [
+     {
+      "id": "default.text_to_image",
+      "mode": "text_to_image",
+      "kind": "default",
+      "name": "TurboLLM text to image",
+      "version": 1,
+      "readiness": "ready",
+      "graph": "t2i-basic.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "negative_prompt": [
+        [
+         "7",
+         "text"
+        ]
+       ],
+       "width": [
+        [
+         "5",
+         "width"
+        ]
+       ],
+       "height": [
+        [
+         "5",
+         "height"
+        ]
+       ],
+       "seed": [
+        [
+         "3",
+         "seed"
+        ]
+       ],
+       "steps": [
+        [
+         "3",
+         "steps"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        4294967295
+       ],
+       "steps": [
+        1,
+        150
+       ]
+      },
+      "defaults": {
+       "steps": 25
+      }
+     },
+     {
+      "id": "default.image_to_video",
+      "mode": "image_to_video",
+      "kind": "default",
+      "name": "TurboLLM image to video",
+      "version": 1,
+      "readiness": "ready",
+      "graph": "i2v-wan.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "negative_prompt": [
+        [
+         "7",
+         "text"
+        ]
+       ],
+       "input_image": [
+        [
+         "52",
+         "image"
+        ]
+       ],
+       "width": [
+        [
+         "50",
+         "width"
+        ]
+       ],
+       "height": [
+        [
+         "50",
+         "height"
+        ]
+       ],
+       "length": [
+        [
+         "50",
+         "length"
+        ]
+       ],
+       "seed": [
+        [
+         "3",
+         "seed"
+        ]
+       ],
+       "steps": [
+        [
+         "3",
+         "steps"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        4294967295
+       ],
+       "steps": [
+        1,
+        150
+       ]
+      },
+      "defaults": {
+       "steps": 20
+      }
+     },
+     {
+      "id": "imp-nosteps",
+      "mode": "text_to_image",
+      "kind": "imported",
+      "name": "No steps",
+      "version": 1,
+      "readiness": "ready",
+      "graph": "t2i-basic.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "negative_prompt": [
+        [
+         "7",
+         "text"
+        ]
+       ],
+       "width": [
+        [
+         "5",
+         "width"
+        ]
+       ],
+       "height": [
+        [
+         "5",
+         "height"
+        ]
+       ],
+       "seed": [
+        [
+         "3",
+         "seed"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        4294967295
+       ]
+      },
+      "defaults": {}
+     },
+     {
+      "id": "imp-narrow",
+      "mode": "text_to_image",
+      "kind": "imported",
+      "name": "Narrow",
+      "version": 3,
+      "readiness": "ready",
+      "graph": "t2i-basic.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "negative_prompt": [
+        [
+         "7",
+         "text"
+        ]
+       ],
+       "width": [
+        [
+         "5",
+         "width"
+        ]
+       ],
+       "height": [
+        [
+         "5",
+         "height"
+        ]
+       ],
+       "seed": [
+        [
+         "3",
+         "seed"
+        ]
+       ],
+       "steps": [
+        [
+         "3",
+         "steps"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        1000
+       ],
+       "steps": [
+        10,
+        40
+       ]
+      },
+      "defaults": {
+       "steps": 30
+      }
+     },
+     {
+      "id": "imp-two",
+      "mode": "text_to_image",
+      "kind": "imported",
+      "name": "Two samplers",
+      "version": 2,
+      "readiness": "ready",
+      "graph": "t2i-two-samplers.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "negative_prompt": [
+        [
+         "7",
+         "text"
+        ]
+       ],
+       "seed": [
+        [
+         "10",
+         "noise_seed"
+        ],
+        [
+         "11",
+         "noise_seed"
+        ]
+       ],
+       "steps": [
+        [
+         "10",
+         "steps"
+        ],
+        [
+         "11",
+         "steps"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        4294967295
+       ],
+       "steps": [
+        1,
+        150
+       ]
+      },
+      "defaults": {
+       "steps": 30
+      }
+     },
+     {
+      "id": "imp-noneg",
+      "mode": "text_to_image",
+      "kind": "imported",
+      "name": "No negative",
+      "version": 1,
+      "readiness": "ready",
+      "graph": "t2i-basic.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "seed": [
+        [
+         "3",
+         "seed"
+        ]
+       ],
+       "steps": [
+        [
+         "3",
+         "steps"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        4294967295
+       ],
+       "steps": [
+        1,
+        150
+       ]
+      },
+      "defaults": {
+       "steps": 25
+      }
+     }
+    ],
+    "active": {
+     "text_to_image": "imp-noneg"
+    },
+    "request": {
+     "mode": "text_to_image",
+     "prompt": "fox",
+     "negative_prompt": "blur",
+     "seed": 1
+    },
+    "random_seed": 777
+   },
+   "expect": {
+    "workflow": "imp-noneg",
+    "version": 1,
+    "ignored": [
+     "negative_prompt"
+    ],
+    "seed": 1,
+    "steps": 25,
+    "writes": {
+     "6/text": "fox",
+     "3/seed": 1,
+     "3/steps": 25
+    }
+   }
+  },
+  {
+   "id": "rs-021",
+   "note": "MGWF-C-065.3 only mapped targets are written: a width on a workflow with no size mapping is ignored",
+   "input": {
+    "workflows": [
+     {
+      "id": "default.text_to_image",
+      "mode": "text_to_image",
+      "kind": "default",
+      "name": "TurboLLM text to image",
+      "version": 1,
+      "readiness": "ready",
+      "graph": "t2i-basic.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "negative_prompt": [
+        [
+         "7",
+         "text"
+        ]
+       ],
+       "width": [
+        [
+         "5",
+         "width"
+        ]
+       ],
+       "height": [
+        [
+         "5",
+         "height"
+        ]
+       ],
+       "seed": [
+        [
+         "3",
+         "seed"
+        ]
+       ],
+       "steps": [
+        [
+         "3",
+         "steps"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        4294967295
+       ],
+       "steps": [
+        1,
+        150
+       ]
+      },
+      "defaults": {
+       "steps": 25
+      }
+     },
+     {
+      "id": "default.image_to_video",
+      "mode": "image_to_video",
+      "kind": "default",
+      "name": "TurboLLM image to video",
+      "version": 1,
+      "readiness": "ready",
+      "graph": "i2v-wan.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "negative_prompt": [
+        [
+         "7",
+         "text"
+        ]
+       ],
+       "input_image": [
+        [
+         "52",
+         "image"
+        ]
+       ],
+       "width": [
+        [
+         "50",
+         "width"
+        ]
+       ],
+       "height": [
+        [
+         "50",
+         "height"
+        ]
+       ],
+       "length": [
+        [
+         "50",
+         "length"
+        ]
+       ],
+       "seed": [
+        [
+         "3",
+         "seed"
+        ]
+       ],
+       "steps": [
+        [
+         "3",
+         "steps"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        4294967295
+       ],
+       "steps": [
+        1,
+        150
+       ]
+      },
+      "defaults": {
+       "steps": 20
+      }
+     },
+     {
+      "id": "imp-nosteps",
+      "mode": "text_to_image",
+      "kind": "imported",
+      "name": "No steps",
+      "version": 1,
+      "readiness": "ready",
+      "graph": "t2i-basic.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "negative_prompt": [
+        [
+         "7",
+         "text"
+        ]
+       ],
+       "width": [
+        [
+         "5",
+         "width"
+        ]
+       ],
+       "height": [
+        [
+         "5",
+         "height"
+        ]
+       ],
+       "seed": [
+        [
+         "3",
+         "seed"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        4294967295
+       ]
+      },
+      "defaults": {}
+     },
+     {
+      "id": "imp-narrow",
+      "mode": "text_to_image",
+      "kind": "imported",
+      "name": "Narrow",
+      "version": 3,
+      "readiness": "ready",
+      "graph": "t2i-basic.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "negative_prompt": [
+        [
+         "7",
+         "text"
+        ]
+       ],
+       "width": [
+        [
+         "5",
+         "width"
+        ]
+       ],
+       "height": [
+        [
+         "5",
+         "height"
+        ]
+       ],
+       "seed": [
+        [
+         "3",
+         "seed"
+        ]
+       ],
+       "steps": [
+        [
+         "3",
+         "steps"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        1000
+       ],
+       "steps": [
+        10,
+        40
+       ]
+      },
+      "defaults": {
+       "steps": 30
+      }
+     },
+     {
+      "id": "imp-two",
+      "mode": "text_to_image",
+      "kind": "imported",
+      "name": "Two samplers",
+      "version": 2,
+      "readiness": "ready",
+      "graph": "t2i-two-samplers.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "negative_prompt": [
+        [
+         "7",
+         "text"
+        ]
+       ],
+       "seed": [
+        [
+         "10",
+         "noise_seed"
+        ],
+        [
+         "11",
+         "noise_seed"
+        ]
+       ],
+       "steps": [
+        [
+         "10",
+         "steps"
+        ],
+        [
+         "11",
+         "steps"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        4294967295
+       ],
+       "steps": [
+        1,
+        150
+       ]
+      },
+      "defaults": {
+       "steps": 30
+      }
+     },
+     {
+      "id": "imp-noneg",
+      "mode": "text_to_image",
+      "kind": "imported",
+      "name": "No negative",
+      "version": 1,
+      "readiness": "ready",
+      "graph": "t2i-basic.json",
+      "mapping": {
+       "prompt": [
+        [
+         "6",
+         "text"
+        ]
+       ],
+       "seed": [
+        [
+         "3",
+         "seed"
+        ]
+       ],
+       "steps": [
+        [
+         "3",
+         "steps"
+        ]
+       ]
+      },
+      "ranges": {
+       "seed": [
+        0,
+        4294967295
+       ],
+       "steps": [
+        1,
+        150
+       ]
+      },
+      "defaults": {
+       "steps": 25
+      }
+     }
+    ],
+    "active": {
+     "text_to_image": "imp-noneg"
+    },
+    "request": {
+     "mode": "text_to_image",
+     "prompt": "fox",
+     "width": 512,
+     "height": 512,
+     "seed": 1
+    },
+    "random_seed": 777
+   },
+   "expect": {
+    "workflow": "imp-noneg",
+    "version": 1,
+    "ignored": [
+     "width",
+     "height"
+    ],
+    "seed": 1,
+    "steps": 25,
+    "writes": {
+     "6/text": "fox",
+     "3/seed": 1,
+     "3/steps": 25
+    }
+   }
+  }
+ ]
+}

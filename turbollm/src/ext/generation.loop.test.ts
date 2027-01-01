@@ -256,8 +256,8 @@ test('a run whose engine cannot be reached fails as "Engine request failed: …"
   }
 })
 
-// What the parser still held back when the engine died (here the whole reply, shorter than its lookahead) is not in
-// the stored reply: the stored content is exactly what was streamed.
+// The parser holds back nothing but a possible tag (CHEF-C-103), so a short reply is streamed as it arrives and the
+// stored content is exactly what was streamed when the engine died.
 test('a run whose engine dies mid-stream fails with the read\'s own error and stores what it streamed', async () => {
   const engine = await startEngine([(res) => {
     res.writeHead(200, { 'content-type': 'text/event-stream' })
@@ -269,8 +269,8 @@ test('a run whose engine dies mid-stream fails with the read\'s own error and st
     await assert.rejects(h.run(), /^Error: terminated$/)
     const msg = await h.message()
     assert.equal(msg.status, 'failed')
-    assert.equal(msg.content, '')
-    assert.deepEqual(h.events, [])
+    assert.equal(msg.content, 'partial')
+    assert.deepEqual(h.events, [{ event: 'delta', data: { delta: 'partial' } }])
   } finally {
     h.cleanup()
     await engine.close()

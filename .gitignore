@@ -33,6 +33,8 @@
 /turbollm/src/webdist/
 # Speech-detection models fetched and hash-checked at build time (web/voice-models.json); never committed
 /turbollm/web/.voice-models/
+# The NSFW image classifier fetched and hash-checked at build time (turbollm/nsfw-classifier.json); never committed
+/turbollm/.nsfw-classifier/
 # `npx tsx --test` resolving an unset TMPDIR to the literal string "undefined" (Windows dev box)
 /turbollm/undefined/
 

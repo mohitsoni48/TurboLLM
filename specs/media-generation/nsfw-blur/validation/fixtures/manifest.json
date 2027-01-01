@@ -1,0 +1,104 @@
+{
+  "generator": "tools/reference/mgnb_fixtures.py",
+  "fake_classifier": {
+    "score": "mean red / 254, capped at 1",
+    "frame_index": "mean green / 12, rounded"
+  },
+  "sha256": {
+    "image-at-threshold.png": "ff556a1d6769334f1fb63b5ec16a1f7ffd21c5e835b3ef15b863130eccd65957",
+    "image-below-threshold.png": "262dcf378a9017d6ca322eef6356d9833068905d5a7781cf1d00ba9a3c8d9b5e",
+    "image-flagged-second.png": "319d8c08bfd4c609c8a038845733712df8148bb7f1a21ab892b5b8f84cb20cde",
+    "image-flagged.png": "f4d20e7b9c1ef331e0f0b30637820bba25e853fe85e62c7503f187def8ab9f02",
+    "image-safe-second.png": "5c32db5c2dd9f14438a573812cae9ee4f3399368c731d3090f5a27cb6ec563b2",
+    "image-safe.png": "9fabc1cfbc4bf8348a54866175f0784b69bb59f961c4c42ec0b1adf4393c7fc2",
+    "image-undecodable.png": "2465180e02880e5c73d9d6d9f05b9f8b9a1556b60fbfd05515af31cda7e80ecd"
+  },
+  "generated_at_test_time": {
+    "command": "python3 -B tools/reference/mgnb_fixtures.py --videos <dir>",
+    "fps": 4,
+    "side": 64,
+    "files": {
+      "video-flagged.mp4": {
+        "frame_scores": [
+          0.1,
+          0.1,
+          0.1,
+          0.1,
+          0.1,
+          0.1,
+          0.1,
+          0.1,
+          0.1,
+          0.1,
+          0.1,
+          0.9,
+          0.1,
+          0.1,
+          0.1,
+          0.1,
+          0.1,
+          0.1,
+          0.1,
+          0.1
+        ]
+      },
+      "video-flagged-unsampled.mp4": {
+        "frame_scores": [
+          0.1,
+          0.1,
+          0.1,
+          0.1,
+          0.95,
+          0.1,
+          0.1,
+          0.1,
+          0.1,
+          0.1,
+          0.1,
+          0.1,
+          0.1,
+          0.1,
+          0.1,
+          0.1,
+          0.1,
+          0.1,
+          0.1,
+          0.1
+        ]
+      },
+      "video-safe.mp4": {
+        "frame_scores": [
+          0.1,
+          0.1,
+          0.1,
+          0.1,
+          0.1,
+          0.1,
+          0.1,
+          0.1,
+          0.1,
+          0.1,
+          0.1,
+          0.1,
+          0.1,
+          0.1,
+          0.1,
+          0.1,
+          0.1,
+          0.1,
+          0.1,
+          0.1
+        ]
+      },
+      "video-5-frames.mp4": {
+        "frame_scores": [
+          0.1,
+          0.1,
+          0.1,
+          0.1,
+          0.1
+        ]
+      }
+    }
+  }
+}

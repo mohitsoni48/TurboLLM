@@ -17,6 +17,7 @@
 import { Fragment, useState } from 'react'
 import { CheckCircle2, Download, Pause, RotateCw, Trash2, X } from 'lucide-react'
 import { useDownloads, useDownloadMutations } from '../../lib/queries'
+import { useConfigAccess } from '../../lib/config-access'
 import { useLinks, useRemoteDownloads, useRemoteDownloadActions } from '../../lib/link-queries'
 import { mergeFleet, fleetMachines, type FleetMachine, type FleetOrigin, type FleetRow } from '../../lib/fleet'
 import {
@@ -55,6 +56,9 @@ export function DownloadsPanel() {
   const links: LinkSummary[] = linksQ.data ?? []
   const remote = useRemoteDownloads(links)
   const remoteActions = useRemoteDownloadActions()
+  // A media mode's default model file is a configuration change: without configuration access (the settings read is
+  // refused) its row shows no actions (media-generation/workflows SF-31, MGWF-C-070.1).
+  const configWritable = useConfigAccess() === 'write'
 
   /** Which row's remote action failed, and what it said.
    *
@@ -217,7 +221,7 @@ export function DownloadsPanel() {
   }
 
   return (
-    <div className="mb-5 rounded-lg border border-border bg-panel-2 p-4">
+    <div data-testid="downloads.panel" className="mb-5 rounded-lg border border-border bg-panel-2 p-4">
       {/* Wraps at phone width: the bulk actions drop below the title instead of squeezing it. */}
       <div className="mb-3 flex flex-wrap items-center gap-x-2 gap-y-1.5 text-[13px] font-medium text-ink">
         <Download size={14} className="text-muted" />
@@ -279,6 +283,7 @@ export function DownloadsPanel() {
           <DownloadRow
             key={rowKey(r.origin, r.row.id)}
             row={r}
+            locked={!configWritable && r.row.group?.startsWith('media-models:') === true}
             link={linkFor(r.origin)}
             showOrigin={links.length > 0}
             failure={failures[rowKey(r.origin, r.row.id)]}
@@ -343,6 +348,7 @@ export function DownloadsPanel() {
 
 function DownloadRow({
   row,
+  locked,
   link,
   showOrigin,
   failure,
@@ -358,6 +364,8 @@ function DownloadRow({
   pausing,
 }: {
   row: FleetRow<FleetDownload>
+  /** No action at all: a media model file seen without configuration access. */
+  locked: boolean
   link: LinkSummary | undefined
   showOrigin: boolean
   failure: RemoteFailure | undefined
@@ -375,7 +383,7 @@ function DownloadRow({
   pausing: boolean
 }) {
   const { origin, row: d } = row
-  const isLocal = origin.kind === 'local'
+  const isLocal = origin.kind === 'local' && !locked
   const pct = d.total > 0 ? Math.min(100, Math.round((d.received / d.total) * 100)) : 0
   const inFlight = d.status === 'downloading' || d.status === 'queued' || d.status === 'paused'
   const isDone = d.status === 'done'
@@ -390,12 +398,13 @@ function DownloadRow({
   // deletes its partial file. It used to be "Cancel" on a paused row and "Dismiss" (the finished
   // rows' word) on an errored one, which deleted the partial just the same.
   const canDiscard = isLocal && (d.status === 'paused' || isError)
-  const showCancel = isLocal ? d.status === 'downloading' || d.status === 'queued' : inFlight
+  const showCancel = !locked && (isLocal ? d.status === 'downloading' || d.status === 'queued' : inFlight)
 
   const cancelState = actionState('downloads:write', origin, link)
   const barColor = isError ? 'var(--err)' : isDone ? 'var(--ok)' : 'var(--accent)'
 
   return (
+    <div data-testid="downloads.item">
     <div data-testid={`download-row-${d.id}`} className="rounded-md border border-border bg-panel px-3 py-2.5">
       <div className="flex items-center gap-3">
         <div className="min-w-0 flex-1">
@@ -492,6 +501,7 @@ function DownloadRow({
       {canResume && resumeError && (
         <div role="alert" className="mt-1.5 text-[11px]" style={{ color: 'var(--err)' }}>{resumeError}</div>
       )}
+    </div>
     </div>
   )
 }

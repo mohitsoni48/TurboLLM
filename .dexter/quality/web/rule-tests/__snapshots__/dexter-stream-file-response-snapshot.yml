@@ -1,0 +1,44 @@
+id: dexter-stream-file-response
+snapshots:
+  "return c.body(await fs.readFile(file), 200)\n":
+    labels:
+    - source: c.body(await fs.readFile(file), 200)
+      style: primary
+      start: 7
+      end: 43
+    - source: await fs.readFile(file)
+      style: secondary
+      start: 14
+      end: 37
+    - source: await fs.readFile(file)
+      style: secondary
+      start: 14
+      end: 37
+  "return c.body(await readFile(file))\n":
+    labels:
+    - source: c.body(await readFile(file))
+      style: primary
+      start: 7
+      end: 35
+    - source: await readFile(file)
+      style: secondary
+      start: 14
+      end: 34
+    - source: await readFile(file)
+      style: secondary
+      start: 14
+      end: 34
+  "return new Response(readFileSync(file), { status: 200, headers })\n":
+    labels:
+    - source: "new Response(readFileSync(file), { status: 200, headers })"
+      style: primary
+      start: 7
+      end: 65
+    - source: readFileSync(file)
+      style: secondary
+      start: 20
+      end: 38
+    - source: readFileSync(file)
+      style: secondary
+      start: 20
+      end: 38

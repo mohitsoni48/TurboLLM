@@ -1,0 +1,95 @@
+{
+  "function": "mgch_composer_check",
+  "description": "The composer's local command check. Proves MGCH-C-011.2, MGCH-C-011.3, MGCH-C-010.4 (MGCH-C-107).",
+  "cases": [
+    {
+      "id": "cc-001",
+      "note": "MGCH-C-011.2 /image alone",
+      "input": {
+        "text": "/image",
+        "image_count": 0
+      },
+      "expect": {
+        "sends": false,
+        "notice": {
+          "key": "mgch.command.needs_prompt",
+          "command": "/image"
+        }
+      }
+    },
+    {
+      "id": "cc-002",
+      "note": "/video with only spaces",
+      "input": {
+        "text": "/video   ",
+        "image_count": 0
+      },
+      "expect": {
+        "sends": false,
+        "notice": {
+          "key": "mgch.command.needs_prompt",
+          "command": "/video"
+        }
+      }
+    },
+    {
+      "id": "cc-003",
+      "note": "MGCH-C-011.3 two images",
+      "input": {
+        "text": "/image a fox",
+        "image_count": 2
+      },
+      "expect": {
+        "sends": false,
+        "notice": {
+          "key": "mgch.input.one_image",
+          "command": "/image"
+        }
+      }
+    },
+    {
+      "id": "cc-004",
+      "note": "boundary: one image sends",
+      "input": {
+        "text": "/video a fox",
+        "image_count": 1
+      },
+      "expect": {
+        "sends": true
+      }
+    },
+    {
+      "id": "cc-005",
+      "note": "MGCH-C-010.4 not at the start",
+      "input": {
+        "text": "please /image a fox",
+        "image_count": 0
+      },
+      "expect": {
+        "sends": true
+      }
+    },
+    {
+      "id": "cc-006",
+      "note": "plain text with two images is the model's",
+      "input": {
+        "text": "compare these",
+        "image_count": 2
+      },
+      "expect": {
+        "sends": true
+      }
+    },
+    {
+      "id": "cc-007",
+      "note": "a longer word is not the command",
+      "input": {
+        "text": "/imagine a fox",
+        "image_count": 0
+      },
+      "expect": {
+        "sends": true
+      }
+    }
+  ]
+}

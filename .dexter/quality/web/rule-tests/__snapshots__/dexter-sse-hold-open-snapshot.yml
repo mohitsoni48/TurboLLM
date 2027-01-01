@@ -1,0 +1,14 @@
+id: dexter-sse-hold-open
+snapshots:
+  "app.get('/events', (c) => streamSSE(c, async (stream) => { await stream.writeSSE({ data: 'x' }) }))\n":
+    labels:
+    - source: "streamSSE(c, async (stream) => { await stream.writeSSE({ data: 'x' }) })"
+      style: primary
+      start: 26
+      end: 98
+  "app.get('/events', (c) => streamSSE(c, run, onError))\n":
+    labels:
+    - source: streamSSE(c, run, onError)
+      style: primary
+      start: 26
+      end: 52

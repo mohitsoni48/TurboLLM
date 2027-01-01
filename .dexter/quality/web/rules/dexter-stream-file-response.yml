@@ -1,0 +1,22 @@
+id: dexter-stream-file-response
+language: TypeScript
+severity: error
+message: Serve a file as a stream (createReadStream with start and end for byte ranges), not by reading it whole into the response.
+note: readFile holds the whole file in memory and refuses files over 2 GiB (ERR_FS_FILE_TOO_LARGE); readFileSync also blocks the event loop. Media items reach the 2 GiB cap of MGEN-C-051. RESEARCH.md R-D5.
+files:
+  - "turbollm/src/**/*.ts"
+ignores:
+  - "**/*.test.ts"
+  - "turbollm/src/test-support/**"
+rule:
+  any:
+    - pattern: new Response($$$ARGS)
+    - pattern: $C.body($$$ARGS)
+  has:
+    field: arguments
+    has:
+      any:
+        - pattern: readFileSync($$$READ)
+        - pattern: await readFile($$$READ)
+        - pattern: $FS.readFileSync($$$READ)
+        - pattern: await $FS.readFile($$$READ)

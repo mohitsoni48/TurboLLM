@@ -2,6 +2,7 @@
 // ("conversations", "conversation:<id>", "status", ...), never payloads: a client that hears a key
 // refetches the query it names through the same authenticated routes it already uses, so nothing
 // here can widen what a caller may read. GET /api/v1/events (events-routes.ts) fans these out.
+import { errorText, oncePer, stderrWarn, type WarnLine } from '../observability/warn-line'
 
 /** What a subscriber is handed: the distinct keys emitted during one coalescing window. */
 export type InvalidationListener = (keys: readonly string[]) => void
@@ -11,27 +12,40 @@ export type InvalidationListener = (keys: readonly string[]) => void
  *  once per write, while a change still reaches the page well inside human reaction time. */
 export const COALESCE_WINDOW_MS = 150
 
+/** One subscriber, with the warn line its first failure writes (later failures of the same subscriber are silent,
+ *  ERRS-C-002.3, ERRS-C-109). */
+interface Subscription {
+  listener: InvalidationListener
+  warnFailure: WarnLine
+}
+
 export class EventBus {
-  private readonly listeners = new Set<InvalidationListener>()
+  private readonly subscriptions = new Set<Subscription>()
   private readonly pending = new Set<string>()
   private windowTimer: ReturnType<typeof setTimeout> | null = null
 
-  constructor(private readonly windowMs = COALESCE_WINDOW_MS) {}
+  constructor(
+    private readonly windowMs = COALESCE_WINDOW_MS,
+    private readonly warn: WarnLine = stderrWarn,
+  ) {}
 
   /** Announce that whatever `key` names changed. Free when nobody listens: no page is open. */
   emit(key: string): void {
-    if (this.listeners.size === 0) return
+    if (this.subscriptions.size === 0) return
     this.pending.add(key)
     this.windowTimer ??= this.openWindow()
   }
 
   subscribe(listener: InvalidationListener): () => void {
-    this.listeners.add(listener)
-    return () => { this.listeners.delete(listener) }
+    const subscription: Subscription = { listener, warnFailure: oncePer(this.warn) }
+    this.subscriptions.add(subscription)
+    return () => {
+      this.subscriptions.delete(subscription)
+    }
   }
 
   subscriberCount(): number {
-    return this.listeners.size
+    return this.subscriptions.size
   }
 
   private openWindow(): ReturnType<typeof setTimeout> {
@@ -44,16 +58,17 @@ export class EventBus {
     this.windowTimer = null
     const keys = [...this.pending]
     this.pending.clear()
-    for (const listener of this.listeners) notifySafely(listener, keys)
+    for (const subscription of this.subscriptions) notifySafely(subscription, keys)
   }
 }
 
-/** One page's broken listener must not cost every other page its invalidations. */
-function notifySafely(listener: InvalidationListener, keys: readonly string[]): void {
+/** One page's broken listener must not cost every other page its invalidations. The line gives the window's size,
+ *  never its keys, which can name a conversation. */
+function notifySafely(subscription: Subscription, keys: readonly string[]): void {
   try {
-    listener(keys)
-  } catch {
-    /* the stream behind it ends on its own; the rest still hear this window */
+    subscription.listener(keys)
+  } catch (error) {
+    subscription.warnFailure(`[events] invalidation listener failed (${keys.length} keys): ${errorText(error)}`)
   }
 }
 

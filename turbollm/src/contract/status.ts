@@ -4,6 +4,8 @@
 // every field this file declares (a field it sends that is not declared here fails to compile on its side).
 // Declare nothing here that needs a runtime import: contract.test.ts rejects it.
 
+import type { MediaGenerationStatus } from './media-status'
+
 /** Mirrors the daemon's `FAIL_REASONS` (src/telemetry/core/enums.ts), which is what
  *  `classifyLoadFailure` returns. `screens/onboarding/recovery.ts` checks its runtime
  *  array against this union rather than re-declaring it, so the two cannot drift. */
@@ -23,6 +25,8 @@ export type EngineState =
   | 'running'
   | 'stopping'
   | 'error'
+  /** The model ComfyUI unloaded waits for the GPU to be free before it is loaded again (MGEN-C-036.9). */
+  | 'reload_pending'
 
 export type EngineError = {
   code: string
@@ -69,7 +73,14 @@ export type EngineRuntime = {
   /** How many generations the engine can serve at once (llama.cpp `--parallel N`). Omitted, not defaulted to 1, when the
    *  engine advertises no slot count: "unknown" and "exactly one" are different answers. */
   parallelSlots?: number
+  /** The model unloaded for a render that is to be loaded again, while that reload is pending (MGEN-C-116). */
+  pendingReload?: { modelKey: string; modelName: string }
+  /** The reported failed reload the shell's notice shows (MGEN-C-036.7), for a caller that may load models (SF-7). */
+  reloadFailure?: ReloadFailureView
 }
+
+/** A failed reload as the status and the `engine.reload_failed` event carry it: no path, only the load options. */
+export type ReloadFailureView = { modelKey: string; modelName: string; reason: string }
 
 /** Loaded model from GET /api/v1/status (null when none). */
 export type LoadedModel = {
@@ -224,6 +235,8 @@ export type Status = {
   terminalAvailable?: boolean
   /** ComfyUI GPU coordination state (null when the feature is off / not wired). */
   comfyui?: ComfyRuntime | null
+  /** Media generation's status (MGEN-C-112). Absent from daemons before media generation. */
+  mediaGeneration?: MediaGenerationStatus
   /** Background agent tasks (reviewer + skill distill) — running + recently finished. */
   agentTasks?: AgentTask[]
   /** The loaded Jev model, or null when none is (ADR-434 (i)(1)). Absent from an older

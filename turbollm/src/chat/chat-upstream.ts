@@ -65,6 +65,9 @@ export type ChatUpstreamResult =
 
 const DEFAULT_CTX = 4096
 
+/** How the request log marks a request the turn's Stop ended (owner's answer to CHEF-R18-SF-2, CHEF-C-094.7). */
+const STOPPED_ERROR = { code: 'stopped', message: 'Stopped.' } as const
+
 /** Decide where THIS turn generates.
  *
  *  `requestedModel` is the id the composer sent. Empty/absent — every pre-Turbo-Link
@@ -157,6 +160,8 @@ function shapeForLocalEngine(upstream: ChatUpstream, body: unknown): unknown {
  *
  *  `fetchImpl` exists for tests; production passes nothing.
  *
+ *  A `signal` already aborted sends nothing and logs nothing: the call rejects with its reason, as the fetch would.
+ *
  *  `d` (optional — every existing caller keeps working unchanged if omitted) enables the
  *  developer request log (issue #211 follow-up), captured HERE rather than at each of this
  *  function's callers (chat-routes.ts's main turn loop, its regenerate branch, and its title
@@ -173,6 +178,7 @@ export function callChatUpstream(
   fetchImpl: typeof fetch = fetch,
   d?: Deps,
 ): Promise<Response> {
+  if (signal?.aborted) return Promise.reject(signal.reason)
   body = shapeForLocalEngine(upstream, body)
   const payload = JSON.stringify(body)
   const call = upstream.remote
@@ -228,11 +234,11 @@ export function callChatUpstream(
       }
       const [a, b] = res.body.tee()
       const drain = reqBody?.stream === true
-        ? drainOpenAiSseForLog(b, { captureBody, startedAt }).then((r) => {
+        ? drainOpenAiSseForLog(b, { captureBody, startedAt, signal }).then((r) => {
             d.requestLog!.finalize(logId, {
               status: res.status, promptTokens: r.promptTokens, completionTokens: r.completionTokens,
               promptTps: r.promptTps, genTps: r.genTps, ttftMs: r.ttftMs, finishReason: r.finishReason,
-              durationMs: Date.now() - startedAt,
+              durationMs: Date.now() - startedAt, ...(r.stopped ? { error: STOPPED_ERROR } : {}),
               responseBody: captureBody ? JSON.stringify({ content: r.responseText }) : undefined,
             })
           })
@@ -251,12 +257,14 @@ export function callChatUpstream(
             })
           })
       drain.catch(() => {
-        d.requestLog!.finalize(logId, { status: res.status, error: { code: 'drain_error', message: 'Failed to read the response for the request log.' }, durationMs: Date.now() - startedAt })
+        const error = signal?.aborted ? STOPPED_ERROR : { code: 'drain_error', message: 'Failed to read the response for the request log.' }
+        d.requestLog!.finalize(logId, { status: res.status, error, durationMs: Date.now() - startedAt })
       })
       return new Response(a, { status: res.status, headers: res.headers })
     },
     (e) => {
-      d.requestLog!.finalize(logId, { status: null, error: { code: 'engine_unreachable', message: (e as Error)?.message || 'Engine unreachable.' }, durationMs: Date.now() - startedAt })
+      const error = signal?.aborted ? STOPPED_ERROR : { code: 'engine_unreachable', message: (e as Error)?.message || 'Engine unreachable.' }
+      d.requestLog!.finalize(logId, { status: null, error, durationMs: Date.now() - startedAt })
       throw e
     },
   )

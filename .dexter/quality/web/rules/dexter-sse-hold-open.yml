@@ -1,0 +1,16 @@
+id: dexter-sse-hold-open
+language: TypeScript
+severity: error
+message: Wrap the streamSSE callback in holdOpen(c, ...) so that revoking the credential that admitted the request ends the stream.
+note: auth.ts holdOpen registers the stream with endStaleStreams; an unwrapped stream outlives a revoked key or a closed tunnel. RESEARCH.md R-D1.
+files:
+  - "turbollm/src/**/*.ts"
+ignores:
+  - "**/*.test.ts"
+rule:
+  pattern: streamSSE($$$ARGS)
+  not:
+    has:
+      field: arguments
+      has:
+        pattern: holdOpen($$$HELD)

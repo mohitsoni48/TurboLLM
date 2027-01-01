@@ -21,10 +21,14 @@ process.env.TURBOLLM_TELEMETRY = 'off' // a telemetryLevel change would otherwis
 const GOLDEN = join(import.meta.dirname, 'fixtures', 'settings-golden.json')
 const WRITE = process.env.TURBOLLM_SETTINGS_GOLDEN === 'write'
 /** Top-level payload keys added after the recording. */
-const NEW_KEYS = ['downloadConcurrency', 'engineLoadStallSeconds', 'pdfReading', 'speechToText', 'defaultSkillIds']
+const NEW_KEYS = ['downloadConcurrency', 'engineLoadStallSeconds', 'pdfReading', 'speechToText', 'defaultSkillIds', 'mediaGeneration']
 /** Top-level config blocks added after the recording: the config a PATCH leaves is hashed without them, as the
- *  payload is compared without NEW_KEYS. Their own rules are their own tests' (settings-speech-to-text.test.ts). */
-const NEW_CONFIG_KEYS = ['speechToText', 'defaultSkillIds']
+ *  payload is compared without NEW_KEYS. Their own rules are their own tests' (settings-speech-to-text.test.ts; media
+ *  generation's MGEN-C-001 / MGEN-C-032 tests). */
+const NEW_CONFIG_KEYS = ['speechToText', 'defaultSkillIds', 'mediaGeneration']
+/** `comfyui` keys added after the recording (media generation's start fields, MGEN-C-003.7), dropped from the payload
+ *  and from the config hash alike. Their own rules are their own tests' (MGEN-C-003.7, MGEN-C-003.8). */
+const NEW_COMFYUI_KEYS = ['startCommand', 'workingFolder']
 /** `experimental` flags added after the recording, dropped from the payload and from the config hash alike. */
 const NEW_EXPERIMENTAL = ['sandbox']
 /** `search` payload keys added after the recording. Keenable's own rules are its own tests' (search-providers.test.ts,
@@ -80,11 +84,12 @@ function withoutNewKeys(payload: Record<string, unknown>): Record<string, unknow
   if ('experimental' in kept) kept.experimental = withoutNewExperimental(kept.experimental)
   if ('search' in kept) kept.search = without(kept.search, NEW_SEARCH_KEYS)
   if ('code' in kept) kept.code = without(kept.code, NEW_CODE_KEYS)
+  if ('comfyui' in kept) kept.comfyui = without(kept.comfyui, NEW_COMFYUI_KEYS)
   return kept
 }
 
 function configAsRecorded(c: Config): unknown {
-  return { ...c, daemon: { ...c.daemon, experimental: withoutNewExperimental(c.daemon.experimental) }, code: without(c.code, NEW_CODE_KEYS) }
+  return { ...c, daemon: { ...c.daemon, experimental: withoutNewExperimental(c.daemon.experimental) }, code: without(c.code, NEW_CODE_KEYS), comfyui: without(c.comfyui, NEW_COMFYUI_KEYS) }
 }
 
 // ── configs the GET payload is pinned over ──
@@ -100,7 +105,7 @@ function richConfig(): Config {
   c.vramHeadroomMb = 0
   c.telemetry.level = 'anon'
   c.modelDefaults = { ...c.modelDefaults, ctx: 32768, ngl: 40, kvTypeK: 'q8_0', kvTypeV: 'q8_0' }
-  c.comfyui = { enabled: true, gatePath: '/comfy/custom_nodes/gate', url: 'http://127.0.0.1:8188', reverseGate: true, cachePersist: false }
+  c.comfyui = { enabled: true, gatePath: '/comfy/custom_nodes/gate', url: 'http://127.0.0.1:8188', reverseGate: true, cachePersist: false, startCommand: '', workingFolder: '' }
   c.gateway = { autoSwap: false, keepN: 3, maxBodyMb: 64 }
   c.requestLog = { enabled: false, captureBodies: true, maxEntries: 900 }
   c.retention = { enabled: false, apiUsageRawDays: 365, routineRunsKept: 50 }

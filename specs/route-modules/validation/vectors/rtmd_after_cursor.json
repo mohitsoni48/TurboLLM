@@ -1,0 +1,139 @@
+{
+ "function": "rtmd_after_cursor",
+ "description": "The External Chat API run stream's after cursor as on the base commit (RTMD-C-010): exclusive, integer only, not past the last frame, within the replay buffer.",
+ "cases": [
+  {
+   "id": "ac-001",
+   "note": "RTMD-C-010 absent after replays from the first frame",
+   "input": {
+    "after": null,
+    "lastSeq": 5,
+    "oldestRetained": 1
+   },
+   "expect": {
+    "status": 200,
+    "firstFrameId": 1
+   }
+  },
+  {
+   "id": "ac-002",
+   "note": "after is exclusive",
+   "input": {
+    "after": "2",
+    "lastSeq": 5,
+    "oldestRetained": 1
+   },
+   "expect": {
+    "status": 200,
+    "firstFrameId": 3
+   }
+  },
+  {
+   "id": "ac-003",
+   "note": "RTMD-C-010.2 after=abc",
+   "input": {
+    "after": "abc",
+    "lastSeq": 5,
+    "oldestRetained": 1
+   },
+   "expect": {
+    "status": 400,
+    "code": "invalid_input",
+    "param": "after"
+   }
+  },
+  {
+   "id": "ac-004",
+   "note": "RTMD-C-010.2 after=1.5",
+   "input": {
+    "after": "1.5",
+    "lastSeq": 5,
+    "oldestRetained": 1
+   },
+   "expect": {
+    "status": 400,
+    "code": "invalid_input",
+    "param": "after"
+   }
+  },
+  {
+   "id": "ac-005",
+   "note": "RTMD-C-010.2 after past the last frame",
+   "input": {
+    "after": "6",
+    "lastSeq": 5,
+    "oldestRetained": 1
+   },
+   "expect": {
+    "status": 400,
+    "code": "invalid_input",
+    "param": "after"
+   }
+  },
+  {
+   "id": "ac-006",
+   "note": "boundary: after at the last frame follows without replay",
+   "input": {
+    "after": "5",
+    "lastSeq": 5,
+    "oldestRetained": 1
+   },
+   "expect": {
+    "status": 200,
+    "firstFrameId": null
+   }
+  },
+  {
+   "id": "ac-007",
+   "note": "RTMD-C-010.3 a cursor older than the buffer",
+   "input": {
+    "after": "1",
+    "lastSeq": 500,
+    "oldestRetained": 245
+   },
+   "expect": {
+    "status": 409,
+    "code": "replay_window_exceeded"
+   }
+  },
+  {
+   "id": "ac-008",
+   "note": "boundary: the oldest retained frame is still replayable",
+   "input": {
+    "after": "244",
+    "lastSeq": 500,
+    "oldestRetained": 245
+   },
+   "expect": {
+    "status": 200,
+    "firstFrameId": 245
+   }
+  },
+  {
+   "id": "ac-009",
+   "note": "RTMD-C-010.3 absent after once the first frame has aged out",
+   "input": {
+    "after": null,
+    "lastSeq": 500,
+    "oldestRetained": 245
+   },
+   "expect": {
+    "status": 409,
+    "code": "replay_window_exceeded"
+   }
+  },
+  {
+   "id": "ac-010",
+   "note": "after=0 on a run with no frame yet follows",
+   "input": {
+    "after": "0",
+    "lastSeq": 0,
+    "oldestRetained": 1
+   },
+   "expect": {
+    "status": 200,
+    "firstFrameId": null
+   }
+  }
+ ]
+}

@@ -1,0 +1,23 @@
+{
+  "generator": "tools/reference/mgwf_golden.py",
+  "generator_sha256": "12cc63ed7e71f5f308c67bd8b1d1efc033176ad71b56d75f950b7f9878b88d20",
+  "card_view_sha256": "5b2a6a2f72fbfaf2d95ba4224cc5dc530f0eb6383e60a984953fe436f576a963",
+  "fixtures": {
+    "cards-all-ready.json": "527115092d03bc295430ce61380ca67260d83b0b7616a3c55278d9d6e10d5953",
+    "cards-mixed.json": "44726bfd09d6f5b3b34b4f523b4950913dc15b27471c0e0138171ede14c8ceb5"
+  },
+  "outputs": {
+    "all-ready-1440-dark.layout.json": "9d85a2f59800088cf973546f05becba9e7b9996d932f9d5efa03100463f077f7",
+    "all-ready-1440-light.layout.json": "498bd6b6b294ef0654e2470ec4a4858f795f79bdd39fc6f5cf0d39f92e87343a",
+    "all-ready-390-dark.layout.json": "a190b432b97d57f5f756645d31c4f757335b128b3633138ff769248e568c32c3",
+    "all-ready-390-light.layout.json": "637534b7097a5ee0e6c17cda4f6775a76f436e50c31d3a5aca9204d65bff3265",
+    "all-ready-820-dark.layout.json": "bf19c408d77a61b01c1474e0bc57869da77b0b20eb05344f4780845cec0fe6f2",
+    "all-ready-820-light.layout.json": "174356b1baa69802a3df717dca751f014b6202dce5e18cf6f7a183063286d891",
+    "mixed-1440-dark.layout.json": "df449700474f42e9b858751ed82af21c4d3eee3ef4b9e6678c67abc31079042e",
+    "mixed-1440-light.layout.json": "417034248aa5892382ceef2c69556e5ccd3e077cb6aa0539873c8b78b0b39ad6",
+    "mixed-390-dark.layout.json": "019813549ef2289dfb7c2469ee6ed5a6e1cf6222965d3fa241dc6857aaa8ef17",
+    "mixed-390-light.layout.json": "ed53ea1946e4175f21963a22e3033db82cbe24cbe71d062e0ddcee0253b9f09e",
+    "mixed-820-dark.layout.json": "2e7054b646d3ee5675ef8bfc409cdd2bdafefb2a40535436c376e3829ab2f6a1",
+    "mixed-820-light.layout.json": "236afa80f23152aa271825fa5702e36bf34c94de44e3af82541bd483df436b61"
+  }
+}

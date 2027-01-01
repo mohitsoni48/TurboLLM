@@ -1,0 +1,18 @@
+{
+  "description": "Test IDs the nsfw-blur flows select by. Owned by this sub-feature's validation; the web UI (desktop, remote browser and the Android app view) exposes each as a stable test hook. The blur wrapper this sub-feature draws around an item carries one mgnb.surface.* ID per place it appears (chat result card, gallery tile, gallery viewer, composer input thumbnail, progress card preview), with the media ID or job ID as its item attribute; the overlay, reveal, hide and play IDs are scoped to one wrapper with within:. mgen.settings.section is the parent's Settings > Media generation section, used here as a scope only.",
+  "ids": [
+    "mgen.settings.section",
+    "mgnb.settings.blur",
+    "mgnb.settings.blur_help",
+    "mgnb.settings.classifier_state",
+    "mgnb.surface.card",
+    "mgnb.surface.tile",
+    "mgnb.surface.viewer",
+    "mgnb.surface.composer_input",
+    "mgnb.surface.preview",
+    "mgnb.overlay.label",
+    "mgnb.action.reveal",
+    "mgnb.action.hide",
+    "mgnb.video.play"
+  ]
+}

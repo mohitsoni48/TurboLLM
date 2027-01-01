@@ -1,0 +1,13 @@
+{
+  "function": "mgen_shares_gpu_default",
+  "description": "Default of the setting string:mgen.settings.shares_gpu: on when the ComfyUI address is on this machine, off otherwise, never for forwarding. Proves MGEN-C-032.3 (MGEN-C-104).",
+  "cases": [
+    {"id": "sg-001", "note": "MGEN-C-032.3 127.0.0.1", "input": {"backend": "comfyui", "address": "http://127.0.0.1:8188"}, "expect": {"shares_gpu": true}},
+    {"id": "sg-002", "note": "localhost", "input": {"backend": "comfyui", "address": "http://localhost:8188"}, "expect": {"shares_gpu": true}},
+    {"id": "sg-003", "note": "IPv6 loopback", "input": {"backend": "comfyui", "address": "http://[::1]:8188"}, "expect": {"shares_gpu": true}},
+    {"id": "sg-004", "note": "MGEN-C-032.3 another machine", "input": {"backend": "comfyui", "address": "http://192.168.1.40:8188", "this_machine": ["192.168.1.10"]}, "expect": {"shares_gpu": false}},
+    {"id": "sg-005", "note": "this machine's own LAN address", "input": {"backend": "comfyui", "address": "http://192.168.1.10:8188", "this_machine": ["192.168.1.10"]}, "expect": {"shares_gpu": true}},
+    {"id": "sg-006", "note": "host name of another machine", "input": {"backend": "comfyui", "address": "http://gpu-box.local:8188", "this_machine": ["192.168.1.10"]}, "expect": {"shares_gpu": false}},
+    {"id": "sg-007", "note": "forwarding never shares", "input": {"backend": "forward", "address": "http://127.0.0.1:8188"}, "expect": {"shares_gpu": false}}
+  ]
+}

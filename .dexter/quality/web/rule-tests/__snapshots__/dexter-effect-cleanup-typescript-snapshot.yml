@@ -1,0 +1,162 @@
+id: dexter-effect-cleanup-typescript
+snapshots:
+  "React.useLayoutEffect(function () {\n  observer.observe(node)\n}, [node])\n":
+    labels:
+    - source: |-
+        React.useLayoutEffect(function () {
+          observer.observe(node)
+        }, [node])
+      style: primary
+      start: 0
+      end: 71
+    - source: observer.observe(node)
+      style: secondary
+      start: 38
+      end: 60
+    - source: |-
+        {
+          observer.observe(node)
+        }
+      style: secondary
+      start: 34
+      end: 62
+    - source: |-
+        function () {
+          observer.observe(node)
+        }
+      style: secondary
+      start: 22
+      end: 62
+    - source: |-
+        function () {
+          observer.observe(node)
+        }
+      style: secondary
+      start: 22
+      end: 62
+    - source: React.useLayoutEffect
+      style: secondary
+      start: 0
+      end: 21
+  "useEffect(() => {\n  const source = new EventSource('/api/v1/events')\n  source.onmessage = onMessage\n}, [])\n":
+    labels:
+    - source: |-
+        useEffect(() => {
+          const source = new EventSource('/api/v1/events')
+          source.onmessage = onMessage
+        }, [])
+      style: primary
+      start: 0
+      end: 106
+    - source: new EventSource('/api/v1/events')
+      style: secondary
+      start: 35
+      end: 68
+    - source: |-
+        {
+          const source = new EventSource('/api/v1/events')
+          source.onmessage = onMessage
+        }
+      style: secondary
+      start: 16
+      end: 101
+    - source: |-
+        () => {
+          const source = new EventSource('/api/v1/events')
+          source.onmessage = onMessage
+        }
+      style: secondary
+      start: 10
+      end: 101
+    - source: |-
+        () => {
+          const source = new EventSource('/api/v1/events')
+          source.onmessage = onMessage
+        }
+      style: secondary
+      start: 10
+      end: 101
+    - source: useEffect
+      style: secondary
+      start: 0
+      end: 9
+  "useEffect(() => {\n  if (!enabled) return\n  const id = setInterval(tick, 1000)\n}, [enabled])\n":
+    labels:
+    - source: |-
+        useEffect(() => {
+          if (!enabled) return
+          const id = setInterval(tick, 1000)
+        }, [enabled])
+      style: primary
+      start: 0
+      end: 91
+    - source: setInterval(tick, 1000)
+      style: secondary
+      start: 54
+      end: 77
+    - source: |-
+        {
+          if (!enabled) return
+          const id = setInterval(tick, 1000)
+        }
+      style: secondary
+      start: 16
+      end: 79
+    - source: |-
+        () => {
+          if (!enabled) return
+          const id = setInterval(tick, 1000)
+        }
+      style: secondary
+      start: 10
+      end: 79
+    - source: |-
+        () => {
+          if (!enabled) return
+          const id = setInterval(tick, 1000)
+        }
+      style: secondary
+      start: 10
+      end: 79
+    - source: useEffect
+      style: secondary
+      start: 0
+      end: 9
+  "useEffect(() => {\n  window.addEventListener('online', onOnline)\n}, [onOnline])\n":
+    labels:
+    - source: |-
+        useEffect(() => {
+          window.addEventListener('online', onOnline)
+        }, [onOnline])
+      style: primary
+      start: 0
+      end: 78
+    - source: window.addEventListener('online', onOnline)
+      style: secondary
+      start: 20
+      end: 63
+    - source: |-
+        {
+          window.addEventListener('online', onOnline)
+        }
+      style: secondary
+      start: 16
+      end: 65
+    - source: |-
+        () => {
+          window.addEventListener('online', onOnline)
+        }
+      style: secondary
+      start: 10
+      end: 65
+    - source: |-
+        () => {
+          window.addEventListener('online', onOnline)
+        }
+      style: secondary
+      start: 10
+      end: 65
+    - source: useEffect
+      style: secondary
+      start: 0
+      end: 9

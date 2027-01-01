@@ -1,0 +1,209 @@
+{
+ "function": "rtmd_body_read",
+ "description": "How a route in scope reads its body (RTMD-C-106): value, empty ({} as today), malformed, or too large for the send route's capped reader. Proves the reading behind RTMD-C-005.3, RTMD-C-011.1 to RTMD-C-011.6; the flows send each body shape to the real routes. Byte lengths here use a small cap; the flows use value:rtmd.send_body_max_bytes.",
+ "cases": [
+  {
+   "id": "br-001",
+   "note": "RTMD-C-011.6 no body: read as {} as today",
+   "input": {
+    "body": null,
+    "declaredLength": null,
+    "cap": null
+   },
+   "expect": {
+    "reading": "empty",
+    "value": {}
+   }
+  },
+  {
+   "id": "br-002",
+   "note": "Terms zero-length body is not malformed",
+   "input": {
+    "body": "",
+    "declaredLength": 0,
+    "cap": null
+   },
+   "expect": {
+    "reading": "empty",
+    "value": {}
+   }
+  },
+  {
+   "id": "br-003",
+   "note": "an object body is read",
+   "input": {
+    "body": "{\"conversationId\":\"c1\"}",
+    "declaredLength": 23,
+    "cap": null
+   },
+   "expect": {
+    "reading": "value",
+    "value": {
+     "conversationId": "c1"
+    }
+   }
+  },
+  {
+   "id": "br-004",
+   "note": "RTMD-C-011.1 a truncated object is malformed",
+   "input": {
+    "body": "{\"content\":",
+    "declaredLength": 11,
+    "cap": null
+   },
+   "expect": {
+    "reading": "malformed"
+   }
+  },
+  {
+   "id": "br-005",
+   "note": "RTMD-C-011 plain text is malformed",
+   "input": {
+    "body": "hello",
+    "declaredLength": 5,
+    "cap": null
+   },
+   "expect": {
+    "reading": "malformed"
+   }
+  },
+  {
+   "id": "br-006",
+   "note": "Terms boundary: whitespace only is one or more bytes that do not parse, so malformed",
+   "input": {
+    "body": "   ",
+    "declaredLength": 3,
+    "cap": null
+   },
+   "expect": {
+    "reading": "malformed"
+   }
+  },
+  {
+   "id": "br-007",
+   "note": "NaN is not JSON",
+   "input": {
+    "body": "{\"a\":NaN}",
+    "declaredLength": 9,
+    "cap": null
+   },
+   "expect": {
+    "reading": "malformed"
+   }
+  },
+  {
+   "id": "br-008",
+   "note": "trailing text after a value is malformed",
+   "input": {
+    "body": "{} x",
+    "declaredLength": 4,
+    "cap": null
+   },
+   "expect": {
+    "reading": "malformed"
+   }
+  },
+  {
+   "id": "br-009",
+   "note": "null parses: read as a value, its answer is not pinned (Owner questions)",
+   "input": {
+    "body": "null",
+    "declaredLength": 4,
+    "cap": null
+   },
+   "expect": {
+    "reading": "value",
+    "value": null
+   }
+  },
+  {
+   "id": "br-010",
+   "note": "an array parses: read as a value, its answer is not pinned (Owner questions)",
+   "input": {
+    "body": "[]",
+    "declaredLength": 2,
+    "cap": null
+   },
+   "expect": {
+    "reading": "value",
+    "value": []
+   }
+  },
+  {
+   "id": "br-011",
+   "note": "RTMD-C-005.3 declared length over the cap: too large, never read",
+   "input": {
+    "body": "{\"content\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}",
+    "declaredLength": 101,
+    "cap": 100
+   },
+   "expect": {
+    "reading": "too_large"
+   }
+  },
+  {
+   "id": "br-012",
+   "note": "RTMD-C-005.3 boundary: a declared length equal to the cap is read",
+   "input": {
+    "body": "{\"content\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}",
+    "declaredLength": 100,
+    "cap": 100
+   },
+   "expect": {
+    "reading": "value",
+    "value": {
+     "content": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+   }
+  },
+  {
+   "id": "br-013",
+   "note": "RTMD-C-005.3 a chunked body one byte past the cap is cut off",
+   "input": {
+    "body": "{\"content\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}",
+    "declaredLength": null,
+    "cap": 100
+   },
+   "expect": {
+    "reading": "too_large"
+   }
+  },
+  {
+   "id": "br-014",
+   "note": "RTMD-C-011.1 a chunked malformed body within the cap is malformed",
+   "input": {
+    "body": "{\"content\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "declaredLength": null,
+    "cap": 100
+   },
+   "expect": {
+    "reading": "malformed"
+   }
+  },
+  {
+   "id": "br-015",
+   "note": "RTMD-C-011 the body cap keeps its place before the malformed answer",
+   "input": {
+    "body": "{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{",
+    "declaredLength": 101,
+    "cap": 100
+   },
+   "expect": {
+    "reading": "too_large"
+   }
+  },
+  {
+   "id": "br-016",
+   "note": "RTMD-C-011.6 the capped reader reads no body as {}",
+   "input": {
+    "body": null,
+    "declaredLength": null,
+    "cap": 100
+   },
+   "expect": {
+    "reading": "empty",
+    "value": {}
+   }
+  }
+ ]
+}

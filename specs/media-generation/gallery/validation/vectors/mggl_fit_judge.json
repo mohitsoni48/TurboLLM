@@ -1,0 +1,267 @@
+{
+  "function": "mggl_fit_judge",
+  "description": "Judges a measured tile or viewer: the item drawn whole inside its area, its aspect ratio within 1 px, and in the viewer no bar wider than value:mggl.viewer.max_bar_px (8). Proves MGGL-C-065.1, MGGL-C-065.2, MGGL-C-067.1 to MGGL-C-067.3 (MGGL-C-111).",
+  "cases": [
+    {
+      "id": "fj-001",
+      "note": "MGGL-C-067.1 a 1024 square drawn 760 by 760 in a 764 by 764 media area passes",
+      "input": {
+        "surface": "viewer",
+        "area": {
+          "x": 340,
+          "y": 70,
+          "width": 764,
+          "height": 764
+        },
+        "drawn": {
+          "x": 342,
+          "y": 72,
+          "width": 760,
+          "height": 760
+        },
+        "item": {
+          "width": 1024,
+          "height": 1024
+        }
+      },
+      "expect": {
+        "whole": true,
+        "undistorted": true,
+        "largest_bar": 2,
+        "passes": true
+      }
+    },
+    {
+      "id": "fj-002",
+      "note": "the reported defect: the same square in a 1280 by 760 black area fails",
+      "input": {
+        "surface": "viewer",
+        "area": {
+          "x": 80,
+          "y": 70,
+          "width": 1280,
+          "height": 760
+        },
+        "drawn": {
+          "x": 340,
+          "y": 70,
+          "width": 760,
+          "height": 760
+        },
+        "item": {
+          "width": 1024,
+          "height": 1024
+        }
+      },
+      "expect": {
+        "whole": true,
+        "undistorted": true,
+        "largest_bar": 260,
+        "passes": false
+      }
+    },
+    {
+      "id": "fj-003",
+      "note": "boundary: bars of exactly 8 px pass",
+      "input": {
+        "surface": "viewer",
+        "area": {
+          "x": 0,
+          "y": 0,
+          "width": 776,
+          "height": 776
+        },
+        "drawn": {
+          "x": 8,
+          "y": 8,
+          "width": 760,
+          "height": 760
+        },
+        "item": {
+          "width": 1024,
+          "height": 1024
+        }
+      },
+      "expect": {
+        "whole": true,
+        "undistorted": true,
+        "largest_bar": 8,
+        "passes": true
+      }
+    },
+    {
+      "id": "fj-004",
+      "note": "boundary: a 9 px bar fails",
+      "input": {
+        "surface": "viewer",
+        "area": {
+          "x": 0,
+          "y": 0,
+          "width": 778,
+          "height": 760
+        },
+        "drawn": {
+          "x": 9,
+          "y": 0,
+          "width": 760,
+          "height": 760
+        },
+        "item": {
+          "width": 1024,
+          "height": 1024
+        }
+      },
+      "expect": {
+        "whole": true,
+        "undistorted": true,
+        "largest_bar": 9,
+        "passes": false
+      }
+    },
+    {
+      "id": "fj-005",
+      "note": "MGGL-C-067.2 a 1280 by 720 video drawn 1120 by 630",
+      "input": {
+        "surface": "viewer",
+        "area": {
+          "x": 160,
+          "y": 135,
+          "width": 1120,
+          "height": 630
+        },
+        "drawn": {
+          "x": 160,
+          "y": 135,
+          "width": 1120,
+          "height": 630
+        },
+        "item": {
+          "width": 1280,
+          "height": 720
+        }
+      },
+      "expect": {
+        "whole": true,
+        "undistorted": true,
+        "largest_bar": 0,
+        "passes": true
+      }
+    },
+    {
+      "id": "fj-006",
+      "note": "MGGL-C-065.2 a 2048 by 1024 tile picture centred in a square area passes",
+      "input": {
+        "surface": "tile",
+        "area": {
+          "x": 0,
+          "y": 0,
+          "width": 240,
+          "height": 240
+        },
+        "drawn": {
+          "x": 0,
+          "y": 60,
+          "width": 240,
+          "height": 120
+        },
+        "item": {
+          "width": 2048,
+          "height": 1024
+        }
+      },
+      "expect": {
+        "whole": true,
+        "undistorted": true,
+        "largest_bar": 60,
+        "passes": true
+      }
+    },
+    {
+      "id": "fj-007",
+      "note": "the old cropped tile: a 2048 by 1024 picture covering the area overflows it",
+      "input": {
+        "surface": "tile",
+        "area": {
+          "x": 0,
+          "y": 0,
+          "width": 240,
+          "height": 240
+        },
+        "drawn": {
+          "x": -120,
+          "y": 0,
+          "width": 480,
+          "height": 240
+        },
+        "item": {
+          "width": 2048,
+          "height": 1024
+        }
+      },
+      "expect": {
+        "whole": false,
+        "undistorted": true,
+        "largest_bar": 0,
+        "passes": false
+      }
+    },
+    {
+      "id": "fj-008",
+      "note": "a stretched tile: drawn 240 by 240 for a 2 to 1 item",
+      "input": {
+        "surface": "tile",
+        "area": {
+          "x": 0,
+          "y": 0,
+          "width": 240,
+          "height": 240
+        },
+        "drawn": {
+          "x": 0,
+          "y": 0,
+          "width": 240,
+          "height": 240
+        },
+        "item": {
+          "width": 2048,
+          "height": 1024
+        }
+      },
+      "expect": {
+        "whole": true,
+        "undistorted": false,
+        "largest_bar": 0,
+        "passes": false
+      }
+    },
+    {
+      "id": "fj-009",
+      "note": "MGGL-C-067.3 a narrow window: a 768 by 1344 image drawn 300 by 525 passes",
+      "input": {
+        "surface": "viewer",
+        "area": {
+          "x": 45,
+          "y": 60,
+          "width": 300,
+          "height": 526
+        },
+        "drawn": {
+          "x": 45,
+          "y": 60,
+          "width": 300,
+          "height": 525
+        },
+        "item": {
+          "width": 768,
+          "height": 1344
+        }
+      },
+      "expect": {
+        "whole": true,
+        "undistorted": true,
+        "largest_bar": 1,
+        "passes": true
+      }
+    }
+  ]
+}

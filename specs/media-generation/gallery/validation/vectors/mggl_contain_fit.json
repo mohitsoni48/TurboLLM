@@ -1,0 +1,138 @@
+{
+  "function": "mggl_contain_fit",
+  "description": "A tile's picture area has one fixed shape; the thumbnail is scaled to fit inside it and centred, never cropped or stretched. The 240 by 240 and 240 by 180 areas are examples; flows use the measured area. Proves MGGL-C-065.1, MGGL-C-065.2 (MGGL-C-111).",
+  "cases": [
+    {
+      "id": "cf-001",
+      "note": "MGGL-C-065.1 a 1024 by 1024 image fills a square area exactly",
+      "input": {
+        "area": {
+          "width": 240,
+          "height": 240
+        },
+        "item": {
+          "width": 1024,
+          "height": 1024
+        }
+      },
+      "expect": {
+        "drawn": {
+          "x": 0,
+          "y": 0,
+          "width": 240,
+          "height": 240
+        }
+      }
+    },
+    {
+      "id": "cf-002",
+      "note": "MGGL-C-065.2 a 2048 by 1024 image: full width, centred vertically",
+      "input": {
+        "area": {
+          "width": 240,
+          "height": 240
+        },
+        "item": {
+          "width": 2048,
+          "height": 1024
+        }
+      },
+      "expect": {
+        "drawn": {
+          "x": 0,
+          "y": 60,
+          "width": 240,
+          "height": 120
+        }
+      }
+    },
+    {
+      "id": "cf-003",
+      "note": "MGGL-C-065.2 a 768 by 1344 image: full height, centred horizontally",
+      "input": {
+        "area": {
+          "width": 240,
+          "height": 240
+        },
+        "item": {
+          "width": 768,
+          "height": 1344
+        }
+      },
+      "expect": {
+        "drawn": {
+          "x": 51.43,
+          "y": 0,
+          "width": 137.14,
+          "height": 240
+        }
+      }
+    },
+    {
+      "id": "cf-004",
+      "note": "MGGL-C-065.2 a 1280 by 720 video frame",
+      "input": {
+        "area": {
+          "width": 240,
+          "height": 240
+        },
+        "item": {
+          "width": 1280,
+          "height": 720
+        }
+      },
+      "expect": {
+        "drawn": {
+          "x": 0,
+          "y": 52.5,
+          "width": 240,
+          "height": 135
+        }
+      }
+    },
+    {
+      "id": "cf-005",
+      "note": "a 4 to 3 area: a square image is centred with side bars",
+      "input": {
+        "area": {
+          "width": 240,
+          "height": 180
+        },
+        "item": {
+          "width": 1024,
+          "height": 1024
+        }
+      },
+      "expect": {
+        "drawn": {
+          "x": 30,
+          "y": 0,
+          "width": 180,
+          "height": 180
+        }
+      }
+    },
+    {
+      "id": "cf-006",
+      "note": "boundary: a thumbnail smaller than the area is scaled up to fit, not left small",
+      "input": {
+        "area": {
+          "width": 240,
+          "height": 240
+        },
+        "item": {
+          "width": 64,
+          "height": 32
+        }
+      },
+      "expect": {
+        "drawn": {
+          "x": 0,
+          "y": 60,
+          "width": 240,
+          "height": 120
+        }
+      }
+    }
+  ]
+}

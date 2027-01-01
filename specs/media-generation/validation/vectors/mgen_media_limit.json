@@ -1,0 +1,78 @@
+{
+  "function": "mgen_media_limit",
+  "description": "One per-file limit, value:mgen.media.max_bytes (2 GiB), for backend outputs and registered files alike. Proves MGEN-C-051.2, MGEN-C-055.2, MGEN-C-055.3 (MGEN-C-113).",
+  "cases": [
+    {
+      "id": "ml-001",
+      "note": "MGEN-C-055.3 backend output of exactly the limit is accepted",
+      "input": {
+        "purpose": "output",
+        "bytes": 2147483648
+      },
+      "expect": {
+        "accepted": true,
+        "failure": null
+      }
+    },
+    {
+      "id": "ml-002",
+      "note": "MGEN-C-051.2 backend output one byte over",
+      "input": {
+        "purpose": "output",
+        "bytes": 2147483649
+      },
+      "expect": {
+        "accepted": false,
+        "failure": "output_too_large"
+      }
+    },
+    {
+      "id": "ml-003",
+      "note": "MGEN-C-055.3 registered video of exactly the limit is accepted",
+      "input": {
+        "purpose": "register",
+        "bytes": 2147483648
+      },
+      "expect": {
+        "accepted": true,
+        "failure": null
+      }
+    },
+    {
+      "id": "ml-004",
+      "note": "MGEN-C-055.2 registered file one byte over is refused",
+      "input": {
+        "purpose": "register",
+        "bytes": 2147483649
+      },
+      "expect": {
+        "accepted": false,
+        "failure": "refused"
+      }
+    },
+    {
+      "id": "ml-005",
+      "note": "the 25 MiB input image limit does not apply to registered files",
+      "input": {
+        "purpose": "register",
+        "bytes": 26214401
+      },
+      "expect": {
+        "accepted": true,
+        "failure": null
+      }
+    },
+    {
+      "id": "ml-006",
+      "note": "the 25 MiB input image limit does not apply to backend outputs",
+      "input": {
+        "purpose": "output",
+        "bytes": 26214401
+      },
+      "expect": {
+        "accepted": true,
+        "failure": null
+      }
+    }
+  ]
+}

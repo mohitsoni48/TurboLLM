@@ -1,0 +1,3 @@
+{
+  "requirement_pattern": "^[A-Z][A-Z0-9]*-[CAIWD]-\\d{3}$"
+}

@@ -70,15 +70,18 @@ describe('WorkspaceModeTabs', () => {
     expect(within(group).queryByText('Text classification')).toBeNull()
   })
 
-  // Measured live at the 224px sidebar: equal thirds clipped "Routines" to "Rout"; sizing each segment to its content
-  // (with tighter padding) fits all three labels.
-  it('sizes each segment to its label, so Routines is not clipped in the narrow sidebar', () => {
+  // MGGL-W-001.7 (media-generation/gallery revision 26): the work segments and Media take equal shares of one row; a
+  // label that does not fit its share turns every segment to its icon (MGGL-C-111), so no label is clipped. The
+  // widths themselves are measured in a real browser (e2e/mggl/mggl-sidebar.e2e.ts).
+  it('MGGL-W-001.7 gives Chat, Code, Routines and Media equal shares of one row', () => {
     renderTabs()
     const group = modeGroup()
-    for (const label of ['Chat', 'Code', 'Routines']) {
-      const segment = within(group).getByText(label).closest('a, span[aria-current]')
-      expect(segment).toHaveClass('flex-auto', 'px-1.5', 'gap-1')
-      expect(segment).not.toHaveClass('flex-1')
+    const segments = ['Chat', 'Code', 'Routines', 'Media'].map((label) => within(group).getByText(label).closest('a, span[aria-current]'))
+    const rows = new Set(segments.map((segment) => segment?.parentElement))
+    expect(rows.size).toBe(1)
+    for (const segment of segments) {
+      expect(segment).toHaveClass('flex-1', 'basis-0', 'min-w-0')
+      expect(segment).not.toHaveClass('flex-auto')
     }
   })
 

@@ -4,7 +4,7 @@
 // chat_template_kwargs), which `serve` never reads, so the user's choice never reached the model and the bundle's
 // template default always decided. This is the one step every outbound path runs for a LiteRT-LM engine
 // (compat.ts shapeForEngine), after the body is otherwise complete. No heavy imports: compat.ts loads it.
-import { estimateTokens, REPLY_HEADROOM } from '../ext/context-limit'
+import { estimateRequestTokens, estimateToolTokens, REPLY_HEADROOM } from '../ext/context-limit'
 import type { LitertlmSampler } from '../models/litertlm'
 import type { Sampling } from '../models/profile'
 
@@ -256,23 +256,6 @@ export const LITERT_LM_NO_TOOL_CALLING_NOTE =
 export const LITERT_LM_RESEARCH_NOTE =
   'This model decides for itself whether to search: LiteRT-LM cannot force the Research persona\'s web searches.'
 
-/** The text of a message as the template renders it, for a size estimate: text parts only (an image is the
- *  encoder's, sized apart), the calls an assistant message made, and its past reasoning (reasoning_content, which a
- *  template may show: counted, so the estimate does not fall short). */
-function messageText(m: { role: string; content?: unknown; tool_calls?: unknown; reasoning_content?: unknown }): { role: string; content: string } {
-  let text = ''
-  if (typeof m.content === 'string') text = m.content
-  else if (Array.isArray(m.content)) {
-    for (const part of m.content) {
-      const t = part && typeof part === 'object' ? (part as { text?: unknown }).text : undefined
-      if (typeof t === 'string') text += t
-    }
-  }
-  if (m.tool_calls !== undefined) text += JSON.stringify(m.tool_calls)
-  if (typeof m.reasoning_content === 'string') text += m.reasoning_content
-  return { role: m.role, content: text }
-}
-
 /** The tools a LiteRT-LM model is sent with this request, and a note when it is sent none of them:
  *    - a model whose template never shows it tools (`toolCalls` false) gets none: sending them changes nothing it
  *      sees, and the user is told why web search and the rest do nothing;
@@ -290,8 +273,8 @@ export function litertLmToolsFor<T>(
   if (tools.length === 0) return { tools: [] }
   if (model?.toolCalls === false) return { tools: [], note: LITERT_LM_NO_TOOL_CALLING_NOTE }
   if (ctx > 0) {
-    const toolTokens = estimateTokens([{ role: 'tools', content: JSON.stringify(tools) }])
-    const used = estimateTokens(messages.map(messageText))
+    const toolTokens = estimateToolTokens(tools)
+    const used = estimateRequestTokens(messages)
     if (used + toolTokens + REPLY_HEADROOM > ctx) {
       return {
         tools: [],

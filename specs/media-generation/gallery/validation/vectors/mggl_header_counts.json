@@ -1,0 +1,178 @@
+{
+  "function": "mggl_header_counts",
+  "description": "The item count is on screen once: the storage figure always, the result count only while a filter narrows the list, and a selection as mggl.selected_count, never an item count. Proves MGGL-C-063.1 to MGGL-C-063.4 (MGGL-C-111) and the result count of MGGL-C-002.",
+  "cases": [
+    {
+      "id": "hc-001",
+      "note": "MGGL-C-063.1 one item, no filter: the count once, in the storage figure",
+      "input": {
+        "total": 1,
+        "filter": {
+          "type": "all",
+          "chat": null
+        },
+        "matching": 1,
+        "selected": 0
+      },
+      "expect": {
+        "storage": {
+          "key": "mggl.storage",
+          "count": 1
+        },
+        "result_count": null,
+        "selected_count": null,
+        "item_count_shown": 1
+      }
+    },
+    {
+      "id": "hc-002",
+      "note": "MGGL-C-063.2 three items, two images, filtered to images",
+      "input": {
+        "total": 3,
+        "filter": {
+          "type": "image",
+          "chat": null
+        },
+        "matching": 2,
+        "selected": 0
+      },
+      "expect": {
+        "storage": {
+          "key": "mggl.storage",
+          "count": 3
+        },
+        "result_count": {
+          "key": "mggl.result_count",
+          "count": 2
+        },
+        "selected_count": null,
+        "item_count_shown": 2
+      }
+    },
+    {
+      "id": "hc-003",
+      "note": "MGGL-C-063.3 filters cleared: the result count leaves",
+      "input": {
+        "total": 3,
+        "filter": {
+          "type": "all",
+          "chat": null
+        },
+        "matching": 3,
+        "selected": 0
+      },
+      "expect": {
+        "storage": {
+          "key": "mggl.storage",
+          "count": 3
+        },
+        "result_count": null,
+        "selected_count": null,
+        "item_count_shown": 1
+      }
+    },
+    {
+      "id": "hc-004",
+      "note": "MGGL-C-063.4 three tiles selected, no filter",
+      "input": {
+        "total": 5,
+        "filter": {
+          "type": "all",
+          "chat": null
+        },
+        "matching": 5,
+        "selected": 3
+      },
+      "expect": {
+        "storage": {
+          "key": "mggl.storage",
+          "count": 5
+        },
+        "result_count": null,
+        "selected_count": {
+          "key": "mggl.selected_count",
+          "count": 3
+        },
+        "item_count_shown": 1
+      }
+    },
+    {
+      "id": "hc-005",
+      "note": "MGGL-C-002.2 a chat filter alone narrows",
+      "input": {
+        "total": 5,
+        "filter": {
+          "type": "all",
+          "chat": "Fox studies"
+        },
+        "matching": 2,
+        "selected": 0
+      },
+      "expect": {
+        "storage": {
+          "key": "mggl.storage",
+          "count": 5
+        },
+        "result_count": {
+          "key": "mggl.result_count",
+          "count": 2
+        },
+        "selected_count": null,
+        "item_count_shown": 2
+      }
+    },
+    {
+      "id": "hc-006",
+      "note": "a filter and a selection together: each once",
+      "input": {
+        "total": 5,
+        "filter": {
+          "type": "video",
+          "chat": null
+        },
+        "matching": 2,
+        "selected": 1
+      },
+      "expect": {
+        "storage": {
+          "key": "mggl.storage",
+          "count": 5
+        },
+        "result_count": {
+          "key": "mggl.result_count",
+          "count": 2
+        },
+        "selected_count": {
+          "key": "mggl.selected_count",
+          "count": 1
+        },
+        "item_count_shown": 2
+      }
+    },
+    {
+      "id": "hc-007",
+      "note": "boundary: a filter matching nothing still shows its count of 0",
+      "input": {
+        "total": 3,
+        "filter": {
+          "type": "video",
+          "chat": null
+        },
+        "matching": 0,
+        "selected": 0
+      },
+      "expect": {
+        "storage": {
+          "key": "mggl.storage",
+          "count": 3
+        },
+        "result_count": {
+          "key": "mggl.result_count",
+          "count": 0
+        },
+        "selected_count": null,
+        "item_count_shown": 2
+      }
+    }
+  ]
+}

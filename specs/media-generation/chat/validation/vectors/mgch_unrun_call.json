@@ -1,0 +1,354 @@
+{
+  "function": "mgch_unrun_call",
+  "description": "What a reply stores and shows for generate calls that never ran: expired, declined, or still awaiting approval when the turn ended. Proves MGCH-C-090.1, MGCH-C-090.2, MGCH-C-090.3, MGCH-C-090.4, MGCH-C-091.1, MGCH-C-091.2, MGCH-C-091.3, MGCH-C-091.4, MGCH-C-091.5 (MGCH-C-113).",
+  "cases": [
+    {
+      "id": "uc-001",
+      "note": "MGCH-C-090.1, MGCH-C-090.2 expired image call: expired text, no done mark, no job, no-answer result",
+      "input": {
+        "events": [
+          {
+            "text": "Sure."
+          },
+          {
+            "call": "generate_image",
+            "id": "c1",
+            "prompt": "a red fox",
+            "answer": "expired"
+          },
+          {
+            "text": "I could not make it."
+          }
+        ],
+        "end": null
+      },
+      "expect": {
+        "stored": {
+          "parts": [
+            {
+              "type": "text",
+              "text": "Sure."
+            },
+            {
+              "type": "tool_call",
+              "tool": "generate_image",
+              "prompt": "a red fox",
+              "status": "expired",
+              "row_text": "mgch.tool.not_run_expired",
+              "done_mark": false
+            },
+            {
+              "type": "text",
+              "text": "I could not make it."
+            }
+          ]
+        },
+        "model_results": {
+          "c1": "no_answer"
+        },
+        "jobs_submitted": 0
+      }
+    },
+    {
+      "id": "uc-002",
+      "note": "MGCH-C-090.4 declined video call: declined text, denied result",
+      "input": {
+        "events": [
+          {
+            "call": "generate_video",
+            "id": "c1",
+            "prompt": "waves at dusk",
+            "answer": "declined"
+          },
+          {
+            "text": "Okay, no video."
+          }
+        ],
+        "end": null
+      },
+      "expect": {
+        "stored": {
+          "parts": [
+            {
+              "type": "tool_call",
+              "tool": "generate_video",
+              "prompt": "waves at dusk",
+              "status": "declined",
+              "row_text": "mgch.tool.not_run_declined",
+              "done_mark": false
+            },
+            {
+              "type": "text",
+              "text": "Okay, no video."
+            }
+          ]
+        },
+        "model_results": {
+          "c1": "denied"
+        },
+        "jobs_submitted": 0
+      }
+    },
+    {
+      "id": "uc-003",
+      "note": "MGCH-C-091.1, MGCH-C-091.2 Stop while awaiting: stored with prompt and stopped",
+      "input": {
+        "events": [
+          {
+            "call": "generate_image",
+            "id": "c1",
+            "prompt": "a red fox",
+            "answer": "pending"
+          }
+        ],
+        "end": "stop"
+      },
+      "expect": {
+        "stored": {
+          "parts": [
+            {
+              "type": "tool_call",
+              "tool": "generate_image",
+              "prompt": "a red fox",
+              "status": "stopped",
+              "row_text": "mgch.tool.not_run_stopped",
+              "done_mark": false
+            }
+          ]
+        },
+        "model_results": {},
+        "jobs_submitted": 0
+      }
+    },
+    {
+      "id": "uc-004",
+      "note": "MGCH-C-091.3 only an expired call, no further text: stored with the call, expired",
+      "input": {
+        "events": [
+          {
+            "call": "generate_image",
+            "id": "c1",
+            "prompt": "a red fox",
+            "answer": "expired"
+          }
+        ],
+        "end": null
+      },
+      "expect": {
+        "stored": {
+          "parts": [
+            {
+              "type": "tool_call",
+              "tool": "generate_image",
+              "prompt": "a red fox",
+              "status": "expired",
+              "row_text": "mgch.tool.not_run_expired",
+              "done_mark": false
+            }
+          ]
+        },
+        "model_results": {
+          "c1": "no_answer"
+        },
+        "jobs_submitted": 0
+      }
+    },
+    {
+      "id": "uc-005",
+      "note": "MGCH-C-091.4 daemon restart while a video call awaits: stopped, not empty",
+      "input": {
+        "events": [
+          {
+            "call": "generate_video",
+            "id": "c1",
+            "prompt": "waves at dusk",
+            "answer": "pending"
+          }
+        ],
+        "end": "restart"
+      },
+      "expect": {
+        "stored": {
+          "parts": [
+            {
+              "type": "tool_call",
+              "tool": "generate_video",
+              "prompt": "waves at dusk",
+              "status": "stopped",
+              "row_text": "mgch.tool.not_run_stopped",
+              "done_mark": false
+            }
+          ]
+        },
+        "model_results": {},
+        "jobs_submitted": 0
+      }
+    },
+    {
+      "id": "uc-006",
+      "note": "MGCH-C-091.5 text before a pending call is kept before it",
+      "input": {
+        "events": [
+          {
+            "text": "Let me "
+          },
+          {
+            "text": "draw that."
+          },
+          {
+            "call": "generate_image",
+            "id": "c1",
+            "prompt": "a red fox",
+            "answer": "pending"
+          }
+        ],
+        "end": "stop"
+      },
+      "expect": {
+        "stored": {
+          "parts": [
+            {
+              "type": "text",
+              "text": "Let me draw that."
+            },
+            {
+              "type": "tool_call",
+              "tool": "generate_image",
+              "prompt": "a red fox",
+              "status": "stopped",
+              "row_text": "mgch.tool.not_run_stopped",
+              "done_mark": false
+            }
+          ]
+        },
+        "model_results": {},
+        "jobs_submitted": 0
+      }
+    },
+    {
+      "id": "uc-007",
+      "note": "MGCH-C-091 an error ending the reply while awaiting: stopped",
+      "input": {
+        "events": [
+          {
+            "text": "One moment."
+          },
+          {
+            "call": "generate_image",
+            "id": "c1",
+            "prompt": "a red fox",
+            "answer": "pending"
+          }
+        ],
+        "end": "error"
+      },
+      "expect": {
+        "stored": {
+          "parts": [
+            {
+              "type": "text",
+              "text": "One moment."
+            },
+            {
+              "type": "tool_call",
+              "tool": "generate_image",
+              "prompt": "a red fox",
+              "status": "stopped",
+              "row_text": "mgch.tool.not_run_stopped",
+              "done_mark": false
+            }
+          ]
+        },
+        "model_results": {},
+        "jobs_submitted": 0
+      }
+    },
+    {
+      "id": "uc-008",
+      "note": "MGCH-C-090, MGCH-C-091 expired then a second call pending at Stop: each keeps its own state",
+      "input": {
+        "events": [
+          {
+            "call": "generate_image",
+            "id": "c1",
+            "prompt": "a red fox",
+            "answer": "expired"
+          },
+          {
+            "text": "Trying a video."
+          },
+          {
+            "call": "generate_video",
+            "id": "c2",
+            "prompt": "waves at dusk",
+            "answer": "pending"
+          }
+        ],
+        "end": "stop"
+      },
+      "expect": {
+        "stored": {
+          "parts": [
+            {
+              "type": "tool_call",
+              "tool": "generate_image",
+              "prompt": "a red fox",
+              "status": "expired",
+              "row_text": "mgch.tool.not_run_expired",
+              "done_mark": false
+            },
+            {
+              "type": "text",
+              "text": "Trying a video."
+            },
+            {
+              "type": "tool_call",
+              "tool": "generate_video",
+              "prompt": "waves at dusk",
+              "status": "stopped",
+              "row_text": "mgch.tool.not_run_stopped",
+              "done_mark": false
+            }
+          ]
+        },
+        "model_results": {
+          "c1": "no_answer"
+        },
+        "jobs_submitted": 0
+      }
+    },
+    {
+      "id": "uc-009",
+      "note": "MGCH-C-090.3 the stored state is what a reload shows: declined image",
+      "input": {
+        "events": [
+          {
+            "call": "generate_image",
+            "id": "c1",
+            "prompt": "a red fox",
+            "answer": "declined"
+          }
+        ],
+        "end": null
+      },
+      "expect": {
+        "stored": {
+          "parts": [
+            {
+              "type": "tool_call",
+              "tool": "generate_image",
+              "prompt": "a red fox",
+              "status": "declined",
+              "row_text": "mgch.tool.not_run_declined",
+              "done_mark": false
+            }
+          ]
+        },
+        "model_results": {
+          "c1": "denied"
+        },
+        "jobs_submitted": 0
+      }
+    }
+  ]
+}

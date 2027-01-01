@@ -1,0 +1,32 @@
+id: dexter-no-suppression-typescript
+snapshots:
+  "/* eslint-disable react-hooks/exhaustive-deps */\n":
+    labels:
+    - source: /* eslint-disable react-hooks/exhaustive-deps */
+      style: primary
+      start: 0
+      end: 48
+  "// @ts-expect-error wrong type on purpose\nconst y: number = 'a'\n":
+    labels:
+    - source: // @ts-expect-error wrong type on purpose
+      style: primary
+      start: 0
+      end: 41
+  "// @ts-ignore\nrun()\n":
+    labels:
+    - source: // @ts-ignore
+      style: primary
+      start: 0
+      end: 13
+  "// ast-grep-ignore\nlet z = 1\n":
+    labels:
+    - source: // ast-grep-ignore
+      style: primary
+      start: 0
+      end: 18
+  "// biome-ignore lint/suspicious/noExplicitAny: legacy\nconst x: any = 1\n":
+    labels:
+    - source: "// biome-ignore lint/suspicious/noExplicitAny: legacy"
+      style: primary
+      start: 0
+      end: 53

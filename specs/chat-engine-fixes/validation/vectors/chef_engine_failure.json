@@ -1,0 +1,16 @@
+{
+  "function": "chef_engine_failure",
+  "description": "How a job handed to the image engine ends (CHEF-C-060 to CHEF-C-063, CHEF-C-106): unreachable (no connection, past its deadline) is backend_unreachable, a refusal (non-success status, no prompt ID) is backend_failed, any other error is backend_failed and logged with its stack; an uploaded input whose prompt never ran is deleted, a failed delete logged.",
+  "cases": [
+    {"id": "ef-001", "note": "CHEF-C-060.1 a text to image job while the engine answers nothing", "input": {"upload": "none", "prompt": "unreachable"}, "expect": {"category": "backend_unreachable", "deletes_upload": false, "log": [], "reason_names": []}},
+    {"id": "ef-002", "note": "CHEF-C-060.2 an image to image prompt refused: backend_failed and the upload deleted", "input": {"upload": "accepted", "prompt": {"refused": 400}}, "expect": {"category": "backend_failed", "deletes_upload": true, "log": [], "reason_names": []}},
+    {"id": "ef-003", "note": "CHEF-C-061.1 the input upload refused 400: backend_failed naming the upload and 400", "input": {"upload": {"refused": 400}}, "expect": {"category": "backend_failed", "deletes_upload": false, "log": [], "reason_names": ["upload", "400"]}},
+    {"id": "ef-004", "note": "CHEF-C-062.1 the prompt unanswered past its deadline: backend_unreachable and the upload deleted", "input": {"upload": "accepted", "prompt": "past_deadline"}, "expect": {"category": "backend_unreachable", "deletes_upload": true, "log": [], "reason_names": []}},
+    {"id": "ef-005", "note": "CHEF-C-062.2 the delete fails too: logged, the outcome unchanged", "input": {"upload": "accepted", "prompt": "past_deadline", "delete_fails": true}, "expect": {"category": "backend_unreachable", "deletes_upload": true, "log": ["failed_delete_names_upload"], "reason_names": []}},
+    {"id": "ef-006", "note": "CHEF-C-062 no connection for the prompt after the upload: deleted", "input": {"upload": "accepted", "prompt": "unreachable"}, "expect": {"category": "backend_unreachable", "deletes_upload": true, "log": [], "reason_names": []}},
+    {"id": "ef-007", "note": "CHEF-C-063.2 an error of neither kind: backend_failed, logged with its stack", "input": {"upload": "none", "prompt": "other_error"}, "expect": {"category": "backend_failed", "deletes_upload": false, "log": ["error_with_stack"], "reason_names": []}},
+    {"id": "ef-008", "note": "CHEF-C-106 a prompt answered with no prompt ID is a refusal", "input": {"upload": "accepted", "prompt": "no_prompt_id"}, "expect": {"category": "backend_failed", "deletes_upload": true, "log": [], "reason_names": []}},
+    {"id": "ef-009", "note": "CHEF-C-060 the upload itself unreachable: backend_unreachable, nothing to delete", "input": {"upload": "unreachable"}, "expect": {"category": "backend_unreachable", "deletes_upload": false, "log": [], "reason_names": []}},
+    {"id": "ef-010", "note": "CHEF-C-061 negative: a refused upload is never backend_unreachable, whatever its status", "input": {"upload": {"refused": 500}}, "expect": {"category": "backend_failed", "deletes_upload": false, "log": [], "reason_names": ["upload", "500"]}}
+  ]
+}

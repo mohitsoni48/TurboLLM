@@ -19,6 +19,7 @@
 
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
+import { telemetryFailures } from '../failure-log'
 
 /** How often the SAME (model, config, source) key may report. */
 export const BENCH_RATE_LIMIT_MS = 60 * 60 * 1000
@@ -36,7 +37,8 @@ function read(dataDir: string): Record<string, number> {
     const parsed: unknown = JSON.parse(readFileSync(statePath(dataDir), 'utf8'))
     if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return {}
     return parsed as Record<string, number>
-  } catch {
+  } catch (error) {
+    telemetryFailures.caught('bench_rate_read', error)
     return {}
   }
 }
@@ -75,7 +77,8 @@ export function shouldEmitBenchResult(dataDir: string, key: string, now: number 
     mkdirSync(join(dataDir, 'telemetry'), { recursive: true })
     writeFileSync(statePath(dataDir), JSON.stringify(state))
     return true
-  } catch {
+  } catch (error) {
+    telemetryFailures.caught('bench_rate_write', error)
     return true
   }
 }

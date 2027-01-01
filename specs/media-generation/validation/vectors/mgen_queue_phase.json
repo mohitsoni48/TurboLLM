@@ -1,0 +1,372 @@
+{
+  "function": "mgen_queue_phase",
+  "description": "The queue phase is held by the queue, not by a job: running while a job is queued or running, reloading from the last job's end until the swapped-out model is loaded, idle otherwise; when the queue drains while the ComfyUI gate node still holds the GPU the phase goes idle, never reloading, and reads reloading only once the gate node releases; each change is sent. Proves MGEN-C-021.4, MGEN-C-030.6, MGEN-C-030.7, MGEN-C-030.8 (MGEN-C-105).",
+  "cases": [
+    {
+      "id": "qp-001",
+      "note": "MGEN-C-030.6 MGEN-C-030.7 one job with a swap: the job's end comes first, then reloading, then idle",
+      "input": {
+        "swaps": true,
+        "events": [
+          "submit",
+          "end",
+          "model_loaded"
+        ]
+      },
+      "expect": {
+        "phases": [
+          "running",
+          "reloading",
+          "idle"
+        ],
+        "sent": [
+          "running",
+          "reloading",
+          "idle"
+        ]
+      }
+    },
+    {
+      "id": "qp-002",
+      "note": "MGEN-C-021.4 three jobs: running until the last ends, one reloading",
+      "input": {
+        "swaps": true,
+        "events": [
+          "submit",
+          "submit",
+          "submit",
+          "end",
+          "end",
+          "end",
+          "model_loaded"
+        ]
+      },
+      "expect": {
+        "phases": [
+          "running",
+          "running",
+          "running",
+          "running",
+          "running",
+          "reloading",
+          "idle"
+        ],
+        "sent": [
+          "running",
+          "reloading",
+          "idle"
+        ]
+      }
+    },
+    {
+      "id": "qp-003",
+      "note": "MGEN-C-030.3 a job accepted during the run keeps the phase running",
+      "input": {
+        "swaps": true,
+        "events": [
+          "submit",
+          "submit",
+          "end",
+          "submit",
+          "end",
+          "end",
+          "model_loaded"
+        ]
+      },
+      "expect": {
+        "phases": [
+          "running",
+          "running",
+          "running",
+          "running",
+          "running",
+          "reloading",
+          "idle"
+        ],
+        "sent": [
+          "running",
+          "reloading",
+          "idle"
+        ]
+      }
+    },
+    {
+      "id": "qp-004",
+      "note": "MGEN-C-032.1 no swap: the phase goes straight back to idle",
+      "input": {
+        "swaps": false,
+        "events": [
+          "submit",
+          "end"
+        ]
+      },
+      "expect": {
+        "phases": [
+          "running",
+          "idle"
+        ],
+        "sent": [
+          "running",
+          "idle"
+        ]
+      }
+    },
+    {
+      "id": "qp-005",
+      "note": "MGEN-C-033 a failed reload returns the phase to idle",
+      "input": {
+        "swaps": true,
+        "events": [
+          "submit",
+          "end",
+          "reload_failed"
+        ]
+      },
+      "expect": {
+        "phases": [
+          "running",
+          "reloading",
+          "idle"
+        ],
+        "sent": [
+          "running",
+          "reloading",
+          "idle"
+        ]
+      }
+    },
+    {
+      "id": "qp-006",
+      "note": "interruption: a job accepted while reloading makes the phase running again",
+      "input": {
+        "swaps": true,
+        "events": [
+          "submit",
+          "end",
+          "submit"
+        ]
+      },
+      "expect": {
+        "phases": [
+          "running",
+          "reloading",
+          "running"
+        ],
+        "sent": [
+          "running",
+          "reloading",
+          "running"
+        ]
+      }
+    },
+    {
+      "id": "qp-007",
+      "note": "a model load event with no swap pending changes nothing",
+      "input": {
+        "swaps": false,
+        "events": [
+          "model_loaded",
+          "submit",
+          "end",
+          "model_loaded"
+        ]
+      },
+      "expect": {
+        "phases": [
+          "idle",
+          "running",
+          "idle",
+          "idle"
+        ],
+        "sent": [
+          "running",
+          "idle"
+        ]
+      }
+    },
+    {
+      "id": "qp-008",
+      "note": "a second run reloads again",
+      "input": {
+        "swaps": true,
+        "events": [
+          "submit",
+          "end",
+          "model_loaded",
+          "submit",
+          "end",
+          "model_loaded"
+        ]
+      },
+      "expect": {
+        "phases": [
+          "running",
+          "reloading",
+          "idle",
+          "running",
+          "reloading",
+          "idle"
+        ],
+        "sent": [
+          "running",
+          "reloading",
+          "idle",
+          "running",
+          "reloading",
+          "idle"
+        ]
+      }
+    },
+    {
+      "id": "qp-009",
+      "note": "MGEN-C-030.8 MGEN-C-021.4 the queue drains while the gate node still holds: idle, never reloading, then reloading only once the gate node releases, then idle",
+      "input": {
+        "swaps": true,
+        "events": [
+          "submit",
+          "gate_acquire",
+          "end",
+          "gate_release",
+          "model_loaded"
+        ]
+      },
+      "expect": {
+        "phases": [
+          "running",
+          "running",
+          "idle",
+          "reloading",
+          "idle"
+        ],
+        "sent": [
+          "running",
+          "idle",
+          "reloading",
+          "idle"
+        ]
+      }
+    },
+    {
+      "id": "qp-010",
+      "note": "MGEN-C-030.8 interruption: a job accepted during the gate-only hold after the drain runs, drains again while the gate node holds, and the reload still waits for the gate release",
+      "input": {
+        "swaps": true,
+        "events": [
+          "submit",
+          "gate_acquire",
+          "end",
+          "submit",
+          "end",
+          "gate_release",
+          "model_loaded"
+        ]
+      },
+      "expect": {
+        "phases": [
+          "running",
+          "running",
+          "idle",
+          "running",
+          "idle",
+          "reloading",
+          "idle"
+        ],
+        "sent": [
+          "running",
+          "idle",
+          "running",
+          "idle",
+          "reloading",
+          "idle"
+        ]
+      }
+    },
+    {
+      "id": "qp-011",
+      "note": "MGEN-C-021.4 control: the gate node releasing before the last job ends leaves the ordinary running, reloading, idle",
+      "input": {
+        "swaps": true,
+        "events": [
+          "submit",
+          "gate_acquire",
+          "gate_release",
+          "end",
+          "model_loaded"
+        ]
+      },
+      "expect": {
+        "phases": [
+          "running",
+          "running",
+          "running",
+          "reloading",
+          "idle"
+        ],
+        "sent": [
+          "running",
+          "reloading",
+          "idle"
+        ]
+      }
+    },
+    {
+      "id": "qp-012",
+      "note": "MGEN-C-030.8 the gate node releases while a job accepted after the drain still runs: the reload waits for that job's end",
+      "input": {
+        "swaps": true,
+        "events": [
+          "submit",
+          "gate_acquire",
+          "end",
+          "submit",
+          "gate_release",
+          "end",
+          "model_loaded"
+        ]
+      },
+      "expect": {
+        "phases": [
+          "running",
+          "running",
+          "idle",
+          "running",
+          "running",
+          "reloading",
+          "idle"
+        ],
+        "sent": [
+          "running",
+          "idle",
+          "running",
+          "reloading",
+          "idle"
+        ]
+      }
+    },
+    {
+      "id": "qp-013",
+      "note": "no swap: the gate node holding at the drain changes nothing, the phase goes idle and stays idle after the release",
+      "input": {
+        "swaps": false,
+        "events": [
+          "submit",
+          "gate_acquire",
+          "end",
+          "gate_release"
+        ]
+      },
+      "expect": {
+        "phases": [
+          "running",
+          "running",
+          "idle",
+          "idle"
+        ],
+        "sent": [
+          "running",
+          "idle"
+        ]
+      }
+    }
+  ]
+}

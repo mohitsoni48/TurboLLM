@@ -3,5 +3,7 @@
   "compilerOptions": {
     "types": ["node"]
   },
-  "include": ["."]
+  "include": ["."],
+  // These folders boot a real daemon from ../../src, which does not compile under the web's DOM types.
+  "exclude": ["dlsf", "mgch", "mggl", "msti"]
 }

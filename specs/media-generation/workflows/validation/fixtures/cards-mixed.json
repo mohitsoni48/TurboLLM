@@ -1,0 +1,146 @@
+{
+  "may_write": true,
+  "modes": {
+    "text_to_image": {
+      "active": "imported.portraits",
+      "workflows": [
+        {
+          "id": "default.text_to_image",
+          "kind": "default",
+          "name": "TurboLLM text to image",
+          "version": 1,
+          "readiness": {
+            "state": "ready",
+            "missing_models": [],
+            "missing_nodes": [],
+            "reason": null
+          },
+          "waiting": null
+        },
+        {
+          "id": "imported.portraits",
+          "kind": "imported",
+          "name": "My portraits",
+          "version": 3,
+          "readiness": {
+            "state": "ready",
+            "missing_models": [],
+            "missing_nodes": [],
+            "reason": null
+          },
+          "waiting": null
+        },
+        {
+          "id": "imported.lora",
+          "kind": "imported",
+          "name": "Detail LoRA test",
+          "version": 1,
+          "readiness": {
+            "state": "models_missing",
+            "missing_models": [
+              {
+                "name": "mgwf_detail_lora.safetensors",
+                "folder_kind": "loras"
+              }
+            ],
+            "missing_nodes": [],
+            "reason": null
+          },
+          "waiting": null
+        }
+      ]
+    },
+    "text_to_video": {
+      "active": "default.text_to_video",
+      "workflows": [
+        {
+          "id": "default.text_to_video",
+          "kind": "default",
+          "name": "TurboLLM text to video",
+          "version": 1,
+          "readiness": {
+            "state": "models_missing",
+            "missing_models": [
+              {
+                "name": "mgwf_t2v_1b.safetensors",
+                "folder_kind": "diffusion_models"
+              },
+              {
+                "name": "mgwf_video_vae.safetensors",
+                "folder_kind": "vae"
+              }
+            ],
+            "missing_nodes": [],
+            "reason": null
+          },
+          "waiting": null
+        }
+      ]
+    },
+    "image_to_image": {
+      "active": "imported.inpaint",
+      "workflows": [
+        {
+          "id": "default.image_to_image",
+          "kind": "default",
+          "name": "TurboLLM image to image",
+          "version": 1,
+          "readiness": {
+            "state": "ready",
+            "missing_models": [],
+            "missing_nodes": [],
+            "reason": null
+          },
+          "waiting": null
+        },
+        {
+          "id": "imported.inpaint",
+          "kind": "imported",
+          "name": "Inpaint with custom nodes",
+          "version": 2,
+          "readiness": {
+            "state": "nodes_missing",
+            "missing_models": [],
+            "missing_nodes": [
+              "MgwfUltraSharpenAdvanced",
+              "MgwfFaceRestoreWithCodeFormer"
+            ],
+            "reason": null
+          },
+          "waiting": null
+        }
+      ]
+    },
+    "image_to_video": {
+      "active": "default.image_to_video",
+      "workflows": [
+        {
+          "id": "default.image_to_video",
+          "kind": "default",
+          "name": "TurboLLM image to video",
+          "version": 1,
+          "readiness": {
+            "state": "ready",
+            "missing_models": [],
+            "missing_nodes": [],
+            "reason": null
+          },
+          "waiting": {
+            "version": 2,
+            "readiness": {
+              "state": "models_missing",
+              "missing_models": [
+                {
+                  "name": "mgwf_i2v_motion_lora.safetensors",
+                  "folder_kind": "loras"
+                }
+              ],
+              "missing_nodes": [],
+              "reason": null
+            }
+          }
+        }
+      ]
+    }
+  }
+}

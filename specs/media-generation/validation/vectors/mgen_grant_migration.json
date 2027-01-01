@@ -1,0 +1,392 @@
+{
+  "function": "mgen_grant_migration",
+  "description": "The one-time migration adds media:generate only to link tokens whose grant lists exactly the previous full preset, and is idempotent. Proves MGEN-C-070.6 (MGEN-C-111).",
+  "cases": [
+    {
+      "id": "gm-001",
+      "note": "MGEN-C-070.6 full-preset link token minted before this release gains media:generate",
+      "input": {
+        "previous_full_preset": [
+          "models:use",
+          "models:wake",
+          "models:load",
+          "models:unload",
+          "downloads:read",
+          "downloads:write",
+          "config:read",
+          "config:write"
+        ],
+        "runs": 1,
+        "keys": [
+          {
+            "id": "full",
+            "grant": {
+              "capabilities": [
+                "models:use",
+                "models:wake",
+                "models:load",
+                "models:unload",
+                "downloads:read",
+                "downloads:write",
+                "config:read",
+                "config:write"
+              ]
+            }
+          }
+        ]
+      },
+      "expect": {
+        "capabilities": {
+          "full": [
+            "config:read",
+            "config:write",
+            "downloads:read",
+            "downloads:write",
+            "media:generate",
+            "models:load",
+            "models:unload",
+            "models:use",
+            "models:wake"
+          ]
+        }
+      }
+    },
+    {
+      "id": "gm-002",
+      "note": "full preset recognised whatever the order, with kind link",
+      "input": {
+        "previous_full_preset": [
+          "models:use",
+          "models:wake",
+          "models:load",
+          "models:unload",
+          "downloads:read",
+          "downloads:write",
+          "config:read",
+          "config:write"
+        ],
+        "runs": 1,
+        "keys": [
+          {
+            "id": "full",
+            "grant": {
+              "capabilities": [
+                "config:write",
+                "config:read",
+                "downloads:write",
+                "downloads:read",
+                "models:unload",
+                "models:load",
+                "models:wake",
+                "models:use"
+              ],
+              "kind": "link"
+            }
+          }
+        ]
+      },
+      "expect": {
+        "capabilities": {
+          "full": [
+            "config:read",
+            "config:write",
+            "downloads:read",
+            "downloads:write",
+            "media:generate",
+            "models:load",
+            "models:unload",
+            "models:use",
+            "models:wake"
+          ]
+        }
+      }
+    },
+    {
+      "id": "gm-003",
+      "note": "MGEN-C-070.6 inference preset is unchanged",
+      "input": {
+        "previous_full_preset": [
+          "models:use",
+          "models:wake",
+          "models:load",
+          "models:unload",
+          "downloads:read",
+          "downloads:write",
+          "config:read",
+          "config:write"
+        ],
+        "runs": 1,
+        "keys": [
+          {
+            "id": "inference",
+            "grant": {
+              "capabilities": [
+                "models:use"
+              ]
+            }
+          }
+        ]
+      },
+      "expect": {
+        "capabilities": {
+          "inference": [
+            "models:use"
+          ]
+        }
+      }
+    },
+    {
+      "id": "gm-004",
+      "note": "MGEN-C-070.6 server preset is unchanged",
+      "input": {
+        "previous_full_preset": [
+          "models:use",
+          "models:wake",
+          "models:load",
+          "models:unload",
+          "downloads:read",
+          "downloads:write",
+          "config:read",
+          "config:write"
+        ],
+        "runs": 1,
+        "keys": [
+          {
+            "id": "server",
+            "grant": {
+              "capabilities": [
+                "models:use",
+                "models:wake",
+                "models:load",
+                "models:unload"
+              ]
+            }
+          }
+        ]
+      },
+      "expect": {
+        "capabilities": {
+          "server": [
+            "models:load",
+            "models:unload",
+            "models:use",
+            "models:wake"
+          ]
+        }
+      }
+    },
+    {
+      "id": "gm-005",
+      "note": "MGEN-C-070.6 a customised grant (full minus config:write) is unchanged",
+      "input": {
+        "previous_full_preset": [
+          "models:use",
+          "models:wake",
+          "models:load",
+          "models:unload",
+          "downloads:read",
+          "downloads:write",
+          "config:read",
+          "config:write"
+        ],
+        "runs": 1,
+        "keys": [
+          {
+            "id": "custom",
+            "grant": {
+              "capabilities": [
+                "models:use",
+                "models:wake",
+                "models:load",
+                "models:unload",
+                "downloads:read",
+                "downloads:write",
+                "config:read"
+              ]
+            }
+          }
+        ]
+      },
+      "expect": {
+        "capabilities": {
+          "custom": [
+            "config:read",
+            "downloads:read",
+            "downloads:write",
+            "models:load",
+            "models:unload",
+            "models:use",
+            "models:wake"
+          ]
+        }
+      }
+    },
+    {
+      "id": "gm-006",
+      "note": "a remote-access grant with the same capabilities is not a link token",
+      "input": {
+        "previous_full_preset": [
+          "models:use",
+          "models:wake",
+          "models:load",
+          "models:unload",
+          "downloads:read",
+          "downloads:write",
+          "config:read",
+          "config:write"
+        ],
+        "runs": 1,
+        "keys": [
+          {
+            "id": "remote",
+            "grant": {
+              "capabilities": [
+                "models:use",
+                "models:wake",
+                "models:load",
+                "models:unload",
+                "downloads:read",
+                "downloads:write",
+                "config:read",
+                "config:write"
+              ],
+              "kind": "remote"
+            }
+          }
+        ]
+      },
+      "expect": {
+        "capabilities": {
+          "remote": [
+            "config:read",
+            "config:write",
+            "downloads:read",
+            "downloads:write",
+            "models:load",
+            "models:unload",
+            "models:use",
+            "models:wake"
+          ]
+        }
+      }
+    },
+    {
+      "id": "gm-007",
+      "note": "an owner key with no grant stays without a grant",
+      "input": {
+        "previous_full_preset": [
+          "models:use",
+          "models:wake",
+          "models:load",
+          "models:unload",
+          "downloads:read",
+          "downloads:write",
+          "config:read",
+          "config:write"
+        ],
+        "runs": 1,
+        "keys": [
+          {
+            "id": "owner",
+            "grant": null
+          }
+        ]
+      },
+      "expect": {
+        "capabilities": {
+          "owner": null
+        }
+      }
+    },
+    {
+      "id": "gm-008",
+      "note": "idempotent: running twice equals running once",
+      "input": {
+        "previous_full_preset": [
+          "models:use",
+          "models:wake",
+          "models:load",
+          "models:unload",
+          "downloads:read",
+          "downloads:write",
+          "config:read",
+          "config:write"
+        ],
+        "runs": 2,
+        "keys": [
+          {
+            "id": "full",
+            "grant": {
+              "capabilities": [
+                "models:use",
+                "models:wake",
+                "models:load",
+                "models:unload",
+                "downloads:read",
+                "downloads:write",
+                "config:read",
+                "config:write"
+              ]
+            }
+          },
+          {
+            "id": "inference",
+            "grant": {
+              "capabilities": [
+                "models:use"
+              ]
+            }
+          }
+        ]
+      },
+      "expect": {
+        "capabilities": {
+          "full": [
+            "config:read",
+            "config:write",
+            "downloads:read",
+            "downloads:write",
+            "media:generate",
+            "models:load",
+            "models:unload",
+            "models:use",
+            "models:wake"
+          ],
+          "inference": [
+            "models:use"
+          ]
+        }
+      }
+    },
+    {
+      "id": "gm-009",
+      "note": "an empty grant stays empty",
+      "input": {
+        "previous_full_preset": [
+          "models:use",
+          "models:wake",
+          "models:load",
+          "models:unload",
+          "downloads:read",
+          "downloads:write",
+          "config:read",
+          "config:write"
+        ],
+        "runs": 1,
+        "keys": [
+          {
+            "id": "empty",
+            "grant": {
+              "capabilities": []
+            }
+          }
+        ]
+      },
+      "expect": {
+        "capabilities": {
+          "empty": []
+        }
+      }
+    }
+  ]
+}

@@ -11,9 +11,11 @@
 //     holds the GPU that only refreshes its crash-recovery lease, which otherwise ran out LEASE
 //     minutes after a long queue's FIRST prompt and reloaded the LLM mid-render (v4).
 //   • queue drained (last task_done): POST {base}/api/v1/comfyui/release → reload.
+//   • a prompt TurboLLM queued itself (extra_data.turbollm, media generation) passes untouched: its queue holds the
+//     GPU already, and the drain counts only the other prompts (v5).
 
 /** Version stamp written into the node so the installer can detect/upgrade it. */
-export const GATE_VERSION = 4
+export const GATE_VERSION = 5
 
 /** Render the Python source for the gate node, with TurboLLM's base URL baked in.
  *  `baseUrl` is the daemon's own address (e.g. http://127.0.0.1:6996), reachable from
@@ -100,6 +102,29 @@ def _release() -> None:
     _post("/api/v1/comfyui/release", RELEASE_TIMEOUT_SEC)
 
 
+def _is_own(item) -> bool:
+    """A prompt TurboLLM queued itself: its extra_data (the queue item's 4th field) carries "turbollm"."""
+    try:
+        extra = item[3]
+    except Exception:  # noqa: BLE001
+        return False
+    return isinstance(extra, dict) and "turbollm" in extra
+
+
+def _others_remaining(queue) -> int:
+    """Prompts still queued or running that are not TurboLLM's own."""
+    try:
+        items = list(getattr(queue, "queue", None) or [])
+        running = getattr(queue, "currently_running", None) or {}
+        items.extend(running.values() if isinstance(running, dict) else [])
+        return sum(1 for item in items if not _is_own(item))
+    except Exception:  # noqa: BLE001
+        try:
+            return queue.get_tasks_remaining()
+        except Exception:  # noqa: BLE001
+            return 0
+
+
 def _install_hooks() -> None:
     """Wrap PromptQueue.put / task_done so we fire on the exact edges. Patches the
     CLASS (the queue instance is created after custom nodes import), so every instance
@@ -119,6 +144,10 @@ def _install_hooks() -> None:
 
     def put(self, item, *args, **kwargs):
         global _busy
+        # TurboLLM's own prompts (media generation, v5) carry extra_data.turbollm: TurboLLM's queue already holds
+        # the GPU for them, so they pass the gate untouched.
+        if _is_own(item):
+            return orig_put(self, item, *args, **kwargs)
         # Acquire BEFORE enqueuing so the worker can't start executing until TurboLLM
         # has freed the GPU. Only on the rising edge (idle -> busy). The lock is held
         # through the acquire and the enqueue, and task_done holds it through its
@@ -135,10 +164,7 @@ def _install_hooks() -> None:
         global _busy
         result = orig_task_done(self, *args, **kwargs)
         with _lock:
-            try:
-                remaining = self.get_tasks_remaining()
-            except Exception:  # noqa: BLE001
-                remaining = 0
+            remaining = _others_remaining(self)
             if remaining <= 0 and _busy:
                 _busy = False
                 _free_self()

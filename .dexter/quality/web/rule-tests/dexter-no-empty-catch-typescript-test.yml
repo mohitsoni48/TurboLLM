@@ -1,0 +1,12 @@
+id: dexter-no-empty-catch-typescript
+valid:
+  - |
+    try { remove(tmp) } catch { /* best effort: the orphan sweep removes it later */ }
+  - |
+    try { run() } catch (e) { log.warn(e) }
+invalid:
+  - |
+    try { run() } catch {}
+  - |
+    try { run() } catch (e) {
+    }

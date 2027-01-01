@@ -1,0 +1,110 @@
+{
+  "function": "mgch_tool_policy",
+  "description": "Approval policy of generate calls under the existing rule; not always-ask. Proves MGCH-C-002.2, MGCH-C-002.4, MGCH-C-002.5, MGCH-C-002.6 (MGCH-C-101).",
+  "cases": [
+    {
+      "id": "tp-001",
+      "note": "MGCH-C-002.2 nothing set asks",
+      "input": {
+        "tool": "generate_image",
+        "global": null,
+        "chat": null,
+        "auto_allow": false
+      },
+      "expect": {
+        "policy": "ask"
+      }
+    },
+    {
+      "id": "tp-002",
+      "note": "MGCH-C-002.4 allow for this chat",
+      "input": {
+        "tool": "generate_image",
+        "global": null,
+        "chat": "allow",
+        "auto_allow": false
+      },
+      "expect": {
+        "policy": "allow"
+      }
+    },
+    {
+      "id": "tp-003",
+      "note": "MGCH-C-002.5 always allow is global",
+      "input": {
+        "tool": "generate_video",
+        "global": "allow",
+        "chat": null,
+        "auto_allow": false
+      },
+      "expect": {
+        "policy": "allow"
+      }
+    },
+    {
+      "id": "tp-004",
+      "note": "MGCH-C-002.6 auto-allow",
+      "input": {
+        "tool": "generate_image",
+        "global": null,
+        "chat": null,
+        "auto_allow": true
+      },
+      "expect": {
+        "policy": "allow"
+      }
+    },
+    {
+      "id": "tp-005",
+      "note": "global deny beats auto-allow",
+      "input": {
+        "tool": "generate_image",
+        "global": "deny",
+        "chat": "allow",
+        "auto_allow": true
+      },
+      "expect": {
+        "policy": "deny"
+      }
+    },
+    {
+      "id": "tp-006",
+      "note": "chat deny beats auto-allow",
+      "input": {
+        "tool": "generate_video",
+        "global": null,
+        "chat": "deny",
+        "auto_allow": true
+      },
+      "expect": {
+        "policy": "deny"
+      }
+    },
+    {
+      "id": "tp-007",
+      "note": "contrast: an always-ask tool still asks with chat allow",
+      "input": {
+        "tool": "run_python",
+        "global": null,
+        "chat": "allow",
+        "auto_allow": true
+      },
+      "expect": {
+        "policy": "ask"
+      }
+    },
+    {
+      "id": "tp-008",
+      "note": "allow for one chat does not reach another",
+      "input": {
+        "tool": "generate_image",
+        "global": null,
+        "chat": null,
+        "auto_allow": false
+      },
+      "expect": {
+        "policy": "ask"
+      }
+    }
+  ]
+}

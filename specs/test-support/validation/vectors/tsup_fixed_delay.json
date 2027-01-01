@@ -1,0 +1,139 @@
+{
+  "function": "tsup_fixed_delay",
+  "description": "TSUP-C-011.1 and TSUP-C-011.2: fixed delays used as waits in the chat screen streaming and chat session hook test files (and any test-only module they import).",
+  "cases": [
+    {
+      "id": "fd-001",
+      "note": "negative: a 20 ms timer promise inside act, as in the streaming file today",
+      "input": {
+        "source": "const release = () => act(async () => { open(); await new Promise((r) => setTimeout(r, 20)) })"
+      },
+      "expect": {
+        "fixed_delays": [
+          {
+            "line": 1,
+            "kind": "timer_promise"
+          }
+        ]
+      }
+    },
+    {
+      "id": "fd-002",
+      "note": "boundary: a zero delay is still a fixed delay",
+      "input": {
+        "source": "await act(async () => { await new Promise((r) => setTimeout(r, 0)) })"
+      },
+      "expect": {
+        "fixed_delays": [
+          {
+            "line": 1,
+            "kind": "timer_promise"
+          }
+        ]
+      }
+    },
+    {
+      "id": "fd-003",
+      "note": "negative: a typed promise over two lines with a block body",
+      "input": {
+        "source": "it('x', async () => {\n  await new Promise<void>((resolve) => {\n    setTimeout(resolve, 5)\n  })\n})"
+      },
+      "expect": {
+        "fixed_delays": [
+          {
+            "line": 2,
+            "kind": "timer_promise"
+          }
+        ]
+      }
+    },
+    {
+      "id": "fd-004",
+      "note": "negative: delay helper calls",
+      "input": {
+        "source": "await settle()\nawait sleep(50)\nawait wait(10)"
+      },
+      "expect": {
+        "fixed_delays": [
+          {
+            "line": 1,
+            "kind": "delay_helper"
+          },
+          {
+            "line": 2,
+            "kind": "delay_helper"
+          },
+          {
+            "line": 3,
+            "kind": "delay_helper"
+          }
+        ]
+      }
+    },
+    {
+      "id": "fd-005",
+      "note": "positive: waiting on the observable effect",
+      "input": {
+        "source": "await waitFor(() => expect(screen.getByText('hi')).toBeInTheDocument())"
+      },
+      "expect": {
+        "fixed_delays": []
+      }
+    },
+    {
+      "id": "fd-006",
+      "note": "positive: advancing a controlled clock",
+      "input": {
+        "source": "vi.useFakeTimers()\nawait act(async () => { await vi.advanceTimersByTimeAsync(20) })"
+      },
+      "expect": {
+        "fixed_delays": []
+      }
+    },
+    {
+      "id": "fd-007",
+      "note": "positive: a timer that schedules an action is not a wait",
+      "input": {
+        "source": "setTimeout(() => emit({ type: 'chunk' }), 10)"
+      },
+      "expect": {
+        "fixed_delays": []
+      }
+    },
+    {
+      "id": "fd-008",
+      "note": "positive: a delay mentioned in a comment is ignored",
+      "input": {
+        "source": "// await new Promise((r) => setTimeout(r, 20)) was the old wait\n/* sleep(5) */\nawait waitFor(() => expect(x).toBe(1))"
+      },
+      "expect": {
+        "fixed_delays": []
+      }
+    },
+    {
+      "id": "fd-009",
+      "note": "positive: a member or a longer name that only contains a helper word",
+      "input": {
+        "source": "store.delay(3)\nconst waitForSettle = () => waitFor(check)\nawait waitForSettle()"
+      },
+      "expect": {
+        "fixed_delays": []
+      }
+    },
+    {
+      "id": "fd-010",
+      "note": "boundary: a URL in a string is not a comment, so a helper call after it still counts",
+      "input": {
+        "source": "const url = 'http://x/'; await sleep(1)\nawait waitFor(check)"
+      },
+      "expect": {
+        "fixed_delays": [
+          {
+            "line": 1,
+            "kind": "delay_helper"
+          }
+        ]
+      }
+    }
+  ]
+}

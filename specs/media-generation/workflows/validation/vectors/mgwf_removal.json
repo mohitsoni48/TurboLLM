@@ -1,0 +1,1093 @@
+{
+ "function": "mgwf_removal",
+ "description": "What the remove confirmation lists and what removal deletes: only recorded downloads of the mode's default whose size and modification time still match, shared files marked with the other modes, refused while a job names a listed file, and the freed size summed over files actually deleted. Paths are relative to the ComfyUI install. Proves MGWF-C-031.1, MGWF-C-031.2, MGWF-C-031.3, MGWF-C-031.4, MGWF-C-031.5, MGWF-C-031.6, MGWF-C-031.7, MGWF-C-031.8, MGWF-C-031.9 (MGWF-C-111).",
+ "cases": [
+  {
+   "id": "rm-001",
+   "note": "MGWF-C-031.1, MGWF-C-031.2, MGWF-C-031.6 the confirmation lists exactly the mode's downloaded files, marks shared ones, totals them; declining deletes nothing",
+   "input": {
+    "mode": "text_to_video",
+    "comfy_local": true,
+    "set_downloading": false,
+    "record": [
+     {
+      "path": "models/diffusion_models/mgwf_t2v_1b.safetensors",
+      "bytes": 4194304,
+      "mtime": 100,
+      "used_by": [
+       "text_to_video"
+      ]
+     },
+     {
+      "path": "models/text_encoders/mgwf_umt5_text.safetensors",
+      "bytes": 2097152,
+      "mtime": 101,
+      "used_by": [
+       "image_to_video",
+       "text_to_video"
+      ]
+     },
+     {
+      "path": "models/vae/mgwf_video_vae.safetensors",
+      "bytes": 1048576,
+      "mtime": 102,
+      "used_by": [
+       "image_to_video",
+       "text_to_video"
+      ]
+     },
+     {
+      "path": "models/diffusion_models/mgwf_i2v_14b.safetensors",
+      "bytes": 5242880,
+      "mtime": 103,
+      "used_by": [
+       "image_to_video"
+      ]
+     }
+    ],
+    "disk": {
+     "models/diffusion_models/mgwf_t2v_1b.safetensors": {
+      "bytes": 4194304,
+      "mtime": 100
+     },
+     "models/text_encoders/mgwf_umt5_text.safetensors": {
+      "bytes": 2097152,
+      "mtime": 101
+     },
+     "models/vae/mgwf_video_vae.safetensors": {
+      "bytes": 1048576,
+      "mtime": 102
+     },
+     "models/diffusion_models/mgwf_i2v_14b.safetensors": {
+      "bytes": 5242880,
+      "mtime": 103
+     },
+     "models/checkpoints/user_own.safetensors": {
+      "bytes": 7340032,
+      "mtime": 50
+     }
+    },
+    "job_paths": [],
+    "accept": false,
+    "vanish_before_delete": []
+   },
+   "expect": {
+    "offered": true,
+    "listed": [
+     {
+      "path": "models/diffusion_models/mgwf_t2v_1b.safetensors",
+      "bytes": 4194304,
+      "shared_with": []
+     },
+     {
+      "path": "models/text_encoders/mgwf_umt5_text.safetensors",
+      "bytes": 2097152,
+      "shared_with": [
+       "image_to_video"
+      ]
+     },
+     {
+      "path": "models/vae/mgwf_video_vae.safetensors",
+      "bytes": 1048576,
+      "shared_with": [
+       "image_to_video"
+      ]
+     }
+    ],
+    "total": 7340032,
+    "result": "declined",
+    "deleted": [],
+    "freed": 0
+   }
+  },
+  {
+   "id": "rm-002",
+   "note": "MGWF-C-031.3, MGWF-C-031.9 accepting deletes the listed files and frees their sum",
+   "input": {
+    "mode": "text_to_video",
+    "comfy_local": true,
+    "set_downloading": false,
+    "record": [
+     {
+      "path": "models/diffusion_models/mgwf_t2v_1b.safetensors",
+      "bytes": 4194304,
+      "mtime": 100,
+      "used_by": [
+       "text_to_video"
+      ]
+     },
+     {
+      "path": "models/text_encoders/mgwf_umt5_text.safetensors",
+      "bytes": 2097152,
+      "mtime": 101,
+      "used_by": [
+       "image_to_video",
+       "text_to_video"
+      ]
+     },
+     {
+      "path": "models/vae/mgwf_video_vae.safetensors",
+      "bytes": 1048576,
+      "mtime": 102,
+      "used_by": [
+       "image_to_video",
+       "text_to_video"
+      ]
+     },
+     {
+      "path": "models/diffusion_models/mgwf_i2v_14b.safetensors",
+      "bytes": 5242880,
+      "mtime": 103,
+      "used_by": [
+       "image_to_video"
+      ]
+     }
+    ],
+    "disk": {
+     "models/diffusion_models/mgwf_t2v_1b.safetensors": {
+      "bytes": 4194304,
+      "mtime": 100
+     },
+     "models/text_encoders/mgwf_umt5_text.safetensors": {
+      "bytes": 2097152,
+      "mtime": 101
+     },
+     "models/vae/mgwf_video_vae.safetensors": {
+      "bytes": 1048576,
+      "mtime": 102
+     },
+     "models/diffusion_models/mgwf_i2v_14b.safetensors": {
+      "bytes": 5242880,
+      "mtime": 103
+     },
+     "models/checkpoints/user_own.safetensors": {
+      "bytes": 7340032,
+      "mtime": 50
+     }
+    },
+    "job_paths": [],
+    "accept": true,
+    "vanish_before_delete": []
+   },
+   "expect": {
+    "offered": true,
+    "listed": [
+     {
+      "path": "models/diffusion_models/mgwf_t2v_1b.safetensors",
+      "bytes": 4194304,
+      "shared_with": []
+     },
+     {
+      "path": "models/text_encoders/mgwf_umt5_text.safetensors",
+      "bytes": 2097152,
+      "shared_with": [
+       "image_to_video"
+      ]
+     },
+     {
+      "path": "models/vae/mgwf_video_vae.safetensors",
+      "bytes": 1048576,
+      "shared_with": [
+       "image_to_video"
+      ]
+     }
+    ],
+    "total": 7340032,
+    "result": "removed",
+    "deleted": [
+     "models/diffusion_models/mgwf_t2v_1b.safetensors",
+     "models/text_encoders/mgwf_umt5_text.safetensors",
+     "models/vae/mgwf_video_vae.safetensors"
+    ],
+    "freed": 7340032
+   }
+  },
+  {
+   "id": "rm-003",
+   "note": "MGWF-C-031.4 a file the user placed before the download (skipped, never recorded) is not listed",
+   "input": {
+    "mode": "text_to_video",
+    "comfy_local": true,
+    "set_downloading": false,
+    "record": [
+     {
+      "path": "models/diffusion_models/mgwf_t2v_1b.safetensors",
+      "bytes": 4194304,
+      "mtime": 100,
+      "used_by": [
+       "text_to_video"
+      ]
+     },
+     {
+      "path": "models/vae/mgwf_video_vae.safetensors",
+      "bytes": 1048576,
+      "mtime": 102,
+      "used_by": [
+       "image_to_video",
+       "text_to_video"
+      ]
+     },
+     {
+      "path": "models/diffusion_models/mgwf_i2v_14b.safetensors",
+      "bytes": 5242880,
+      "mtime": 103,
+      "used_by": [
+       "image_to_video"
+      ]
+     }
+    ],
+    "disk": {
+     "models/diffusion_models/mgwf_t2v_1b.safetensors": {
+      "bytes": 4194304,
+      "mtime": 100
+     },
+     "models/text_encoders/mgwf_umt5_text.safetensors": {
+      "bytes": 2097152,
+      "mtime": 101
+     },
+     "models/vae/mgwf_video_vae.safetensors": {
+      "bytes": 1048576,
+      "mtime": 102
+     },
+     "models/diffusion_models/mgwf_i2v_14b.safetensors": {
+      "bytes": 5242880,
+      "mtime": 103
+     },
+     "models/checkpoints/user_own.safetensors": {
+      "bytes": 7340032,
+      "mtime": 50
+     }
+    },
+    "job_paths": [],
+    "accept": true,
+    "vanish_before_delete": []
+   },
+   "expect": {
+    "offered": true,
+    "listed": [
+     {
+      "path": "models/diffusion_models/mgwf_t2v_1b.safetensors",
+      "bytes": 4194304,
+      "shared_with": []
+     },
+     {
+      "path": "models/vae/mgwf_video_vae.safetensors",
+      "bytes": 1048576,
+      "shared_with": [
+       "image_to_video"
+      ]
+     }
+    ],
+    "total": 5242880,
+    "result": "removed",
+    "deleted": [
+     "models/diffusion_models/mgwf_t2v_1b.safetensors",
+     "models/vae/mgwf_video_vae.safetensors"
+    ],
+    "freed": 5242880
+   }
+  },
+  {
+   "id": "rm-004",
+   "note": "MGWF-C-031.5 a downloaded file the user overwrote (size or time differs) is not listed or deleted",
+   "input": {
+    "mode": "text_to_video",
+    "comfy_local": true,
+    "set_downloading": false,
+    "record": [
+     {
+      "path": "models/diffusion_models/mgwf_t2v_1b.safetensors",
+      "bytes": 4194304,
+      "mtime": 100,
+      "used_by": [
+       "text_to_video"
+      ]
+     },
+     {
+      "path": "models/text_encoders/mgwf_umt5_text.safetensors",
+      "bytes": 2097152,
+      "mtime": 101,
+      "used_by": [
+       "image_to_video",
+       "text_to_video"
+      ]
+     },
+     {
+      "path": "models/vae/mgwf_video_vae.safetensors",
+      "bytes": 1048576,
+      "mtime": 102,
+      "used_by": [
+       "image_to_video",
+       "text_to_video"
+      ]
+     },
+     {
+      "path": "models/diffusion_models/mgwf_i2v_14b.safetensors",
+      "bytes": 5242880,
+      "mtime": 103,
+      "used_by": [
+       "image_to_video"
+      ]
+     }
+    ],
+    "disk": {
+     "models/diffusion_models/mgwf_t2v_1b.safetensors": {
+      "bytes": 4194304,
+      "mtime": 100
+     },
+     "models/text_encoders/mgwf_umt5_text.safetensors": {
+      "bytes": 2097152,
+      "mtime": 101
+     },
+     "models/vae/mgwf_video_vae.safetensors": {
+      "bytes": 1048576,
+      "mtime": 999
+     },
+     "models/diffusion_models/mgwf_i2v_14b.safetensors": {
+      "bytes": 5242880,
+      "mtime": 103
+     },
+     "models/checkpoints/user_own.safetensors": {
+      "bytes": 7340032,
+      "mtime": 50
+     }
+    },
+    "job_paths": [],
+    "accept": true,
+    "vanish_before_delete": []
+   },
+   "expect": {
+    "offered": true,
+    "listed": [
+     {
+      "path": "models/diffusion_models/mgwf_t2v_1b.safetensors",
+      "bytes": 4194304,
+      "shared_with": []
+     },
+     {
+      "path": "models/text_encoders/mgwf_umt5_text.safetensors",
+      "bytes": 2097152,
+      "shared_with": [
+       "image_to_video"
+      ]
+     }
+    ],
+    "total": 6291456,
+    "result": "removed",
+    "deleted": [
+     "models/diffusion_models/mgwf_t2v_1b.safetensors",
+     "models/text_encoders/mgwf_umt5_text.safetensors"
+    ],
+    "freed": 6291456
+   }
+  },
+  {
+   "id": "rm-005",
+   "note": "a recorded file of another size is not listed",
+   "input": {
+    "mode": "text_to_video",
+    "comfy_local": true,
+    "set_downloading": false,
+    "record": [
+     {
+      "path": "models/diffusion_models/mgwf_t2v_1b.safetensors",
+      "bytes": 4194304,
+      "mtime": 100,
+      "used_by": [
+       "text_to_video"
+      ]
+     },
+     {
+      "path": "models/text_encoders/mgwf_umt5_text.safetensors",
+      "bytes": 2097152,
+      "mtime": 101,
+      "used_by": [
+       "image_to_video",
+       "text_to_video"
+      ]
+     },
+     {
+      "path": "models/vae/mgwf_video_vae.safetensors",
+      "bytes": 1048576,
+      "mtime": 102,
+      "used_by": [
+       "image_to_video",
+       "text_to_video"
+      ]
+     },
+     {
+      "path": "models/diffusion_models/mgwf_i2v_14b.safetensors",
+      "bytes": 5242880,
+      "mtime": 103,
+      "used_by": [
+       "image_to_video"
+      ]
+     }
+    ],
+    "disk": {
+     "models/diffusion_models/mgwf_t2v_1b.safetensors": {
+      "bytes": 3145728,
+      "mtime": 100
+     },
+     "models/text_encoders/mgwf_umt5_text.safetensors": {
+      "bytes": 2097152,
+      "mtime": 101
+     },
+     "models/vae/mgwf_video_vae.safetensors": {
+      "bytes": 1048576,
+      "mtime": 102
+     },
+     "models/diffusion_models/mgwf_i2v_14b.safetensors": {
+      "bytes": 5242880,
+      "mtime": 103
+     },
+     "models/checkpoints/user_own.safetensors": {
+      "bytes": 7340032,
+      "mtime": 50
+     }
+    },
+    "job_paths": [],
+    "accept": false,
+    "vanish_before_delete": []
+   },
+   "expect": {
+    "offered": true,
+    "listed": [
+     {
+      "path": "models/text_encoders/mgwf_umt5_text.safetensors",
+      "bytes": 2097152,
+      "shared_with": [
+       "image_to_video"
+      ]
+     },
+     {
+      "path": "models/vae/mgwf_video_vae.safetensors",
+      "bytes": 1048576,
+      "shared_with": [
+       "image_to_video"
+      ]
+     }
+    ],
+    "total": 3145728,
+    "result": "declined",
+    "deleted": [],
+    "freed": 0
+   }
+  },
+  {
+   "id": "rm-006",
+   "note": "MGWF-C-031.7 a queued job naming one of the files: refused busy, nothing deleted",
+   "input": {
+    "mode": "text_to_video",
+    "comfy_local": true,
+    "set_downloading": false,
+    "record": [
+     {
+      "path": "models/diffusion_models/mgwf_t2v_1b.safetensors",
+      "bytes": 4194304,
+      "mtime": 100,
+      "used_by": [
+       "text_to_video"
+      ]
+     },
+     {
+      "path": "models/text_encoders/mgwf_umt5_text.safetensors",
+      "bytes": 2097152,
+      "mtime": 101,
+      "used_by": [
+       "image_to_video",
+       "text_to_video"
+      ]
+     },
+     {
+      "path": "models/vae/mgwf_video_vae.safetensors",
+      "bytes": 1048576,
+      "mtime": 102,
+      "used_by": [
+       "image_to_video",
+       "text_to_video"
+      ]
+     },
+     {
+      "path": "models/diffusion_models/mgwf_i2v_14b.safetensors",
+      "bytes": 5242880,
+      "mtime": 103,
+      "used_by": [
+       "image_to_video"
+      ]
+     }
+    ],
+    "disk": {
+     "models/diffusion_models/mgwf_t2v_1b.safetensors": {
+      "bytes": 4194304,
+      "mtime": 100
+     },
+     "models/text_encoders/mgwf_umt5_text.safetensors": {
+      "bytes": 2097152,
+      "mtime": 101
+     },
+     "models/vae/mgwf_video_vae.safetensors": {
+      "bytes": 1048576,
+      "mtime": 102
+     },
+     "models/diffusion_models/mgwf_i2v_14b.safetensors": {
+      "bytes": 5242880,
+      "mtime": 103
+     },
+     "models/checkpoints/user_own.safetensors": {
+      "bytes": 7340032,
+      "mtime": 50
+     }
+    },
+    "job_paths": [
+     "models/vae/mgwf_video_vae.safetensors"
+    ],
+    "accept": true,
+    "vanish_before_delete": []
+   },
+   "expect": {
+    "offered": true,
+    "listed": [
+     {
+      "path": "models/diffusion_models/mgwf_t2v_1b.safetensors",
+      "bytes": 4194304,
+      "shared_with": []
+     },
+     {
+      "path": "models/text_encoders/mgwf_umt5_text.safetensors",
+      "bytes": 2097152,
+      "shared_with": [
+       "image_to_video"
+      ]
+     },
+     {
+      "path": "models/vae/mgwf_video_vae.safetensors",
+      "bytes": 1048576,
+      "shared_with": [
+       "image_to_video"
+      ]
+     }
+    ],
+    "total": 7340032,
+    "result": "busy",
+    "deleted": [],
+    "freed": 0
+   }
+  },
+  {
+   "id": "rm-007",
+   "note": "a job using a file of another mode only does not block",
+   "input": {
+    "mode": "text_to_video",
+    "comfy_local": true,
+    "set_downloading": false,
+    "record": [
+     {
+      "path": "models/diffusion_models/mgwf_t2v_1b.safetensors",
+      "bytes": 4194304,
+      "mtime": 100,
+      "used_by": [
+       "text_to_video"
+      ]
+     },
+     {
+      "path": "models/text_encoders/mgwf_umt5_text.safetensors",
+      "bytes": 2097152,
+      "mtime": 101,
+      "used_by": [
+       "image_to_video",
+       "text_to_video"
+      ]
+     },
+     {
+      "path": "models/vae/mgwf_video_vae.safetensors",
+      "bytes": 1048576,
+      "mtime": 102,
+      "used_by": [
+       "image_to_video",
+       "text_to_video"
+      ]
+     },
+     {
+      "path": "models/diffusion_models/mgwf_i2v_14b.safetensors",
+      "bytes": 5242880,
+      "mtime": 103,
+      "used_by": [
+       "image_to_video"
+      ]
+     }
+    ],
+    "disk": {
+     "models/diffusion_models/mgwf_t2v_1b.safetensors": {
+      "bytes": 4194304,
+      "mtime": 100
+     },
+     "models/text_encoders/mgwf_umt5_text.safetensors": {
+      "bytes": 2097152,
+      "mtime": 101
+     },
+     "models/vae/mgwf_video_vae.safetensors": {
+      "bytes": 1048576,
+      "mtime": 102
+     },
+     "models/diffusion_models/mgwf_i2v_14b.safetensors": {
+      "bytes": 5242880,
+      "mtime": 103
+     },
+     "models/checkpoints/user_own.safetensors": {
+      "bytes": 7340032,
+      "mtime": 50
+     }
+    },
+    "job_paths": [
+     "models/diffusion_models/mgwf_i2v_14b.safetensors"
+    ],
+    "accept": true,
+    "vanish_before_delete": []
+   },
+   "expect": {
+    "offered": true,
+    "listed": [
+     {
+      "path": "models/diffusion_models/mgwf_t2v_1b.safetensors",
+      "bytes": 4194304,
+      "shared_with": []
+     },
+     {
+      "path": "models/text_encoders/mgwf_umt5_text.safetensors",
+      "bytes": 2097152,
+      "shared_with": [
+       "image_to_video"
+      ]
+     },
+     {
+      "path": "models/vae/mgwf_video_vae.safetensors",
+      "bytes": 1048576,
+      "shared_with": [
+       "image_to_video"
+      ]
+     }
+    ],
+    "total": 7340032,
+    "result": "removed",
+    "deleted": [
+     "models/diffusion_models/mgwf_t2v_1b.safetensors",
+     "models/text_encoders/mgwf_umt5_text.safetensors",
+     "models/vae/mgwf_video_vae.safetensors"
+    ],
+    "freed": 7340032
+   }
+  },
+  {
+   "id": "rm-008",
+   "note": "MGWF-C-031.8 a mode for which TurboLLM downloaded nothing offers no remove control",
+   "input": {
+    "mode": "text_to_image",
+    "comfy_local": true,
+    "set_downloading": false,
+    "record": [
+     {
+      "path": "models/diffusion_models/mgwf_t2v_1b.safetensors",
+      "bytes": 4194304,
+      "mtime": 100,
+      "used_by": [
+       "text_to_video"
+      ]
+     },
+     {
+      "path": "models/text_encoders/mgwf_umt5_text.safetensors",
+      "bytes": 2097152,
+      "mtime": 101,
+      "used_by": [
+       "image_to_video",
+       "text_to_video"
+      ]
+     },
+     {
+      "path": "models/vae/mgwf_video_vae.safetensors",
+      "bytes": 1048576,
+      "mtime": 102,
+      "used_by": [
+       "image_to_video",
+       "text_to_video"
+      ]
+     },
+     {
+      "path": "models/diffusion_models/mgwf_i2v_14b.safetensors",
+      "bytes": 5242880,
+      "mtime": 103,
+      "used_by": [
+       "image_to_video"
+      ]
+     }
+    ],
+    "disk": {
+     "models/diffusion_models/mgwf_t2v_1b.safetensors": {
+      "bytes": 4194304,
+      "mtime": 100
+     },
+     "models/text_encoders/mgwf_umt5_text.safetensors": {
+      "bytes": 2097152,
+      "mtime": 101
+     },
+     "models/vae/mgwf_video_vae.safetensors": {
+      "bytes": 1048576,
+      "mtime": 102
+     },
+     "models/diffusion_models/mgwf_i2v_14b.safetensors": {
+      "bytes": 5242880,
+      "mtime": 103
+     },
+     "models/checkpoints/user_own.safetensors": {
+      "bytes": 7340032,
+      "mtime": 50
+     }
+    },
+    "job_paths": [],
+    "accept": false,
+    "vanish_before_delete": []
+   },
+   "expect": {
+    "offered": false
+   }
+  },
+  {
+   "id": "rm-009",
+   "note": "MGWF-C-031.8 a ComfyUI on another machine offers no remove control",
+   "input": {
+    "mode": "text_to_video",
+    "comfy_local": false,
+    "set_downloading": false,
+    "record": [
+     {
+      "path": "models/diffusion_models/mgwf_t2v_1b.safetensors",
+      "bytes": 4194304,
+      "mtime": 100,
+      "used_by": [
+       "text_to_video"
+      ]
+     },
+     {
+      "path": "models/text_encoders/mgwf_umt5_text.safetensors",
+      "bytes": 2097152,
+      "mtime": 101,
+      "used_by": [
+       "image_to_video",
+       "text_to_video"
+      ]
+     },
+     {
+      "path": "models/vae/mgwf_video_vae.safetensors",
+      "bytes": 1048576,
+      "mtime": 102,
+      "used_by": [
+       "image_to_video",
+       "text_to_video"
+      ]
+     },
+     {
+      "path": "models/diffusion_models/mgwf_i2v_14b.safetensors",
+      "bytes": 5242880,
+      "mtime": 103,
+      "used_by": [
+       "image_to_video"
+      ]
+     }
+    ],
+    "disk": {
+     "models/diffusion_models/mgwf_t2v_1b.safetensors": {
+      "bytes": 4194304,
+      "mtime": 100
+     },
+     "models/text_encoders/mgwf_umt5_text.safetensors": {
+      "bytes": 2097152,
+      "mtime": 101
+     },
+     "models/vae/mgwf_video_vae.safetensors": {
+      "bytes": 1048576,
+      "mtime": 102
+     },
+     "models/diffusion_models/mgwf_i2v_14b.safetensors": {
+      "bytes": 5242880,
+      "mtime": 103
+     },
+     "models/checkpoints/user_own.safetensors": {
+      "bytes": 7340032,
+      "mtime": 50
+     }
+    },
+    "job_paths": [],
+    "accept": false,
+    "vanish_before_delete": []
+   },
+   "expect": {
+    "offered": false
+   }
+  },
+  {
+   "id": "rm-010",
+   "note": "not offered while the mode's set is downloading",
+   "input": {
+    "mode": "text_to_video",
+    "comfy_local": true,
+    "set_downloading": true,
+    "record": [
+     {
+      "path": "models/diffusion_models/mgwf_t2v_1b.safetensors",
+      "bytes": 4194304,
+      "mtime": 100,
+      "used_by": [
+       "text_to_video"
+      ]
+     },
+     {
+      "path": "models/text_encoders/mgwf_umt5_text.safetensors",
+      "bytes": 2097152,
+      "mtime": 101,
+      "used_by": [
+       "image_to_video",
+       "text_to_video"
+      ]
+     },
+     {
+      "path": "models/vae/mgwf_video_vae.safetensors",
+      "bytes": 1048576,
+      "mtime": 102,
+      "used_by": [
+       "image_to_video",
+       "text_to_video"
+      ]
+     },
+     {
+      "path": "models/diffusion_models/mgwf_i2v_14b.safetensors",
+      "bytes": 5242880,
+      "mtime": 103,
+      "used_by": [
+       "image_to_video"
+      ]
+     }
+    ],
+    "disk": {
+     "models/diffusion_models/mgwf_t2v_1b.safetensors": {
+      "bytes": 4194304,
+      "mtime": 100
+     },
+     "models/text_encoders/mgwf_umt5_text.safetensors": {
+      "bytes": 2097152,
+      "mtime": 101
+     },
+     "models/vae/mgwf_video_vae.safetensors": {
+      "bytes": 1048576,
+      "mtime": 102
+     },
+     "models/diffusion_models/mgwf_i2v_14b.safetensors": {
+      "bytes": 5242880,
+      "mtime": 103
+     },
+     "models/checkpoints/user_own.safetensors": {
+      "bytes": 7340032,
+      "mtime": 50
+     }
+    },
+    "job_paths": [],
+    "accept": false,
+    "vanish_before_delete": []
+   },
+   "expect": {
+    "offered": false
+   }
+  },
+  {
+   "id": "rm-011",
+   "note": "MGWF-C-031.9 a listed file that disappears before deletion is not counted as freed",
+   "input": {
+    "mode": "text_to_video",
+    "comfy_local": true,
+    "set_downloading": false,
+    "record": [
+     {
+      "path": "models/diffusion_models/mgwf_t2v_1b.safetensors",
+      "bytes": 4194304,
+      "mtime": 100,
+      "used_by": [
+       "text_to_video"
+      ]
+     },
+     {
+      "path": "models/text_encoders/mgwf_umt5_text.safetensors",
+      "bytes": 2097152,
+      "mtime": 101,
+      "used_by": [
+       "image_to_video",
+       "text_to_video"
+      ]
+     },
+     {
+      "path": "models/vae/mgwf_video_vae.safetensors",
+      "bytes": 1048576,
+      "mtime": 102,
+      "used_by": [
+       "image_to_video",
+       "text_to_video"
+      ]
+     },
+     {
+      "path": "models/diffusion_models/mgwf_i2v_14b.safetensors",
+      "bytes": 5242880,
+      "mtime": 103,
+      "used_by": [
+       "image_to_video"
+      ]
+     }
+    ],
+    "disk": {
+     "models/diffusion_models/mgwf_t2v_1b.safetensors": {
+      "bytes": 4194304,
+      "mtime": 100
+     },
+     "models/text_encoders/mgwf_umt5_text.safetensors": {
+      "bytes": 2097152,
+      "mtime": 101
+     },
+     "models/vae/mgwf_video_vae.safetensors": {
+      "bytes": 1048576,
+      "mtime": 102
+     },
+     "models/diffusion_models/mgwf_i2v_14b.safetensors": {
+      "bytes": 5242880,
+      "mtime": 103
+     },
+     "models/checkpoints/user_own.safetensors": {
+      "bytes": 7340032,
+      "mtime": 50
+     }
+    },
+    "job_paths": [],
+    "accept": true,
+    "vanish_before_delete": [
+     "models/text_encoders/mgwf_umt5_text.safetensors"
+    ]
+   },
+   "expect": {
+    "offered": true,
+    "listed": [
+     {
+      "path": "models/diffusion_models/mgwf_t2v_1b.safetensors",
+      "bytes": 4194304,
+      "shared_with": []
+     },
+     {
+      "path": "models/text_encoders/mgwf_umt5_text.safetensors",
+      "bytes": 2097152,
+      "shared_with": [
+       "image_to_video"
+      ]
+     },
+     {
+      "path": "models/vae/mgwf_video_vae.safetensors",
+      "bytes": 1048576,
+      "shared_with": [
+       "image_to_video"
+      ]
+     }
+    ],
+    "total": 7340032,
+    "result": "removed",
+    "deleted": [
+     "models/diffusion_models/mgwf_t2v_1b.safetensors",
+     "models/vae/mgwf_video_vae.safetensors"
+    ],
+    "freed": 5242880
+   }
+  },
+  {
+   "id": "rm-012",
+   "note": "a recorded file that is gone is not listed",
+   "input": {
+    "mode": "text_to_video",
+    "comfy_local": true,
+    "set_downloading": false,
+    "record": [
+     {
+      "path": "models/diffusion_models/mgwf_t2v_1b.safetensors",
+      "bytes": 4194304,
+      "mtime": 100,
+      "used_by": [
+       "text_to_video"
+      ]
+     },
+     {
+      "path": "models/text_encoders/mgwf_umt5_text.safetensors",
+      "bytes": 2097152,
+      "mtime": 101,
+      "used_by": [
+       "image_to_video",
+       "text_to_video"
+      ]
+     },
+     {
+      "path": "models/vae/mgwf_video_vae.safetensors",
+      "bytes": 1048576,
+      "mtime": 102,
+      "used_by": [
+       "image_to_video",
+       "text_to_video"
+      ]
+     },
+     {
+      "path": "models/diffusion_models/mgwf_i2v_14b.safetensors",
+      "bytes": 5242880,
+      "mtime": 103,
+      "used_by": [
+       "image_to_video"
+      ]
+     }
+    ],
+    "disk": {
+     "models/text_encoders/mgwf_umt5_text.safetensors": {
+      "bytes": 2097152,
+      "mtime": 101
+     },
+     "models/vae/mgwf_video_vae.safetensors": {
+      "bytes": 1048576,
+      "mtime": 102
+     },
+     "models/diffusion_models/mgwf_i2v_14b.safetensors": {
+      "bytes": 5242880,
+      "mtime": 103
+     },
+     "models/checkpoints/user_own.safetensors": {
+      "bytes": 7340032,
+      "mtime": 50
+     }
+    },
+    "job_paths": [],
+    "accept": false,
+    "vanish_before_delete": []
+   },
+   "expect": {
+    "offered": true,
+    "listed": [
+     {
+      "path": "models/text_encoders/mgwf_umt5_text.safetensors",
+      "bytes": 2097152,
+      "shared_with": [
+       "image_to_video"
+      ]
+     },
+     {
+      "path": "models/vae/mgwf_video_vae.safetensors",
+      "bytes": 1048576,
+      "shared_with": [
+       "image_to_video"
+      ]
+     }
+    ],
+    "total": 3145728,
+    "result": "declined",
+    "deleted": [],
+    "freed": 0
+   }
+  }
+ ]
+}

@@ -1,0 +1,120 @@
+{
+  "function": "mggl_tile_label",
+  "description": "A tile's type mark, duration, origin label and accessible name. Proves MGGL-C-001.2, MGGL-C-001.4, MGGL-C-060.1 (MGGL-C-109).",
+  "cases": [
+    {
+      "id": "tl-001",
+      "note": "MGGL-C-001.2 a video shows its duration and a video mark",
+      "input": {
+        "type": "video",
+        "mode": "text_to_video",
+        "origin": "chat",
+        "device": null,
+        "duration_s": 4,
+        "prompt": "a red fox",
+        "created": "2026-12-01T10:00:00Z"
+      },
+      "expect": {
+        "mark": "video",
+        "duration": {
+          "seconds": 4
+        },
+        "origin_label": null,
+        "origin_params": {},
+        "label": {
+          "key": "mggl.tile.label",
+          "type_key": "mggl.type.video",
+          "mode_key": "mggl.mode.text_to_video",
+          "prompt": "a red fox",
+          "date": "2026-12-01T10:00:00Z",
+          "duration_key": "mggl.tile.duration"
+        }
+      }
+    },
+    {
+      "id": "tl-002",
+      "note": "MGGL-C-001.2 an image shows an image mark and no duration",
+      "input": {
+        "type": "image",
+        "mode": "text_to_image",
+        "origin": "chat",
+        "device": null,
+        "duration_s": null,
+        "prompt": "a red fox",
+        "created": "2026-12-01T10:00:00Z"
+      },
+      "expect": {
+        "mark": "image",
+        "duration": null,
+        "origin_label": null,
+        "origin_params": {},
+        "label": {
+          "key": "mggl.tile.label",
+          "type_key": "mggl.type.image",
+          "mode_key": "mggl.mode.text_to_image",
+          "prompt": "a red fox",
+          "date": "2026-12-01T10:00:00Z",
+          "duration_key": null
+        }
+      }
+    },
+    {
+      "id": "tl-003",
+      "note": "MGGL-C-001.4 an API item is labelled",
+      "input": {
+        "type": "image",
+        "mode": "image_to_image",
+        "origin": "api",
+        "device": null,
+        "duration_s": null,
+        "prompt": "a red fox",
+        "created": "2026-12-01T10:00:00Z"
+      },
+      "expect": {
+        "mark": "image",
+        "duration": null,
+        "origin_label": "mggl.origin.api",
+        "origin_params": {},
+        "label": {
+          "key": "mggl.tile.label",
+          "type_key": "mggl.type.image",
+          "mode_key": "mggl.mode.image_to_image",
+          "prompt": "a red fox",
+          "date": "2026-12-01T10:00:00Z",
+          "duration_key": null
+        }
+      }
+    },
+    {
+      "id": "tl-004",
+      "note": "MGGL-C-001.4 a forwarded item names the device",
+      "input": {
+        "type": "video",
+        "mode": "image_to_video",
+        "origin": "forwarded",
+        "device": "Pixel 8",
+        "duration_s": 6,
+        "prompt": "a red fox",
+        "created": "2026-12-01T10:00:00Z"
+      },
+      "expect": {
+        "mark": "video",
+        "duration": {
+          "seconds": 6
+        },
+        "origin_label": "mggl.origin.forwarded",
+        "origin_params": {
+          "device": "Pixel 8"
+        },
+        "label": {
+          "key": "mggl.tile.label",
+          "type_key": "mggl.type.video",
+          "mode_key": "mggl.mode.image_to_video",
+          "prompt": "a red fox",
+          "date": "2026-12-01T10:00:00Z",
+          "duration_key": "mggl.tile.duration"
+        }
+      }
+    }
+  ]
+}

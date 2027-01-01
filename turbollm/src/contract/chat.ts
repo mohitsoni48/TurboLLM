@@ -18,3 +18,8 @@ export interface ToolOutput {
    *  is not a plain number). */
   formulaCells?: true
 }
+
+/** Why a call that waited at the approval gate never ran (MGCH-C-090, MGCH-C-091, MGCH-C-113): its wait ran out, the
+ *  user declined it (or the tool was withheld for the rest of the turn, MGCH-C-092), or the turn ended while it
+ *  waited. Only tools that show not run (the generate tools) record it. */
+export type NotRunReason = 'expired' | 'declined' | 'stopped'

@@ -1,0 +1,36 @@
+id: dexter-fetch-deadline
+language: TypeScript
+severity: error
+message: Pass a signal (a deadline, or the caller's signal combined with one) in this fetch's options.
+note: The daemon's global dispatcher has no backstop timeout (src/fetch-timeouts.test.ts), so a fetch without a signal can wait forever on a silent peer such as a stalled ComfyUI. Options passed as a variable or with a spread are not checked. RESEARCH.md R-D2.
+files:
+  - "turbollm/src/**/*.ts"
+ignores:
+  - "**/*.test.ts"
+  - "turbollm/src/test-support/**"
+rule:
+  kind: call_expression
+  has:
+    field: function
+    regex: '^(globalThis\.)?fetch$'
+  any:
+    - has:
+        field: arguments
+        not:
+          has:
+            nthChild: 2
+    - has:
+        field: arguments
+        has:
+          nthChild: 2
+          kind: object
+          not:
+            has:
+              any:
+                - kind: pair
+                  has:
+                    field: key
+                    regex: '^signal$'
+                - kind: shorthand_property_identifier
+                  regex: '^signal$'
+                - kind: spread_element

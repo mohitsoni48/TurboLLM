@@ -9,12 +9,14 @@ import {
 } from 'react-router-dom'
 import { useQueryClient, type UseQueryResult } from '@tanstack/react-query'
 import { TooltipProvider } from './components/ui/tooltip'
+import { Toaster } from './components/ui/sonner'
 import { Shell } from './components/Shell'
 import { UnreachableOverlay } from './components/UnreachableOverlay'
 import { AuthGate } from './components/AuthGate'
 import { JevLoadConfirmHost } from './components/JevLoadConfirmHost'
 import { useStatus, useSettings, useDownloads, useModels } from './lib/queries'
 import { useLiveInvalidation } from './lib/live-events'
+import { RevealSetProvider } from './media/nsfw/reveal-set'
 import { useVoiceNotices } from './lib/voice/use-tts'
 import {
   LEGACY_JEV_PATH,
@@ -41,6 +43,7 @@ const CodeSessionScreen = lazy(() => import('./screens/code/CodeSessionScreen').
 const RoutinesPanel = lazy(() => import('./screens/routines/RoutinesPanel').then((m) => ({ default: m.RoutinesPanel })))
 const RoutineEditPage = lazy(() => import('./screens/routines/RoutineEditPage').then((m) => ({ default: m.RoutineEditPage })))
 const ChatScreen = lazy(() => import('./screens/ChatScreen').then((m) => ({ default: m.ChatScreen })))
+const MediaGalleryScreen = lazy(() => import('./media/gallery/MediaGalleryScreen'))
 const JevPlaygroundScreen = lazy(() => import('./screens/jev/JevPlaygroundScreen').then((m) => ({ default: m.JevPlaygroundScreen })))
 const SkillEditPage = lazy(() => import('./screens/skills/SkillEditPage').then((m) => ({ default: m.SkillEditPage })))
 const AgentEditPage = lazy(() => import('./screens/agents/AgentEditPage').then((m) => ({ default: m.AgentEditPage })))
@@ -151,12 +154,13 @@ function useResumeOnboardingAfterDiscoverDownload(shouldOnboard: boolean) {
   // watcher needs its OWN unconditional poll — otherwise it may never observe the completion
   // at all, not just miss the transient 'active' state.
   const downloadsQ = useDownloads()
+  // The query observer's refetch is stable for the component's lifetime, so the poll restarts only with shouldOnboard.
+  const refetchDownloads = downloadsQ.refetch
   useEffect(() => {
     if (!shouldOnboard) return
-    const id = setInterval(() => void downloadsQ.refetch(), 2000)
+    const id = setInterval(() => void refetchDownloads(), 2000)
     return () => clearInterval(id)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [shouldOnboard])
+  }, [shouldOnboard, refetchDownloads])
 
   // Baseline, not transition-from-active: seeded with whatever is ALREADY 'done' on the
   // first observation (so a pre-existing completed download never fires this on mount),
@@ -359,6 +363,9 @@ export function App() {
 
   return (
     <TooltipProvider delayDuration={300}>
+      {/* What this tab has revealed of blurred media (media-generation/nsfw-blur): above the routes, so it lasts while
+          moving between chat and gallery, and is gone with the tab. */}
+      <RevealSetProvider>
       <Shell status={statusQ.data} online={online} version={version}>
         <Suspense fallback={<ScreenFallback />}>
           <OnboardingGate shouldOnboard={shouldOnboard}>
@@ -402,6 +409,9 @@ export function App() {
             {/* No back-compat redirect from /workspace/code/routines/* — this feature was built
                 and has lived entirely within this dev cycle, never shipped under the old path,
                 so there is nothing external pointing at it to preserve. */}
+            {/* Media — the gallery of every generated image and video (media-generation/gallery MGGL-W-001); the optional
+                segment opens the viewer over the grid, one screen for both so the grid keeps its scroll. */}
+            <Route path="/workspace/media/:mediaId?" element={<MediaGalleryScreen />} />
             {/* Back-compat: the old Workspace → Agent tab is gone; land on Chat instead. */}
             <Route path="/workspace/agent" element={<Navigate to="/workspace/chat" replace />} />
             <Route path="/workspace/agent/:convId" element={<Navigate to="/workspace/chat" replace />} />
@@ -435,6 +445,9 @@ export function App() {
           </OnboardingGate>
         </Suspense>
       </Shell>
+      </RevealSetProvider>
+      {/* The app's one notification region: part of the app, so every screen and every rendering of App shows toasts. */}
+      <Toaster />
       {/* Renders nothing until a Jev load actually has something to interrupt (ADR-434 (i)(3)).
           App-level because ModelDetailDialog closes itself in the same click that fires the load. */}
       <JevLoadConfirmHost />

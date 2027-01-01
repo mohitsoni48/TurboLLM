@@ -1,0 +1,111 @@
+{
+  "function": "mgch_result_frame",
+  "description": "Shown size of a done image or video in a reply: its own aspect ratio, scaled down only, to fit the chat column and value:mgch.result.max_height_px, frame equal to the media. column_px is the chat column's content width the flow measures at that window width. Proves MGCH-C-093.1, MGCH-C-093.2, MGCH-C-093.3, MGCH-C-093.4 (MGCH-C-104).",
+  "cases": [
+    {
+      "id": "rf-001",
+      "note": "MGCH-C-093.1 1216x832 in a 768 px column: the height bound decides",
+      "input": {
+        "media": {
+          "width": 1216,
+          "height": 832
+        },
+        "column_px": 768
+      },
+      "expect": {
+        "width": 748.3,
+        "height": 512.0
+      }
+    },
+    {
+      "id": "rf-002",
+      "note": "MGCH-C-093.2 portrait 832x1216: max height tall, width keeps ratio",
+      "input": {
+        "media": {
+          "width": 832,
+          "height": 1216
+        },
+        "column_px": 768
+      },
+      "expect": {
+        "width": 350.3,
+        "height": 512.0
+      }
+    },
+    {
+      "id": "rf-003",
+      "note": "MGCH-C-093.3 1216x832 in a 358 px column: the column bound decides",
+      "input": {
+        "media": {
+          "width": 1216,
+          "height": 832
+        },
+        "column_px": 358
+      },
+      "expect": {
+        "width": 358.0,
+        "height": 244.9
+      }
+    },
+    {
+      "id": "rf-004",
+      "note": "MGCH-C-093.4 16:9 video 1280x720 in a 768 px column",
+      "input": {
+        "media": {
+          "width": 1280,
+          "height": 720
+        },
+        "column_px": 768
+      },
+      "expect": {
+        "width": 768.0,
+        "height": 432.0
+      }
+    },
+    {
+      "id": "rf-005",
+      "note": "MGCH-C-093 boundary: 512x512 fits, never scaled up",
+      "input": {
+        "media": {
+          "width": 512,
+          "height": 512
+        },
+        "column_px": 768
+      },
+      "expect": {
+        "width": 512.0,
+        "height": 512.0
+      }
+    },
+    {
+      "id": "rf-006",
+      "note": "MGCH-C-093 boundary: exactly max height and column width",
+      "input": {
+        "media": {
+          "width": 768,
+          "height": 512
+        },
+        "column_px": 768
+      },
+      "expect": {
+        "width": 768.0,
+        "height": 512.0
+      }
+    },
+    {
+      "id": "rf-007",
+      "note": "MGCH-C-093.4 portrait video 480x832 in a 358 px column",
+      "input": {
+        "media": {
+          "width": 480,
+          "height": 832
+        },
+        "column_px": 358
+      },
+      "expect": {
+        "width": 295.4,
+        "height": 512.0
+      }
+    }
+  ]
+}

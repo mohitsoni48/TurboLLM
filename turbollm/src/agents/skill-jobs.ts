@@ -6,7 +6,7 @@
 // + tracked so it surfaces in the background-task indicator.
 import type { Deps } from '../deps'
 import { SkillStore, toSkillId, type Skill } from './skills'
-import { distillFromConversation } from './distiller'
+import { type DistillPorts, distillFromConversation } from './distiller'
 
 /** The refusal for a caller that may not author skills (isLocalOrAuthenticated fails): the same
  *  words POST /api/v1/skills uses, for both other doors onto saveSkillFromConversation (the
@@ -15,9 +15,10 @@ export const SKILL_AUTHORING_REFUSED = 'Authoring a skill requires a valid API k
 
 /**
  * Kick off authoring a skill from a conversation. Returns the bg-task id (or null if there
- * was nothing to read). Never throws — failures are reported through the task.
+ * was nothing to read). Never throws — failures are reported through the task: one that is not a known outcome fails
+ * it with its cause and is logged with its stack (CHEF-C-043). `ports` reach the distiller's model call.
  */
-export function saveSkillFromConversation(d: Deps, convId: string): string | null {
+export function saveSkillFromConversation(d: Deps, convId: string, ports: DistillPorts = {}): string | null {
   const conv = d.db.getConversation(convId, true)
   if (!conv) return null
   const transcript = (conv.messages ?? [])
@@ -30,7 +31,7 @@ export function saveSkillFromConversation(d: Deps, convId: string): string | nul
   void (async () => {
     try {
       if (taskId) d.agentTasks?.step(taskId, 'Reading the conversation and drafting a skill…')
-      const s = await distillFromConversation(d, transcript)
+      const s = await distillFromConversation(d, transcript, ports)
       // The model could not be asked: say why, rather than that the conversation held no skill.
       if (s.error) {
         if (taskId) d.agentTasks?.fail(taskId, `Could not write a skill: ${s.error}`)
@@ -53,8 +54,14 @@ export function saveSkillFromConversation(d: Deps, convId: string): string | nul
       store.write(skill)
       if (taskId) d.agentTasks?.done(taskId, `Saved skill: ${id}${s.description ? ' — ' + s.description : ''}`)
     } catch (e) {
-      if (taskId) d.agentTasks?.fail(taskId, e instanceof Error ? e.message : 'skill save failed')
+      console.error(`[skills] skill_from_conversation ${taskId ?? '(untracked)'} failed`, e)
+      if (taskId) d.agentTasks?.fail(taskId, failureText(e))
     }
   })()
   return taskId
+}
+
+/** A task's failure line: an error's message, or the text of any other thrown value. */
+export function failureText(thrown: unknown): string {
+  return thrown instanceof Error ? thrown.message : String(thrown)
 }

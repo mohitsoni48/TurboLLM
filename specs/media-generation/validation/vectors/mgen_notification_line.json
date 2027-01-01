@@ -1,0 +1,219 @@
+{
+  "function": "mgen_notification_line",
+  "description": "The Android notification line describes the earliest accepted unfinished forwarded job. Proves MGEN-A-002.2, MGEN-A-002.3, MGEN-A-002.4, MGEN-A-002.5 (MGEN-C-107).",
+  "cases": [
+    {
+      "id": "nl-001",
+      "note": "MGEN-A-002.2 one text to image job rendering at 42.6 percent",
+      "input": {
+        "jobs": [
+          {
+            "mode": "text_to_image",
+            "state": "rendering",
+            "stage": "mgen.stage.rendering",
+            "percent": 42.6
+          }
+        ]
+      },
+      "expect": {
+        "title": "mgen.notify.title_image",
+        "stage": "mgen.stage.rendering",
+        "percent": 42,
+        "more_queued": null
+      }
+    },
+    {
+      "id": "nl-002",
+      "note": "MGEN-A-002.3 three unfinished: the earliest, and 2 more",
+      "input": {
+        "jobs": [
+          {
+            "mode": "text_to_image",
+            "state": "rendering",
+            "stage": "mgen.stage.rendering",
+            "percent": 42.6
+          },
+          {
+            "mode": "text_to_video",
+            "state": "queued",
+            "stage": "mgen.stage.queued",
+            "percent": 0
+          },
+          {
+            "mode": "image_to_image",
+            "state": "queued",
+            "stage": "mgen.stage.queued",
+            "percent": 0
+          }
+        ]
+      },
+      "expect": {
+        "title": "mgen.notify.title_image",
+        "stage": "mgen.stage.rendering",
+        "percent": 42,
+        "more_queued": 2
+      }
+    },
+    {
+      "id": "nl-003",
+      "note": "MGEN-A-002.3 the earliest ended: the next one, and 1 more",
+      "input": {
+        "jobs": [
+          {
+            "mode": "text_to_image",
+            "state": "done",
+            "stage": "mgen.state.done",
+            "percent": 100
+          },
+          {
+            "mode": "text_to_video",
+            "state": "queued",
+            "stage": "mgen.stage.queued",
+            "percent": 0
+          },
+          {
+            "mode": "image_to_image",
+            "state": "queued",
+            "stage": "mgen.stage.queued",
+            "percent": 0
+          }
+        ]
+      },
+      "expect": {
+        "title": "mgen.notify.title_video",
+        "stage": "mgen.stage.queued",
+        "percent": null,
+        "more_queued": 1
+      }
+    },
+    {
+      "id": "nl-004",
+      "note": "MGEN-A-002.4 a queued text to video job shows no percent",
+      "input": {
+        "jobs": [
+          {
+            "mode": "text_to_video",
+            "state": "queued",
+            "stage": "mgen.stage.queued",
+            "percent": 0
+          }
+        ]
+      },
+      "expect": {
+        "title": "mgen.notify.title_video",
+        "stage": "mgen.stage.queued",
+        "percent": null,
+        "more_queued": null
+      }
+    },
+    {
+      "id": "nl-005",
+      "note": "MGEN-A-002.5 none unfinished: the existing text",
+      "input": {
+        "jobs": [
+          {
+            "mode": "text_to_image",
+            "state": "done",
+            "stage": "mgen.state.done",
+            "percent": 100
+          },
+          {
+            "mode": "text_to_video",
+            "state": "failed",
+            "stage": "mgen.state.failed",
+            "percent": 0
+          },
+          {
+            "mode": "image_to_image",
+            "state": "cancelled",
+            "stage": "mgen.state.cancelled",
+            "percent": 0
+          }
+        ]
+      },
+      "expect": {
+        "line": "existing"
+      }
+    },
+    {
+      "id": "nl-006",
+      "note": "an image to video job is a video",
+      "input": {
+        "jobs": [
+          {
+            "mode": "image_to_video",
+            "state": "rendering",
+            "stage": "mgen.stage.rendering",
+            "percent": 10
+          }
+        ]
+      },
+      "expect": {
+        "title": "mgen.notify.title_video",
+        "stage": "mgen.stage.rendering",
+        "percent": 10,
+        "more_queued": null
+      }
+    },
+    {
+      "id": "nl-007",
+      "note": "a job that left queued shows 0 while the GPU is freed",
+      "input": {
+        "jobs": [
+          {
+            "mode": "text_to_image",
+            "state": "freeing_gpu",
+            "stage": "mgen.stage.freeing_gpu",
+            "percent": 0
+          }
+        ]
+      },
+      "expect": {
+        "title": "mgen.notify.title_image",
+        "stage": "mgen.stage.freeing_gpu",
+        "percent": 0,
+        "more_queued": null
+      }
+    },
+    {
+      "id": "nl-008",
+      "note": "99.9 shows 99",
+      "input": {
+        "jobs": [
+          {
+            "mode": "text_to_image",
+            "state": "rendering",
+            "stage": "mgen.stage.rendering",
+            "percent": 99.9
+          }
+        ]
+      },
+      "expect": {
+        "title": "mgen.notify.title_image",
+        "stage": "mgen.stage.rendering",
+        "percent": 99,
+        "more_queued": null
+      }
+    },
+    {
+      "id": "nl-009",
+      "note": "reconnecting is the stage while the link is down",
+      "input": {
+        "jobs": [
+          {
+            "mode": "text_to_image",
+            "state": "rendering",
+            "stage": "mgen.stage.reconnecting",
+            "percent": 30.2
+          }
+        ]
+      },
+      "expect": {
+        "title": "mgen.notify.title_image",
+        "stage": "mgen.stage.reconnecting",
+        "percent": 30,
+        "more_queued": null
+      }
+    }
+  ]
+}

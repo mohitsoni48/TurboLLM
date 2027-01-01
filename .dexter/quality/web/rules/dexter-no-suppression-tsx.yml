@@ -1,0 +1,17 @@
+id: dexter-no-suppression-tsx
+language: Tsx
+severity: error
+message: Fix the finding instead of suppressing it; suppression comments are not allowed in production code.
+note: A biome-ignore, ts-ignore, ts-expect-error, ts-nocheck, eslint-disable or ast-grep-ignore comment turns a check off where it matters. RESEARCH.md R-G2.
+files:
+  - "turbollm/src/**/*.ts"
+  - "turbollm/web/src/**/*.ts"
+  - "turbollm/web/src/**/*.tsx"
+ignores:
+  - "**/*.test.ts"
+  - "**/*.test.tsx"
+  - "turbollm/src/test-support/**"
+  - "turbollm/web/src/test/**"
+rule:
+  kind: comment
+  regex: 'biome-ignore|@ts-ignore|@ts-nocheck|@ts-expect-error|eslint-disable|ast-grep-ignore'

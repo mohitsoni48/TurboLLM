@@ -1,0 +1,162 @@
+{
+  "function": "mgch_markdown_image",
+  "description": "How an assistant reply renders a markdown image by its source: only an absolute http or https URL becomes an image; any other source becomes its alt text as plain text, or nothing for empty alt text, and makes no request. Proves MGCH-C-095.1, MGCH-C-095.2, MGCH-C-095.3, MGCH-C-095.4, MGCH-C-095.5 (MGCH-C-112).",
+  "cases": [
+    {
+      "id": "mi-001",
+      "note": "MGCH-C-095.1 media-items reference",
+      "input": {
+        "src": "media-items.abc",
+        "alt": "Cat on Beach"
+      },
+      "expect": {
+        "render": "alt_text",
+        "text": "Cat on Beach",
+        "loads": false
+      }
+    },
+    {
+      "id": "mi-002",
+      "note": "MGCH-C-095.2 relative path",
+      "input": {
+        "src": "images/cat.png",
+        "alt": "cat"
+      },
+      "expect": {
+        "render": "alt_text",
+        "text": "cat",
+        "loads": false
+      }
+    },
+    {
+      "id": "mi-003",
+      "note": "MGCH-C-095.3 data URI",
+      "input": {
+        "src": "data:image/png;base64,iVBORw0KGgo=",
+        "alt": "cat"
+      },
+      "expect": {
+        "render": "alt_text",
+        "text": "cat",
+        "loads": false
+      }
+    },
+    {
+      "id": "mi-004",
+      "note": "MGCH-C-095.4 absolute https renders as today",
+      "input": {
+        "src": "https://example.com/cat.png",
+        "alt": "cat"
+      },
+      "expect": {
+        "render": "image",
+        "text": null,
+        "loads": true
+      }
+    },
+    {
+      "id": "mi-005",
+      "note": "MGCH-C-095.5 empty alt shows nothing",
+      "input": {
+        "src": "media-items.abc",
+        "alt": ""
+      },
+      "expect": {
+        "render": "nothing",
+        "text": null,
+        "loads": false
+      }
+    },
+    {
+      "id": "mi-006",
+      "note": "MGCH-C-095.4 absolute http renders as today",
+      "input": {
+        "src": "http://example.com/cat.png",
+        "alt": "cat"
+      },
+      "expect": {
+        "render": "image",
+        "text": null,
+        "loads": true
+      }
+    },
+    {
+      "id": "mi-007",
+      "note": "MGCH-C-095 root-relative daemon path is not absolute",
+      "input": {
+        "src": "/api/v1/media/items/abc/file",
+        "alt": "cat"
+      },
+      "expect": {
+        "render": "alt_text",
+        "text": "cat",
+        "loads": false
+      }
+    },
+    {
+      "id": "mi-008",
+      "note": "MGCH-C-095 protocol-relative has no scheme",
+      "input": {
+        "src": "//example.com/cat.png",
+        "alt": "cat"
+      },
+      "expect": {
+        "render": "alt_text",
+        "text": "cat",
+        "loads": false
+      }
+    },
+    {
+      "id": "mi-009",
+      "note": "MGCH-C-095 file scheme",
+      "input": {
+        "src": "file:///etc/hosts",
+        "alt": "hosts"
+      },
+      "expect": {
+        "render": "alt_text",
+        "text": "hosts",
+        "loads": false
+      }
+    },
+    {
+      "id": "mi-010",
+      "note": "MGCH-C-095 javascript scheme",
+      "input": {
+        "src": "javascript:alert(1)",
+        "alt": "x"
+      },
+      "expect": {
+        "render": "alt_text",
+        "text": "x",
+        "loads": false
+      }
+    },
+    {
+      "id": "mi-011",
+      "note": "MGCH-C-095 scheme is case-insensitive",
+      "input": {
+        "src": "HTTPS://EXAMPLE.COM/cat.png",
+        "alt": "cat"
+      },
+      "expect": {
+        "render": "image",
+        "text": null,
+        "loads": true
+      }
+    },
+    {
+      "id": "mi-012",
+      "note": "MGCH-C-095 blob URL",
+      "input": {
+        "src": "blob:https://example.com/0b1c",
+        "alt": "cat"
+      },
+      "expect": {
+        "render": "alt_text",
+        "text": "cat",
+        "loads": false
+      }
+    }
+  ]
+}

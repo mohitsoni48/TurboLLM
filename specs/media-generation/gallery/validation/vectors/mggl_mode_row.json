@@ -1,0 +1,399 @@
+{
+  "function": "mggl_mode_row",
+  "description": "Chat, Code (not on Android), Routines when on, and Media share one row of equal segments; text classification is a full-width row below, or alone during a takeover; when not every label fits, every segment shows its icon only. Inner widths are the sidebar widths 200, 480 and 340 and the 300 px drawer, less 24 px of padding; label needs are examples measured in the flow. Proves MGGL-W-001.5 to MGGL-W-001.9, MGGL-A-008.1 (MGGL-C-111).",
+  "cases": [
+    {
+      "id": "mr-001",
+      "note": "MGGL-W-001.6/.7/.8 narrowest sidebar (200 px): one row, three equal segments, labels whole",
+      "input": {
+        "inner_width": 176,
+        "segments": [
+          "chat",
+          "code"
+        ],
+        "text_classification": "none",
+        "label_needs": {
+          "chat": 52,
+          "code": 52,
+          "media": 58,
+          "routines": 74
+        }
+      },
+      "expect": {
+        "rows": [
+          [
+            {
+              "mode": "chat",
+              "width": 58.67,
+              "label_shown": true
+            },
+            {
+              "mode": "code",
+              "width": 58.67,
+              "label_shown": true
+            },
+            {
+              "mode": "media",
+              "width": 58.67,
+              "label_shown": true
+            }
+          ]
+        ]
+      }
+    },
+    {
+      "id": "mr-002",
+      "note": "MGGL-W-001.6 widest sidebar at 1440 (480 px)",
+      "input": {
+        "inner_width": 456,
+        "segments": [
+          "chat",
+          "code"
+        ],
+        "text_classification": "none",
+        "label_needs": {
+          "chat": 52,
+          "code": 52,
+          "media": 58,
+          "routines": 74
+        }
+      },
+      "expect": {
+        "rows": [
+          [
+            {
+              "mode": "chat",
+              "width": 152,
+              "label_shown": true
+            },
+            {
+              "mode": "code",
+              "width": 152,
+              "label_shown": true
+            },
+            {
+              "mode": "media",
+              "width": 152,
+              "label_shown": true
+            }
+          ]
+        ]
+      }
+    },
+    {
+      "id": "mr-003",
+      "note": "MGGL-W-001.6 widest sidebar at 820 (340 px)",
+      "input": {
+        "inner_width": 316,
+        "segments": [
+          "chat",
+          "code"
+        ],
+        "text_classification": "none",
+        "label_needs": {
+          "chat": 52,
+          "code": 52,
+          "media": 58,
+          "routines": 74
+        }
+      },
+      "expect": {
+        "rows": [
+          [
+            {
+              "mode": "chat",
+              "width": 105.33,
+              "label_shown": true
+            },
+            {
+              "mode": "code",
+              "width": 105.33,
+              "label_shown": true
+            },
+            {
+              "mode": "media",
+              "width": 105.33,
+              "label_shown": true
+            }
+          ]
+        ]
+      }
+    },
+    {
+      "id": "mr-004",
+      "note": "MGGL-W-001.6 drawer at 390 (300 px)",
+      "input": {
+        "inner_width": 276,
+        "segments": [
+          "chat",
+          "code"
+        ],
+        "text_classification": "none",
+        "label_needs": {
+          "chat": 52,
+          "code": 52,
+          "media": 58,
+          "routines": 74
+        }
+      },
+      "expect": {
+        "rows": [
+          [
+            {
+              "mode": "chat",
+              "width": 92,
+              "label_shown": true
+            },
+            {
+              "mode": "code",
+              "width": 92,
+              "label_shown": true
+            },
+            {
+              "mode": "media",
+              "width": 92,
+              "label_shown": true
+            }
+          ]
+        ]
+      }
+    },
+    {
+      "id": "mr-005",
+      "note": "MGGL-W-001.9 a text classification model present: a full-width row below",
+      "input": {
+        "inner_width": 176,
+        "segments": [
+          "chat",
+          "code"
+        ],
+        "text_classification": "present",
+        "label_needs": {
+          "chat": 52,
+          "code": 52,
+          "media": 58,
+          "routines": 74
+        }
+      },
+      "expect": {
+        "rows": [
+          [
+            {
+              "mode": "chat",
+              "width": 58.67,
+              "label_shown": true
+            },
+            {
+              "mode": "code",
+              "width": 58.67,
+              "label_shown": true
+            },
+            {
+              "mode": "media",
+              "width": 58.67,
+              "label_shown": true
+            }
+          ],
+          [
+            {
+              "mode": "text_classification",
+              "width": 176,
+              "label_shown": true
+            }
+          ]
+        ]
+      }
+    },
+    {
+      "id": "mr-006",
+      "note": "MGGL-W-001.5 takeover: only the text classification row, no Media",
+      "input": {
+        "inner_width": 176,
+        "segments": [
+          "chat",
+          "code"
+        ],
+        "text_classification": "takeover",
+        "label_needs": {
+          "chat": 52,
+          "code": 52,
+          "media": 58,
+          "routines": 74
+        }
+      },
+      "expect": {
+        "rows": [
+          [
+            {
+              "mode": "text_classification",
+              "width": 176,
+              "label_shown": true
+            }
+          ]
+        ]
+      }
+    },
+    {
+      "id": "mr-007",
+      "note": "Routines on at the narrowest width: four segments cannot show every label, so all show icons",
+      "input": {
+        "inner_width": 176,
+        "segments": [
+          "chat",
+          "code",
+          "routines"
+        ],
+        "text_classification": "none",
+        "label_needs": {
+          "chat": 52,
+          "code": 52,
+          "media": 58,
+          "routines": 74
+        }
+      },
+      "expect": {
+        "rows": [
+          [
+            {
+              "mode": "chat",
+              "width": 44,
+              "label_shown": false
+            },
+            {
+              "mode": "code",
+              "width": 44,
+              "label_shown": false
+            },
+            {
+              "mode": "routines",
+              "width": 44,
+              "label_shown": false
+            },
+            {
+              "mode": "media",
+              "width": 44,
+              "label_shown": false
+            }
+          ]
+        ]
+      }
+    },
+    {
+      "id": "mr-008",
+      "note": "Routines on at the widest width: labels fit",
+      "input": {
+        "inner_width": 456,
+        "segments": [
+          "chat",
+          "code",
+          "routines"
+        ],
+        "text_classification": "none",
+        "label_needs": {
+          "chat": 52,
+          "code": 52,
+          "media": 58,
+          "routines": 74
+        }
+      },
+      "expect": {
+        "rows": [
+          [
+            {
+              "mode": "chat",
+              "width": 114,
+              "label_shown": true
+            },
+            {
+              "mode": "code",
+              "width": 114,
+              "label_shown": true
+            },
+            {
+              "mode": "routines",
+              "width": 114,
+              "label_shown": true
+            },
+            {
+              "mode": "media",
+              "width": 114,
+              "label_shown": true
+            }
+          ]
+        ]
+      }
+    },
+    {
+      "id": "mr-009",
+      "note": "MGGL-A-008.1 Android drawer, no Code: Chat and Media halves",
+      "input": {
+        "inner_width": 276,
+        "segments": [
+          "chat"
+        ],
+        "text_classification": "none",
+        "label_needs": {
+          "chat": 52,
+          "code": 52,
+          "media": 58,
+          "routines": 74
+        }
+      },
+      "expect": {
+        "rows": [
+          [
+            {
+              "mode": "chat",
+              "width": 138,
+              "label_shown": true
+            },
+            {
+              "mode": "media",
+              "width": 138,
+              "label_shown": true
+            }
+          ]
+        ]
+      }
+    },
+    {
+      "id": "mr-010",
+      "note": "boundary: a label needing exactly the segment width is shown",
+      "input": {
+        "inner_width": 174,
+        "segments": [
+          "chat",
+          "code"
+        ],
+        "text_classification": "none",
+        "label_needs": {
+          "chat": 52,
+          "code": 52,
+          "media": 58,
+          "routines": 74
+        }
+      },
+      "expect": {
+        "rows": [
+          [
+            {
+              "mode": "chat",
+              "width": 58,
+              "label_shown": true
+            },
+            {
+              "mode": "code",
+              "width": 58,
+              "label_shown": true
+            },
+            {
+              "mode": "media",
+              "width": 58,
+              "label_shown": true
+            }
+          ]
+        ]
+      }
+    }
+  ]
+}

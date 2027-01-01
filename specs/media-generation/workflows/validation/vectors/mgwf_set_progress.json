@@ -1,0 +1,116 @@
+{
+ "function": "mgwf_set_progress",
+ "description": "The set's total percent on the mode's row: received over total bytes, never going down. Proves the rule behind MGWF-C-023.1 and MGWF-C-025.3 (MGWF-C-108).",
+ "cases": [
+  {
+   "id": "sp-001",
+   "note": "rising reports over a three-file set",
+   "input": {
+    "totals": {
+     "a": 4194304,
+     "b": 2097152,
+     "c": 2097152
+    },
+    "reports": [
+     {
+      "file": "a",
+      "received": 1048576
+     },
+     {
+      "file": "a",
+      "received": 4194304
+     },
+     {
+      "file": "b",
+      "received": 2097152
+     },
+     {
+      "file": "c",
+      "received": 2097152
+     }
+    ]
+   },
+   "expect": {
+    "percents": [
+     12.5,
+     50.0,
+     75.0,
+     100.0
+    ]
+   }
+  },
+  {
+   "id": "sp-002",
+   "note": "MGWF-C-025.3 a file restarting from zero after its source changed holds the set's percent until it passes it again",
+   "input": {
+    "totals": {
+     "a": 4194304,
+     "b": 2097152,
+     "c": 2097152
+    },
+    "reports": [
+     {
+      "file": "a",
+      "received": 2097152
+     },
+     {
+      "file": "b",
+      "received": 2097152
+     },
+     {
+      "file": "a",
+      "received": 0
+     },
+     {
+      "file": "a",
+      "received": 1048576
+     },
+     {
+      "file": "a",
+      "received": 3145728
+     }
+    ]
+   },
+   "expect": {
+    "percents": [
+     25.0,
+     50.0,
+     50.0,
+     50.0,
+     62.5
+    ]
+   }
+  },
+  {
+   "id": "sp-003",
+   "note": "two files reporting in turn",
+   "input": {
+    "totals": {
+     "a": 1048576,
+     "b": 1048576
+    },
+    "reports": [
+     {
+      "file": "b",
+      "received": 524288
+     },
+     {
+      "file": "a",
+      "received": 262144
+     },
+     {
+      "file": "b",
+      "received": 1048576
+     }
+    ]
+   },
+   "expect": {
+    "percents": [
+     25.0,
+     37.5,
+     62.5
+    ]
+   }
+  }
+ ]
+}

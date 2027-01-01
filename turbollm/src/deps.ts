@@ -1,6 +1,7 @@
 import type { ConfigStore } from './config/config'
 import type { Manager } from './engines/manager'
 import type { ComfyGuard } from './engines/comfy-guard'
+import type { MediaWiring } from './media/http/register-media'
 import type { Registry } from './engines/registry'
 import type { ProvisionState } from './engines/provision-state'
 import type { BuildState } from './engines/build-state'
@@ -78,6 +79,9 @@ export interface Deps {
   /** ComfyUI GPU coordinator (spec: unload/block while ComfyUI renders, reload after).
    *  Optional: only wired in the real `serve()` entrypoint (cli.ts); absent under tests. */
   comfy?: ComfyGuard
+  /** Media generation (media/media-module.ts): its module and clock. Wired by the boot; absent in tests that build
+   *  their own Deps without it. */
+  media?: MediaWiring
   /** Priority-queue mutex serialising engine calls (multiple concurrent generation
    *  requests) on the PRIMARY engine: in-app chat, Code, memory, compaction, extensions and
    *  routines all talk to the primary. Optional — absent under tests; only wired in cli.ts. */

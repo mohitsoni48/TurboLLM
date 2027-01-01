@@ -1,0 +1,139 @@
+{
+  "function": "mgch_input_reference",
+  "description": "input_image resolution. Proves MGCH-C-006.1, MGCH-C-006.2, MGCH-C-006.3, MGCH-C-006.5 (MGCH-C-101, MGCH-C-111).",
+  "cases": [
+    {
+      "id": "ir-001",
+      "note": "MGCH-C-006.1 attachment in this chat",
+      "input": {
+        "chat": "A",
+        "reference": {
+          "source": "attachment",
+          "chat": "A",
+          "media_type": "image",
+          "deleted": false
+        }
+      },
+      "expect": {
+        "accepted": true
+      }
+    },
+    {
+      "id": "ir-002",
+      "note": "MGCH-C-006.2 generated in this chat",
+      "input": {
+        "chat": "A",
+        "reference": {
+          "source": "generated",
+          "chat": "A",
+          "media_type": "image",
+          "deleted": false
+        }
+      },
+      "expect": {
+        "accepted": true
+      }
+    },
+    {
+      "id": "ir-003",
+      "note": "MGCH-C-006.3 another chat",
+      "input": {
+        "chat": "A",
+        "reference": {
+          "source": "generated",
+          "chat": "B",
+          "media_type": "image",
+          "deleted": false
+        }
+      },
+      "expect": {
+        "accepted": false,
+        "category": "invalid_input",
+        "field": "input_image"
+      }
+    },
+    {
+      "id": "ir-004",
+      "note": "MGCH-C-006.5 copied into the fork",
+      "input": {
+        "chat": "F",
+        "reference": {
+          "source": "copied",
+          "chat": "F",
+          "media_type": "image",
+          "deleted": false
+        }
+      },
+      "expect": {
+        "accepted": true
+      }
+    },
+    {
+      "id": "ir-005",
+      "note": "a video",
+      "input": {
+        "chat": "A",
+        "reference": {
+          "source": "generated",
+          "chat": "A",
+          "media_type": "video",
+          "deleted": false
+        }
+      },
+      "expect": {
+        "accepted": false,
+        "category": "invalid_input",
+        "field": "input_image"
+      }
+    },
+    {
+      "id": "ir-006",
+      "note": "a deleted item",
+      "input": {
+        "chat": "A",
+        "reference": {
+          "source": "generated",
+          "chat": "A",
+          "media_type": "image",
+          "deleted": true
+        }
+      },
+      "expect": {
+        "accepted": false,
+        "category": "invalid_input",
+        "field": "input_image"
+      }
+    },
+    {
+      "id": "ir-007",
+      "note": "a reference to nothing",
+      "input": {
+        "chat": "A",
+        "reference": null
+      },
+      "expect": {
+        "accepted": false,
+        "category": "invalid_input",
+        "field": "input_image"
+      }
+    },
+    {
+      "id": "ir-008",
+      "note": "attachment of another chat",
+      "input": {
+        "chat": "A",
+        "reference": {
+          "source": "attachment",
+          "chat": "B",
+          "media_type": "image",
+          "deleted": false
+        }
+      },
+      "expect": {
+        "accepted": false,
+        "category": "invalid_input",
+        "field": "input_image"
+      }
+    }
+  ]
+}

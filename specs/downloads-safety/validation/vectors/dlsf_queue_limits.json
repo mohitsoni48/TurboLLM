@@ -1,0 +1,120 @@
+{
+ "function": "dlsf_queue_limits",
+ "description": "Finished-row trimming (done and cancelled rows beyond value:dlsf.downloads.max_finished_rows, oldest first) and the whole-folder file cap. Proves DLSF-C-009.2 and DLSF-C-009.3.",
+ "cases": [
+  {
+   "id": "ql-001",
+   "note": "DLSF-C-009.2 201 finished rows after a new row: the oldest done row goes, failed rows stay",
+   "input": {
+    "check": "trim",
+    "rows": [
+     [
+      "done",
+      1
+     ],
+     [
+      "error",
+      3
+     ],
+     [
+      "done",
+      150
+     ],
+     [
+      "cancelled",
+      50
+     ],
+     [
+      "queued",
+      1
+     ]
+    ]
+   },
+   "expect": {
+    "dropped": [
+     0
+    ]
+   }
+  },
+  {
+   "id": "ql-002",
+   "note": "boundary: exactly value:dlsf.downloads.max_finished_rows finished rows drop nothing",
+   "input": {
+    "check": "trim",
+    "rows": [
+     [
+      "done",
+      200
+     ],
+     [
+      "paused",
+      2
+     ],
+     [
+      "error",
+      1
+     ]
+    ]
+   },
+   "expect": {
+    "dropped": []
+   }
+  },
+  {
+   "id": "ql-003",
+   "note": "three over the cap: the three oldest finished rows go, queued, paused and failed rows between them stay",
+   "input": {
+    "check": "trim",
+    "rows": [
+     [
+      "paused",
+      1
+     ],
+     [
+      "cancelled",
+      1
+     ],
+     [
+      "error",
+      1
+     ],
+     [
+      "done",
+      202
+     ]
+    ]
+   },
+   "expect": {
+    "dropped": [
+     1,
+     3,
+     4
+    ]
+   }
+  },
+  {
+   "id": "ql-004",
+   "note": "DLSF-C-009.3 a folder listing value:dlsf.downloads.max_folder_files + 1 files is refused with invalid_request",
+   "input": {
+    "check": "folder",
+    "files": 4097
+   },
+   "expect": {
+    "refused": {
+     "code": "invalid_request"
+    }
+   }
+  },
+  {
+   "id": "ql-005",
+   "note": "boundary: a folder listing exactly value:dlsf.downloads.max_folder_files files is allowed",
+   "input": {
+    "check": "folder",
+    "files": 4096
+   },
+   "expect": {
+    "allowed": true
+   }
+  }
+ ]
+}

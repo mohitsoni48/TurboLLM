@@ -1,0 +1,86 @@
+{
+  "function": "mgen_percent_display",
+  "description": "A shown percent is a whole number from 0 to 100, rounded down. Proves MGEN-C-085.1, MGEN-C-085.2, MGEN-A-002.2 (MGEN-C-114).",
+  "cases": [
+    {
+      "id": "pd-001",
+      "note": "MGEN-C-085.1",
+      "input": {
+        "percent": 42.7
+      },
+      "expect": {
+        "shown": 42
+      }
+    },
+    {
+      "id": "pd-002",
+      "note": "MGEN-C-085.2 never rounds up to 100",
+      "input": {
+        "percent": 99.9
+      },
+      "expect": {
+        "shown": 99
+      }
+    },
+    {
+      "id": "pd-003",
+      "note": "finished rendering",
+      "input": {
+        "percent": 100
+      },
+      "expect": {
+        "shown": 100
+      }
+    },
+    {
+      "id": "pd-004",
+      "note": "start",
+      "input": {
+        "percent": 0
+      },
+      "expect": {
+        "shown": 0
+      }
+    },
+    {
+      "id": "pd-005",
+      "note": "below one",
+      "input": {
+        "percent": 0.4
+      },
+      "expect": {
+        "shown": 0
+      }
+    },
+    {
+      "id": "pd-006",
+      "note": "already whole",
+      "input": {
+        "percent": 42
+      },
+      "expect": {
+        "shown": 42
+      }
+    },
+    {
+      "id": "pd-007",
+      "note": "just under a whole number",
+      "input": {
+        "percent": 58.99999
+      },
+      "expect": {
+        "shown": 58
+      }
+    },
+    {
+      "id": "pd-008",
+      "note": "MGEN-A-002.2 notification example",
+      "input": {
+        "percent": 42.6
+      },
+      "expect": {
+        "shown": 42
+      }
+    }
+  ]
+}

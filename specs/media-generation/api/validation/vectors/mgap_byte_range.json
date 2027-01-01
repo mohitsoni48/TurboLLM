@@ -1,0 +1,101 @@
+{
+ "function": "mgap_byte_range",
+ "description": "Single byte-range answers of GET /v1/videos/{id}/content (MGAP-C-042.2, MGAP-C-112), for the 16707-byte fixture video-with-metadata.mp4.",
+ "cases": [
+  {
+   "id": "br-001",
+   "note": "MGAP-C-042.1 no range: the whole item",
+   "input": {
+    "size": 16707,
+    "range": null
+   },
+   "expect": {
+    "status": 200,
+    "first": 0,
+    "last": 16706,
+    "length": 16707
+   }
+  },
+  {
+   "id": "br-002",
+   "note": "MGAP-C-042.2 a range inside the item",
+   "input": {
+    "size": 16707,
+    "range": "bytes=1000-1999"
+   },
+   "expect": {
+    "status": 206,
+    "first": 1000,
+    "last": 1999,
+    "length": 1000
+   }
+  },
+  {
+   "id": "br-003",
+   "note": "open-ended range to the end",
+   "input": {
+    "size": 16707,
+    "range": "bytes=16000-"
+   },
+   "expect": {
+    "status": 206,
+    "first": 16000,
+    "last": 16706,
+    "length": 707
+   }
+  },
+  {
+   "id": "br-004",
+   "note": "boundary: the last byte only",
+   "input": {
+    "size": 16707,
+    "range": "bytes=16706-16706"
+   },
+   "expect": {
+    "status": 206,
+    "first": 16706,
+    "last": 16706,
+    "length": 1
+   }
+  },
+  {
+   "id": "br-005",
+   "note": "a last position beyond the item is lowered to the last byte",
+   "input": {
+    "size": 16707,
+    "range": "bytes=16700-20000"
+   },
+   "expect": {
+    "status": 206,
+    "first": 16700,
+    "last": 16706,
+    "length": 7
+   }
+  },
+  {
+   "id": "br-006",
+   "note": "boundary: first position at the end is unsatisfiable",
+   "input": {
+    "size": 16707,
+    "range": "bytes=16707-"
+   },
+   "expect": {
+    "status": 416
+   }
+  },
+  {
+   "id": "br-007",
+   "note": "the first byte only",
+   "input": {
+    "size": 16707,
+    "range": "bytes=0-0"
+   },
+   "expect": {
+    "status": 206,
+    "first": 0,
+    "last": 0,
+    "length": 1
+   }
+  }
+ ]
+}

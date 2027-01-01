@@ -1,0 +1,221 @@
+{
+ "function": "dlsf_one_writer",
+ "description": "One writer per file: a live row's file is answered as held, another raw address saving the same name is refused, a failed row cannot resume while another row writes its file, names compared as the file system compares them. Proves DLSF-C-008.",
+ "cases": [
+  {
+   "id": "ow-001",
+   "note": "DLSF-C-008.1 enqueuing a file a paused row holds creates no row and answers that row as held",
+   "input": {
+    "rows": [
+     {
+      "id": "r1",
+      "dest": "/models/owner/repo/model-Q4.gguf",
+      "url": "https://huggingface.co/owner/repo/resolve/c1/model-Q4.gguf",
+      "status": "paused"
+     }
+    ],
+    "folds_case": false,
+    "request": {
+     "op": "enqueue",
+     "dest": "/models/owner/repo/model-Q4.gguf",
+     "url": "https://huggingface.co/owner/repo/resolve/c1/model-Q4.gguf",
+     "raw_address": false
+    }
+   },
+   "expect": {
+    "held": "r1"
+   }
+  },
+  {
+   "id": "ow-002",
+   "note": "DLSF-C-008.2 a raw address from another host that saves the same file name is refused",
+   "input": {
+    "rows": [
+     {
+      "id": "r1",
+      "dest": "/models/model.gguf",
+      "url": "https://a.example/model.gguf",
+      "status": "downloading"
+     }
+    ],
+    "folds_case": false,
+    "request": {
+     "op": "enqueue",
+     "dest": "/models/model.gguf",
+     "url": "https://b.example/model.gguf",
+     "raw_address": true
+    }
+   },
+   "expect": {
+    "refused": {
+     "code": "download_in_progress",
+     "string": "dlsf.error.in_progress_other_url",
+     "params": {
+      "filename": "model.gguf"
+     }
+    }
+   }
+  },
+  {
+   "id": "ow-003",
+   "note": "the same raw address again is answered as held",
+   "input": {
+    "rows": [
+     {
+      "id": "r1",
+      "dest": "/models/model.gguf",
+      "url": "https://a.example/model.gguf",
+      "status": "queued"
+     }
+    ],
+    "folds_case": false,
+    "request": {
+     "op": "enqueue",
+     "dest": "/models/model.gguf",
+     "url": "https://a.example/model.gguf",
+     "raw_address": true
+    }
+   },
+   "expect": {
+    "held": "r1"
+   }
+  },
+  {
+   "id": "ow-004",
+   "note": "DLSF-C-008.3 resuming a failed row while a new row downloads the same file is refused",
+   "input": {
+    "rows": [
+     {
+      "id": "r1",
+      "dest": "/models/owner/repo/model-Q4.gguf",
+      "url": "u1",
+      "status": "error"
+     },
+     {
+      "id": "r2",
+      "dest": "/models/owner/repo/model-Q4.gguf",
+      "url": "u1",
+      "status": "downloading"
+     }
+    ],
+    "folds_case": false,
+    "request": {
+     "op": "resume",
+     "id": "r1"
+    }
+   },
+   "expect": {
+    "refused": {
+     "code": "download_in_progress",
+     "string": "dlsf.error.in_progress"
+    }
+   }
+  },
+  {
+   "id": "ow-005",
+   "note": "a failed row resumes when no other row writes its file",
+   "input": {
+    "rows": [
+     {
+      "id": "r1",
+      "dest": "/models/owner/repo/model-Q4.gguf",
+      "url": "u1",
+      "status": "error"
+     },
+     {
+      "id": "r2",
+      "dest": "/models/owner/repo/model-Q4.gguf",
+      "url": "u1",
+      "status": "cancelled"
+     }
+    ],
+    "folds_case": false,
+    "request": {
+     "op": "resume",
+     "id": "r1"
+    }
+   },
+   "expect": {
+    "queued": "r1"
+   }
+  },
+  {
+   "id": "ow-006",
+   "note": "DLSF-C-008 names differing only in case are one file where the file system ignores case",
+   "input": {
+    "rows": [
+     {
+      "id": "r1",
+      "dest": "/models/Model.gguf",
+      "url": "https://a.example/Model.gguf",
+      "status": "paused"
+     }
+    ],
+    "folds_case": true,
+    "request": {
+     "op": "enqueue",
+     "dest": "/models/model.gguf",
+     "url": "https://b.example/model.gguf",
+     "raw_address": true
+    }
+   },
+   "expect": {
+    "refused": {
+     "code": "download_in_progress",
+     "string": "dlsf.error.in_progress_other_url",
+     "params": {
+      "filename": "model.gguf"
+     }
+    }
+   }
+  },
+  {
+   "id": "ow-007",
+   "note": "DLSF-C-008 and two files where it does not",
+   "input": {
+    "rows": [
+     {
+      "id": "r1",
+      "dest": "/models/Model.gguf",
+      "url": "https://a.example/Model.gguf",
+      "status": "paused"
+     }
+    ],
+    "folds_case": false,
+    "request": {
+     "op": "enqueue",
+     "dest": "/models/model.gguf",
+     "url": "https://b.example/model.gguf",
+     "raw_address": true
+    }
+   },
+   "expect": {
+    "created": true
+   }
+  },
+  {
+   "id": "ow-008",
+   "note": "a done row holds nothing: the file is enqueued again",
+   "input": {
+    "rows": [
+     {
+      "id": "r1",
+      "dest": "/models/owner/repo/model-Q4.gguf",
+      "url": "u1",
+      "status": "done"
+     }
+    ],
+    "folds_case": false,
+    "request": {
+     "op": "enqueue",
+     "dest": "/models/owner/repo/model-Q4.gguf",
+     "url": "u1",
+     "raw_address": false
+    }
+   },
+   "expect": {
+    "created": true
+   }
+  }
+ ]
+}

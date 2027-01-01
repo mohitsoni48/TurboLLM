@@ -18,6 +18,7 @@
 
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
+import { telemetryFailures } from '../failure-log'
 
 interface RollupState<Counters extends Record<string, number>> {
   day: string
@@ -35,7 +36,8 @@ function readFromDisk<Counters extends Record<string, number>>(dataDir: string, 
     const p = parsed as Partial<RollupState<Counters>>
     if (typeof p.day !== 'string' || typeof p.counters !== 'object' || p.counters === null) return null
     return { day: p.day, counters: p.counters as Counters }
-  } catch {
+  } catch (error) {
+    telemetryFailures.caught('rollup_read', error)
     return null
   }
 }
@@ -107,7 +109,8 @@ export class DailyRollup<Counters extends Record<string, number>> {
     try {
       const s = this.load()
       s.counters[counter] = (s.counters[counter] + by) as Counters[typeof counter]
-    } catch {
+    } catch (error) {
+      telemetryFailures.caught('rollup_bump', error)
       // Best-effort by contract (ADR-009).
     }
   }
@@ -129,7 +132,8 @@ export class DailyRollup<Counters extends Record<string, number>> {
       this.state = { day: todayStr, counters: { ...this.zero } }
       writeToDisk(this.dataDir, this.key, this.state)
       return rolled
-    } catch {
+    } catch (error) {
+      telemetryFailures.caught('rollup_rollover', error)
       return null
     }
   }
@@ -142,7 +146,8 @@ export class DailyRollup<Counters extends Record<string, number>> {
     try {
       if (this.state === undefined) return
       writeToDisk(this.dataDir, this.key, this.state)
-    } catch {
+    } catch (error) {
+      telemetryFailures.caught('rollup_persist', error)
       // Best-effort by contract (ADR-009).
     }
   }

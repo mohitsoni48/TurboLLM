@@ -1,0 +1,38 @@
+{
+  "reason": "gpu-guard-split's approved common.md declares design IDs GPGS-D-001 to GPGS-D-005, which criteria cite and checks do not trace, and names its target web-typescript (Dexter's target identifier, not a stack choice in a requirement). Both findings are in the frozen spec and predate revision 11; every other default rule is kept.",
+  "requirement_pattern": "^[A-Z][A-Z0-9]*-[CAIWD]-\\d{3}$",
+  "trace_exempt_prefixes": [
+    "VER-",
+    "GPGS-D-"
+  ],
+  "stack_terms": [
+    "jetpack compose",
+    "kotlin",
+    "java",
+    "swiftui",
+    "uikit",
+    "flutter",
+    "dart",
+    "react native",
+    "javascript",
+    "xamarin",
+    "maui",
+    "expo",
+    "ionic",
+    "cordova",
+    "capacitor",
+    "electron",
+    "angular",
+    "vue",
+    "svelte",
+    "skia",
+    "impeller",
+    "hermes",
+    "lazycolumn",
+    "statefulwidget",
+    "statelesswidget",
+    "flatlist",
+    "viewmodel",
+    "setstate"
+  ]
+}

@@ -21,6 +21,42 @@ export function estimateTokens(messages: Array<{ role: string; content: string }
   return Math.ceil(chars / CHARS_PER_TOKEN)
 }
 
+/** The message shapes a request carries: string, part-list or null content, past tool calls and past reasoning. */
+export interface RequestMessage {
+  role: string
+  content?: unknown
+  tool_calls?: unknown
+  reasoning_content?: unknown
+}
+
+/** The daemon's rough estimate of one engine request's prompt: its messages (as `requestMessageText` renders them for
+ *  sizing) plus its tool definitions. */
+export function estimateRequestTokens(messages: readonly RequestMessage[], tools: readonly unknown[] = []): number {
+  return estimateTokens(messages.map(requestMessageText)) + estimateToolTokens(tools)
+}
+
+/** The estimate of a request's tool definitions; 0 when it offers none. */
+export function estimateToolTokens(tools: readonly unknown[]): number {
+  return tools.length === 0 ? 0 : estimateTokens([{ role: 'tools', content: JSON.stringify(tools) }])
+}
+
+/** The text of a message as the template renders it, for a size estimate: text parts only (an image is the
+ *  encoder's, sized apart), the calls an assistant message made, and its past reasoning (reasoning_content, which a
+ *  template may show: counted, so the estimate does not fall short). */
+function requestMessageText(m: RequestMessage): { role: string; content: string } {
+  let text = ''
+  if (typeof m.content === 'string') text = m.content
+  else if (Array.isArray(m.content)) {
+    for (const part of m.content) {
+      const t = part && typeof part === 'object' ? (part as { text?: unknown }).text : undefined
+      if (typeof t === 'string') text += t
+    }
+  }
+  if (m.tool_calls !== undefined) text += JSON.stringify(m.tool_calls)
+  if (typeof m.reasoning_content === 'string') text += m.reasoning_content
+  return { role: m.role, content: text }
+}
+
 export function checkContextFits(
   d: Deps,
   messages: Array<{ role: string; content: string }>,

@@ -19,12 +19,15 @@ function turnToolSource(): ts.SourceFile {
   return ts.createSourceFile('turn-tool.ts', text, ts.ScriptTarget.Latest, true)
 }
 
-test('the turn-tool port exports only the TurnTool interface and no runtime code', () => {
+// CHEF-C-111: the port also exports the tool-call and tool-outcome types the generate tools module imports.
+test('the turn-tool port exports only the TurnTool interface, its call and outcome types and no runtime code', () => {
   const statements = turnToolSource().statements.filter((s) => !ts.isImportDeclaration(s))
-  assert.equal(statements.length, 1)
-  const [port] = statements
-  assert.ok(ts.isInterfaceDeclaration(port))
-  assert.equal(port.name.text, 'TurnTool')
+  const declared = statements.map((s) => {
+    assert.ok(ts.isInterfaceDeclaration(s) || ts.isTypeAliasDeclaration(s), `a declaration that is not a type: ${s.getText()}`)
+    assert.ok(s.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword), `${s.name.text} is exported`)
+    return s.name.text
+  })
+  assert.deepEqual(declared, ['TurnTool', 'TurnToolCall', 'TurnToolOutcome'])
 })
 
 test('a TurnTool has a name, a definition and a run', () => {

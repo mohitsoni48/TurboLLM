@@ -66,10 +66,13 @@ test('a heartbeat is a comment, and is skipped while a write is still out', asyn
   assert.equal(w.comments.length, 1)
 })
 
-test('GET /api/v1/events streams the bus as invalidate events and unsubscribes when the client goes', async () => {
+test('GET /api/v1/events streams the bus as invalidate events and unsubscribes when the client goes', async (t) => {
   const bus = new EventBus(5)
   const app = new Hono()
   registerEventsRoutes(app, { bus, heartbeatMs: 60_000 })
+  // The bus and heartbeat timers are unref'd (the daemon's server holds its loop), so the test holds it here.
+  const alive = setInterval(() => {}, 1000)
+  t.after(() => clearInterval(alive))
   const ac = new AbortController()
   const res = await app.request('/api/v1/events', { signal: ac.signal })
   assert.equal(res.status, 200)

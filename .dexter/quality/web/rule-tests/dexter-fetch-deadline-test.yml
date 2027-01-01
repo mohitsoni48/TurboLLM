@@ -1,0 +1,17 @@
+id: dexter-fetch-deadline
+valid:
+  - |
+    await fetch(url, { method: 'POST', signal: AbortSignal.timeout(10_000) })
+  - |
+    await fetch(url, { headers, signal })
+  - |
+    await fetch(url, { ...init, method: 'GET' })
+  - |
+    await fetch(url, init)
+invalid:
+  - |
+    await fetch(url)
+  - |
+    await fetch(`${base}/prompt`, { method: 'POST', body })
+  - |
+    await globalThis.fetch(url, { method: 'GET' })

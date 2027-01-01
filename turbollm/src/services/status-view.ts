@@ -40,7 +40,7 @@ export interface ModelStatusView {
   /** The contract's engine block, minus the two fields only the local route adds (see above); `id`, `name`, `kind`
    *  and the serving* ids are all present here, and `parallelSlots` is omitted — not defaulted to 1 — when the engine
    *  advertises no slot count, exactly as the local route does. */
-  engine: Required<Omit<EngineRuntime, 'error' | 'launchCommand' | 'parallelSlots'>> & Pick<EngineRuntime, 'parallelSlots'>
+  engine: Required<Omit<EngineRuntime, 'error' | 'launchCommand' | 'parallelSlots' | 'pendingReload' | 'reloadFailure'>> & Pick<EngineRuntime, 'parallelSlots'>
   model: LoadedModel | null
   /** Live running-session stats. Null unless the engine is actually running — the numbers
    *  are meaningless otherwise, and a stale reading is worse than an absent one. */

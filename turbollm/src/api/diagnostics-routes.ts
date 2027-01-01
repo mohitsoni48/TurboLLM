@@ -6,7 +6,9 @@ import { readTail } from '../engines/engine-log'
 import { createHash } from 'node:crypto'
 import type { Deps } from '../deps'
 import { stripBodies } from '../observability/request-log'
-import { holdOpen, hostGate } from '../auth'
+import { holdOpen, hostGate, resolveKey } from '../auth'
+import { TRANSFER_PATH } from '../media/gallery/transfer/media-transfer-routes'
+import { NO_BENCH_LOG_MESSAGE, runLogAnswer } from './run-log-answer'
 import type { LoadProfile } from '../models/profile'
 import { BenchError } from '../bench/bench'
 import { launchFieldsRefusal, loadsWithNow } from './profile-validate'
@@ -273,13 +275,20 @@ export function registerDiagnosticsRoutes(app: Hono, d: Deps): void {
     return c.json({ ok: true })
   })
 
-  app.get('/api/v1/bench/log', (c) => {
-    const log = d.bench.getLog()
-    if (!log) return err(c, 404, 'no_bench_log', 'No auto-tune log available.')
-    const slug = log.modelKey.replace(/[^a-z0-9]/gi, '-').replace(/-+/g, '-').slice(0, 60)
-    c.header('Content-Disposition', `attachment; filename="autotune-${slug}-${log.startedAt.slice(0, 10)}.json"`)
-    return c.json(log)
-  })
+  app.get('/api/v1/bench/log', (c) => runLogAnswer(c, d.bench))
+
+  // An address the browser's download manager saves the run log from, with no credential (DLSF-C-030, DLSF-C-106).
+  // Under /api/v1/bench like the read, so lanAuth refuses exactly the callers it refuses there (DLSF-C-030.7).
+  app.post('/api/v1/bench/log/address', (c) => runLogAddress(c, d))
+}
+
+/** Issues a single-use run log address from the gallery's transfer tokens, bound to the asking credential. */
+function runLogAddress(c: Context, d: Deps): Response {
+  if (!d.bench.getLog()) return err(c, 404, 'no_bench_log', NO_BENCH_LOG_MESSAGE)
+  const tokens = d.media?.gallery?.tokens
+  if (!tokens) return err(c, 503, 'transfer_unavailable', 'This daemon cannot issue download addresses.')
+  const issued = tokens.issue({ kind: 'run_log' }, resolveKey(c, d)?.id ?? null)
+  return c.json({ url: `${TRANSFER_PATH}/${issued.token}`, expires_at: issued.expiresAt })
 }
 
 /** The refusal for a caller failing hostGate that asks the request log for captured bodies —

@@ -1,0 +1,116 @@
+{
+  "function": "tsup_private_access",
+  "description": "TSUP-C-030.1: reads of a production object's private member through a type cast in a test or test-support file of the media suites.",
+  "cases": [
+    {
+      "id": "pa-001",
+      "note": "negative: rawDb in store-fixture.ts today",
+      "input": {
+        "source": "function rawDb(store: ConversationStore): SqlDb {\n  return (store as unknown as { db: SqlDb }).db\n}",
+        "private_members": [
+          "db"
+        ]
+      },
+      "expect": {
+        "findings": [
+          {
+            "line": 2,
+            "member": "db"
+          }
+        ]
+      }
+    },
+    {
+      "id": "pa-002",
+      "note": "negative: storedVerdict in worker-order.test.ts today",
+      "input": {
+        "source": "const db = (daemon.deps.db as unknown as { db: SqlDb }).db",
+        "private_members": [
+          "db"
+        ]
+      },
+      "expect": {
+        "findings": [
+          {
+            "line": 1,
+            "member": "db"
+          }
+        ]
+      }
+    },
+    {
+      "id": "pa-003",
+      "note": "negative: an optional private member through an any cast and a typed cast",
+      "input": {
+        "source": "(store as any).timers.clear()\nconst t = (store as unknown as { other: 1; timers?: Map<string, number> }).timers",
+        "private_members": [
+          "timers"
+        ]
+      },
+      "expect": {
+        "findings": [
+          {
+            "line": 1,
+            "member": "timers"
+          },
+          {
+            "line": 2,
+            "member": "timers"
+          }
+        ]
+      }
+    },
+    {
+      "id": "pa-004",
+      "note": "positive: a public member reached without a cast",
+      "input": {
+        "source": "const handle = daemon.deps.db.handle",
+        "private_members": [
+          "db"
+        ]
+      },
+      "expect": {
+        "findings": []
+      }
+    },
+    {
+      "id": "pa-005",
+      "note": "positive: a cast to a type that names no private member",
+      "input": {
+        "source": "const deps = daemon.deps as unknown as { remote?: unknown }",
+        "private_members": [
+          "db"
+        ]
+      },
+      "expect": {
+        "findings": []
+      }
+    },
+    {
+      "id": "pa-006",
+      "note": "positive: a member name that only ends with the private name",
+      "input": {
+        "source": "const x = (s as unknown as { rawdb: 1 }).rawdb",
+        "private_members": [
+          "db"
+        ]
+      },
+      "expect": {
+        "findings": []
+      }
+    },
+    {
+      "id": "pa-007",
+      "note": "positive: the shared probe opening the database file",
+      "input": {
+        "source": "const probe = StorageProbe.open(daemon.dataDir)\nprobe.row('SELECT nsfw_verdict FROM media_items WHERE id = ?', id)",
+        "private_members": [
+          "db"
+        ]
+      },
+      "expect": {
+        "findings": []
+      }
+    }
+  ]
+}

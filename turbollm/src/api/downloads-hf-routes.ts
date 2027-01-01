@@ -3,7 +3,8 @@ import type { Context, Hono } from 'hono'
 import { existsSync } from 'node:fs'
 import { basename } from 'node:path'
 import type { Deps } from '../deps'
-import { isLocalOrAuthenticated } from '../auth'
+import { isLocalOrAuthenticated, resolveKey } from '../auth'
+import { mediaRowRefusal } from '../services/media-row-access'
 import { HfError, type HfSearchItem, type HfSortOption } from '../hf/hf'
 import { TEXT_CLASSIFICATION_CATEGORY } from '../hf/text-classification-search'
 import type { EnqueueInput } from '../downloads/downloads'
@@ -214,6 +215,14 @@ export function registerDownloadsHfRoutes(app: Hono, d: Deps): void {
     const existing = out.existing.map(({ id, name, status }) => ({ id, name, status }))
     return c.json({ downloads: out.downloads, existing }, 202)
   })
+
+  // A media model row needs config:write from a scoped credential (SF-31), on every write below.
+  for (const [method, path] of [['post', '/api/v1/downloads/:id/cancel'], ['post', '/api/v1/downloads/:id/pause'], ['post', '/api/v1/downloads/:id/resume'], ['delete', '/api/v1/downloads/:id']] as const) {
+    app.on(method.toUpperCase(), path, async (c, next) => {
+      const refusal = mediaRowRefusal(d.downloads, c.req.param('id') ?? '', resolveKey(c, d))
+      return refusal ? c.json(refusal, 403) : next()
+    })
+  }
 
   app.post('/api/v1/downloads/:id/cancel', (c) => {
     const ok = d.downloads.cancel(c.req.param('id'))

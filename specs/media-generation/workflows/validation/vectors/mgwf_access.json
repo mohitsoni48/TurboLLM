@@ -1,0 +1,385 @@
+{
+ "function": "mgwf_access",
+ "description": "Capability rules of the workflow routes: writes need config write and are closed to linked devices whatever their grant; the capabilities read needs media:generate; a credential with no grant is allowed. Proves MGWF-C-070.1, MGWF-C-070.2, MGWF-C-070.3, MGWF-C-070.4, MGWF-C-070.5 (MGWF-C-109).",
+ "cases": [
+  {
+   "id": "ac-001",
+   "note": "owner key with no grant may import",
+   "input": {
+    "credential": "owner",
+    "grant": null,
+    "action": "import"
+   },
+   "expect": {
+    "result": "allowed"
+   }
+  },
+  {
+   "id": "ac-002",
+   "note": "owner key with no grant may edit",
+   "input": {
+    "credential": "owner",
+    "grant": null,
+    "action": "edit"
+   },
+   "expect": {
+    "result": "allowed"
+   }
+  },
+  {
+   "id": "ac-003",
+   "note": "owner key with no grant may replace",
+   "input": {
+    "credential": "owner",
+    "grant": null,
+    "action": "replace"
+   },
+   "expect": {
+    "result": "allowed"
+   }
+  },
+  {
+   "id": "ac-004",
+   "note": "owner key with no grant may delete",
+   "input": {
+    "credential": "owner",
+    "grant": null,
+    "action": "delete"
+   },
+   "expect": {
+    "result": "allowed"
+   }
+  },
+  {
+   "id": "ac-005",
+   "note": "owner key with no grant may choose_active",
+   "input": {
+    "credential": "owner",
+    "grant": null,
+    "action": "choose_active"
+   },
+   "expect": {
+    "result": "allowed"
+   }
+  },
+  {
+   "id": "ac-006",
+   "note": "owner key with no grant may download_start",
+   "input": {
+    "credential": "owner",
+    "grant": null,
+    "action": "download_start"
+   },
+   "expect": {
+    "result": "allowed"
+   }
+  },
+  {
+   "id": "ac-007",
+   "note": "owner key with no grant may download_pause",
+   "input": {
+    "credential": "owner",
+    "grant": null,
+    "action": "download_pause"
+   },
+   "expect": {
+    "result": "allowed"
+   }
+  },
+  {
+   "id": "ac-008",
+   "note": "owner key with no grant may download_resume",
+   "input": {
+    "credential": "owner",
+    "grant": null,
+    "action": "download_resume"
+   },
+   "expect": {
+    "result": "allowed"
+   }
+  },
+  {
+   "id": "ac-009",
+   "note": "owner key with no grant may download_cancel",
+   "input": {
+    "credential": "owner",
+    "grant": null,
+    "action": "download_cancel"
+   },
+   "expect": {
+    "result": "allowed"
+   }
+  },
+  {
+   "id": "ac-010",
+   "note": "owner key with no grant may remove_models",
+   "input": {
+    "credential": "owner",
+    "grant": null,
+    "action": "remove_models"
+   },
+   "expect": {
+    "result": "allowed"
+   }
+  },
+  {
+   "id": "ac-011",
+   "note": "MGWF-C-070.1 remote credential without config write is refused an import",
+   "input": {
+    "credential": "remote",
+    "grant": [
+     "media:generate",
+     "config:read"
+    ],
+    "action": "import"
+   },
+   "expect": {
+    "result": "refused",
+    "capability": "config:write"
+   }
+  },
+  {
+   "id": "ac-012",
+   "note": "MGWF-C-070.1 remote credential without config write is refused a download start",
+   "input": {
+    "credential": "remote",
+    "grant": [
+     "media:generate"
+    ],
+    "action": "download_start"
+   },
+   "expect": {
+    "result": "refused",
+    "capability": "config:write"
+   }
+  },
+  {
+   "id": "ac-013",
+   "note": "remote credential without config write is refused choosing the active workflow",
+   "input": {
+    "credential": "remote",
+    "grant": [
+     "media:generate"
+    ],
+    "action": "choose_active"
+   },
+   "expect": {
+    "result": "refused",
+    "capability": "config:write"
+   }
+  },
+  {
+   "id": "ac-014",
+   "note": "remote credential without config write is refused pausing a download",
+   "input": {
+    "credential": "remote",
+    "grant": [
+     "media:generate"
+    ],
+    "action": "download_pause"
+   },
+   "expect": {
+    "result": "refused",
+    "capability": "config:write"
+   }
+  },
+  {
+   "id": "ac-015",
+   "note": "MGWF-C-070.5 remote credential without config write is refused a model removal",
+   "input": {
+    "credential": "remote",
+    "grant": [
+     "media:generate",
+     "downloads:write"
+    ],
+    "action": "remove_models"
+   },
+   "expect": {
+    "result": "refused",
+    "capability": "config:write"
+   }
+  },
+  {
+   "id": "ac-016",
+   "note": "remote credential with config write may import",
+   "input": {
+    "credential": "remote",
+    "grant": [
+     "config:write"
+    ],
+    "action": "import"
+   },
+   "expect": {
+    "result": "allowed"
+   }
+  },
+  {
+   "id": "ac-017",
+   "note": "remote credential with config write may remove models",
+   "input": {
+    "credential": "remote",
+    "grant": [
+     "config:write"
+    ],
+    "action": "remove_models"
+   },
+   "expect": {
+    "result": "allowed"
+   }
+  },
+  {
+   "id": "ac-018",
+   "note": "MGWF-C-070.2 a credential without media:generate is refused the capabilities read",
+   "input": {
+    "credential": "remote",
+    "grant": [
+     "config:write"
+    ],
+    "action": "read_capabilities"
+   },
+   "expect": {
+    "result": "refused",
+    "category": "permission_denied",
+    "capability": "media:generate"
+   }
+  },
+  {
+   "id": "ac-019",
+   "note": "a remote credential with media:generate may read capabilities",
+   "input": {
+    "credential": "remote",
+    "grant": [
+     "media:generate"
+    ],
+    "action": "read_capabilities"
+   },
+   "expect": {
+    "result": "allowed"
+   }
+  },
+  {
+   "id": "ac-020",
+   "note": "owner key may read capabilities",
+   "input": {
+    "credential": "owner",
+    "grant": null,
+    "action": "read_capabilities"
+   },
+   "expect": {
+    "result": "allowed"
+   }
+  },
+  {
+   "id": "ac-021",
+   "note": "MGWF-C-070.3 a Turbo Link token with media:generate can read capabilities",
+   "input": {
+    "credential": "link",
+    "grant": [
+     "media:generate",
+     "models:use"
+    ],
+    "action": "read_capabilities"
+   },
+   "expect": {
+    "result": "allowed"
+   }
+  },
+  {
+   "id": "ac-022",
+   "note": "MGWF-C-070.3 the same token cannot change the active workflow",
+   "input": {
+    "credential": "link",
+    "grant": [
+     "media:generate",
+     "models:use"
+    ],
+    "action": "choose_active"
+   },
+   "expect": {
+    "result": "refused",
+    "capability": null
+   }
+  },
+  {
+   "id": "ac-023",
+   "note": "MGWF-C-070.4 a Turbo Link token with config write is refused a change of the active workflow",
+   "input": {
+    "credential": "link",
+    "grant": [
+     "media:generate",
+     "config:write"
+    ],
+    "action": "choose_active"
+   },
+   "expect": {
+    "result": "refused",
+    "capability": null
+   }
+  },
+  {
+   "id": "ac-024",
+   "note": "MGWF-C-070.4 a Turbo Link token with config write is refused an import",
+   "input": {
+    "credential": "link",
+    "grant": [
+     "media:generate",
+     "config:write"
+    ],
+    "action": "import"
+   },
+   "expect": {
+    "result": "refused",
+    "capability": null
+   }
+  },
+  {
+   "id": "ac-025",
+   "note": "MGWF-C-070.4 a Turbo Link token with config write is refused a model removal",
+   "input": {
+    "credential": "link",
+    "grant": [
+     "media:generate",
+     "config:write"
+    ],
+    "action": "remove_models"
+   },
+   "expect": {
+    "result": "refused",
+    "capability": null
+   }
+  },
+  {
+   "id": "ac-026",
+   "note": "a Turbo Link token with config write is refused a download start",
+   "input": {
+    "credential": "link",
+    "grant": [
+     "media:generate",
+     "config:write",
+     "downloads:write"
+    ],
+    "action": "download_start"
+   },
+   "expect": {
+    "result": "refused",
+    "capability": null
+   }
+  },
+  {
+   "id": "ac-027",
+   "note": "a Turbo Link token without media:generate is refused the capabilities read",
+   "input": {
+    "credential": "link",
+    "grant": [
+     "models:use"
+    ],
+    "action": "read_capabilities"
+   },
+   "expect": {
+    "result": "refused",
+    "category": "permission_denied",
+    "capability": "media:generate"
+   }
+  }
+ ]
+}

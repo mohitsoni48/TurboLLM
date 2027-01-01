@@ -1,0 +1,866 @@
+{
+ "function": "mgwf_mapping_check",
+ "description": "Whether a mapping may be saved, listing every problem: required fields by mode, input image in a text mode, targets missing from a replaced graph, and target types from the node definition listing or the file's literals. Proves MGWF-C-044.1, MGWF-C-044.2, MGWF-C-044.3, MGWF-C-044.4, MGWF-C-044.5, MGWF-C-047.2 and the saving half of MGWF-C-043.4 (MGWF-C-105).",
+ "cases": [
+  {
+   "id": "mc-001",
+   "note": "the proposal for the common text to image graph can be saved",
+   "input": {
+    "graph": "t2i-basic.json",
+    "mode": "text_to_image",
+    "mapping": {
+     "prompt": [
+      [
+       "6",
+       "text"
+      ]
+     ],
+     "negative_prompt": [
+      [
+       "7",
+       "text"
+      ]
+     ],
+     "width": [
+      [
+       "5",
+       "width"
+      ]
+     ],
+     "height": [
+      [
+       "5",
+       "height"
+      ]
+     ],
+     "seed": [
+      [
+       "3",
+       "seed"
+      ]
+     ],
+     "steps": [
+      [
+       "3",
+       "steps"
+      ]
+     ]
+    },
+    "listing": true
+   },
+   "expect": {
+    "problems": []
+   }
+  },
+  {
+   "id": "mc-002",
+   "note": "the image to video proposal can be saved, its loader takes an image",
+   "input": {
+    "graph": "i2v-wan.json",
+    "mode": "image_to_video",
+    "mapping": {
+     "prompt": [
+      [
+       "6",
+       "text"
+      ]
+     ],
+     "negative_prompt": [
+      [
+       "7",
+       "text"
+      ]
+     ],
+     "input_image": [
+      [
+       "52",
+       "image"
+      ]
+     ],
+     "width": [
+      [
+       "50",
+       "width"
+      ]
+     ],
+     "height": [
+      [
+       "50",
+       "height"
+      ]
+     ],
+     "length": [
+      [
+       "50",
+       "length"
+      ]
+     ],
+     "seed": [
+      [
+       "3",
+       "seed"
+      ]
+     ],
+     "steps": [
+      [
+       "3",
+       "steps"
+      ]
+     ]
+    },
+    "listing": true
+   },
+   "expect": {
+    "problems": []
+   }
+  },
+  {
+   "id": "mc-003",
+   "note": "MGWF-C-044.1 prompt unmapped",
+   "input": {
+    "graph": "t2i-basic.json",
+    "mode": "text_to_image",
+    "mapping": {
+     "negative_prompt": [
+      [
+       "7",
+       "text"
+      ]
+     ],
+     "width": [
+      [
+       "5",
+       "width"
+      ]
+     ],
+     "height": [
+      [
+       "5",
+       "height"
+      ]
+     ],
+     "seed": [
+      [
+       "3",
+       "seed"
+      ]
+     ],
+     "steps": [
+      [
+       "3",
+       "steps"
+      ]
+     ]
+    },
+    "listing": true
+   },
+   "expect": {
+    "problems": [
+     {
+      "problem": "required",
+      "field": "prompt"
+     }
+    ]
+   }
+  },
+  {
+   "id": "mc-004",
+   "note": "MGWF-C-044.1 prompt mapped to an empty list is unmapped",
+   "input": {
+    "graph": "t2i-basic.json",
+    "mode": "text_to_image",
+    "mapping": {
+     "prompt": [],
+     "negative_prompt": [
+      [
+       "7",
+       "text"
+      ]
+     ],
+     "width": [
+      [
+       "5",
+       "width"
+      ]
+     ],
+     "height": [
+      [
+       "5",
+       "height"
+      ]
+     ],
+     "seed": [
+      [
+       "3",
+       "seed"
+      ]
+     ],
+     "steps": [
+      [
+       "3",
+       "steps"
+      ]
+     ]
+    },
+    "listing": false
+   },
+   "expect": {
+    "problems": [
+     {
+      "problem": "required",
+      "field": "prompt"
+     }
+    ]
+   }
+  },
+  {
+   "id": "mc-005",
+   "note": "MGWF-C-044.2 image to video with input image unmapped",
+   "input": {
+    "graph": "i2v-wan.json",
+    "mode": "image_to_video",
+    "mapping": {
+     "prompt": [
+      [
+       "6",
+       "text"
+      ]
+     ],
+     "negative_prompt": [
+      [
+       "7",
+       "text"
+      ]
+     ],
+     "width": [
+      [
+       "50",
+       "width"
+      ]
+     ],
+     "height": [
+      [
+       "50",
+       "height"
+      ]
+     ],
+     "length": [
+      [
+       "50",
+       "length"
+      ]
+     ],
+     "seed": [
+      [
+       "3",
+       "seed"
+      ]
+     ],
+     "steps": [
+      [
+       "3",
+       "steps"
+      ]
+     ]
+    },
+    "listing": true
+   },
+   "expect": {
+    "problems": [
+     {
+      "problem": "required",
+      "field": "input_image"
+     }
+    ]
+   }
+  },
+  {
+   "id": "mc-006",
+   "note": "MGWF-C-044.3 text to image with input image mapped",
+   "input": {
+    "graph": "i2i-edit.json",
+    "mode": "text_to_image",
+    "mapping": {
+     "prompt": [
+      [
+       "6",
+       "text"
+      ]
+     ],
+     "input_image": [
+      [
+       "12",
+       "image"
+      ]
+     ]
+    },
+    "listing": true
+   },
+   "expect": {
+    "problems": [
+     {
+      "problem": "image_in_text_mode",
+      "field": "input_image"
+     }
+    ]
+   }
+  },
+  {
+   "id": "mc-007",
+   "note": "MGWF-C-044.4 seed into a text input, types from the listing",
+   "input": {
+    "graph": "t2i-basic.json",
+    "mode": "text_to_image",
+    "mapping": {
+     "prompt": [
+      [
+       "6",
+       "text"
+      ]
+     ],
+     "negative_prompt": [
+      [
+       "7",
+       "text"
+      ]
+     ],
+     "width": [
+      [
+       "5",
+       "width"
+      ]
+     ],
+     "height": [
+      [
+       "5",
+       "height"
+      ]
+     ],
+     "seed": [
+      [
+       "6",
+       "text"
+      ]
+     ],
+     "steps": [
+      [
+       "3",
+       "steps"
+      ]
+     ]
+    },
+    "listing": true
+   },
+   "expect": {
+    "problems": [
+     {
+      "problem": "type",
+      "field": "seed",
+      "node": "6",
+      "input": "text",
+      "takes": "text"
+     }
+    ]
+   }
+  },
+  {
+   "id": "mc-008",
+   "note": "MGWF-C-044.4 seed into a text input, types from the file's literal when ComfyUI is not running",
+   "input": {
+    "graph": "t2i-basic.json",
+    "mode": "text_to_image",
+    "mapping": {
+     "prompt": [
+      [
+       "6",
+       "text"
+      ]
+     ],
+     "negative_prompt": [
+      [
+       "7",
+       "text"
+      ]
+     ],
+     "width": [
+      [
+       "5",
+       "width"
+      ]
+     ],
+     "height": [
+      [
+       "5",
+       "height"
+      ]
+     ],
+     "seed": [
+      [
+       "6",
+       "text"
+      ]
+     ],
+     "steps": [
+      [
+       "3",
+       "steps"
+      ]
+     ]
+    },
+    "listing": false
+   },
+   "expect": {
+    "problems": [
+     {
+      "problem": "type",
+      "field": "seed",
+      "node": "6",
+      "input": "text",
+      "takes": "text"
+     }
+    ]
+   }
+  },
+  {
+   "id": "mc-009",
+   "note": "MGWF-C-044.5 two problems are both listed, in field order",
+   "input": {
+    "graph": "t2i-basic.json",
+    "mode": "text_to_image",
+    "mapping": {
+     "negative_prompt": [
+      [
+       "7",
+       "text"
+      ]
+     ],
+     "width": [
+      [
+       "5",
+       "width"
+      ]
+     ],
+     "height": [
+      [
+       "5",
+       "height"
+      ]
+     ],
+     "seed": [
+      [
+       "6",
+       "text"
+      ]
+     ],
+     "steps": [
+      [
+       "3",
+       "steps"
+      ]
+     ]
+    },
+    "listing": true
+   },
+   "expect": {
+    "problems": [
+     {
+      "problem": "required",
+      "field": "prompt"
+     },
+     {
+      "problem": "type",
+      "field": "seed",
+      "node": "6",
+      "input": "text",
+      "takes": "text"
+     }
+    ]
+   }
+  },
+  {
+   "id": "mc-010",
+   "note": "prompt into a whole-number input",
+   "input": {
+    "graph": "t2i-basic.json",
+    "mode": "text_to_image",
+    "mapping": {
+     "prompt": [
+      [
+       "3",
+       "seed"
+      ]
+     ],
+     "negative_prompt": [
+      [
+       "7",
+       "text"
+      ]
+     ],
+     "width": [
+      [
+       "5",
+       "width"
+      ]
+     ],
+     "height": [
+      [
+       "5",
+       "height"
+      ]
+     ],
+     "seed": [
+      [
+       "3",
+       "seed"
+      ]
+     ],
+     "steps": [
+      [
+       "3",
+       "steps"
+      ]
+     ]
+    },
+    "listing": true
+   },
+   "expect": {
+    "problems": [
+     {
+      "problem": "type",
+      "field": "prompt",
+      "node": "3",
+      "input": "seed",
+      "takes": "whole_number"
+     }
+    ]
+   }
+  },
+  {
+   "id": "mc-011",
+   "note": "width into a decimal input",
+   "input": {
+    "graph": "t2i-basic.json",
+    "mode": "text_to_image",
+    "mapping": {
+     "prompt": [
+      [
+       "6",
+       "text"
+      ]
+     ],
+     "negative_prompt": [
+      [
+       "7",
+       "text"
+      ]
+     ],
+     "width": [
+      [
+       "3",
+       "cfg"
+      ]
+     ],
+     "height": [
+      [
+       "5",
+       "height"
+      ]
+     ],
+     "seed": [
+      [
+       "3",
+       "seed"
+      ]
+     ],
+     "steps": [
+      [
+       "3",
+       "steps"
+      ]
+     ]
+    },
+    "listing": true
+   },
+   "expect": {
+    "problems": [
+     {
+      "problem": "type",
+      "field": "width",
+      "node": "3",
+      "input": "cfg",
+      "takes": "other"
+     }
+    ]
+   }
+  },
+  {
+   "id": "mc-012",
+   "note": "input image into a text input of an image mode workflow",
+   "input": {
+    "graph": "i2v-wan.json",
+    "mode": "image_to_video",
+    "mapping": {
+     "prompt": [
+      [
+       "6",
+       "text"
+      ]
+     ],
+     "negative_prompt": [
+      [
+       "7",
+       "text"
+      ]
+     ],
+     "input_image": [
+      [
+       "6",
+       "text"
+      ]
+     ],
+     "width": [
+      [
+       "50",
+       "width"
+      ]
+     ],
+     "height": [
+      [
+       "50",
+       "height"
+      ]
+     ],
+     "length": [
+      [
+       "50",
+       "length"
+      ]
+     ],
+     "seed": [
+      [
+       "3",
+       "seed"
+      ]
+     ],
+     "steps": [
+      [
+       "3",
+       "steps"
+      ]
+     ]
+    },
+    "listing": true
+   },
+   "expect": {
+    "problems": [
+     {
+      "problem": "type",
+      "field": "input_image",
+      "node": "6",
+      "input": "text",
+      "takes": "text"
+     }
+    ]
+   }
+  },
+  {
+   "id": "mc-013",
+   "note": "MGWF-C-043.4 one field mapped to two node inputs can be saved",
+   "input": {
+    "graph": "t2i-two-samplers.json",
+    "mode": "text_to_image",
+    "mapping": {
+     "prompt": [
+      [
+       "6",
+       "text"
+      ]
+     ],
+     "seed": [
+      [
+       "10",
+       "noise_seed"
+      ],
+      [
+       "11",
+       "noise_seed"
+      ]
+     ],
+     "steps": [
+      [
+       "10",
+       "steps"
+      ],
+      [
+       "11",
+       "steps"
+      ]
+     ]
+    },
+    "listing": true
+   },
+   "expect": {
+    "problems": []
+   }
+  },
+  {
+   "id": "mc-014",
+   "note": "MGWF-C-047.2 a replaced file without the negative encoder: that target is flagged, the others are kept",
+   "input": {
+    "graph": "t2i-replaced.json",
+    "mode": "text_to_image",
+    "mapping": {
+     "prompt": [
+      [
+       "6",
+       "text"
+      ]
+     ],
+     "negative_prompt": [
+      [
+       "7",
+       "text"
+      ]
+     ],
+     "width": [
+      [
+       "5",
+       "width"
+      ]
+     ],
+     "height": [
+      [
+       "5",
+       "height"
+      ]
+     ],
+     "seed": [
+      [
+       "3",
+       "seed"
+      ]
+     ],
+     "steps": [
+      [
+       "3",
+       "steps"
+      ]
+     ]
+    },
+    "listing": true
+   },
+   "expect": {
+    "problems": [
+     {
+      "problem": "missing_target",
+      "field": "negative_prompt",
+      "node": "7",
+      "input": "text"
+     }
+    ]
+   }
+  },
+  {
+   "id": "mc-015",
+   "note": "MGWF-C-047.2 fixed by removing the stale target, the replaced file's mapping can be saved",
+   "input": {
+    "graph": "t2i-replaced.json",
+    "mode": "text_to_image",
+    "mapping": {
+     "prompt": [
+      [
+       "6",
+       "text"
+      ]
+     ],
+     "negative_prompt": [],
+     "width": [
+      [
+       "5",
+       "width"
+      ]
+     ],
+     "height": [
+      [
+       "5",
+       "height"
+      ]
+     ],
+     "seed": [
+      [
+       "3",
+       "seed"
+      ]
+     ],
+     "steps": [
+      [
+       "3",
+       "steps"
+      ]
+     ]
+    },
+    "listing": true
+   },
+   "expect": {
+    "problems": []
+   }
+  },
+  {
+   "id": "mc-016",
+   "note": "a target naming an input the node does not have is missing",
+   "input": {
+    "graph": "t2i-basic.json",
+    "mode": "text_to_image",
+    "mapping": {
+     "prompt": [
+      [
+       "6",
+       "text"
+      ]
+     ],
+     "negative_prompt": [
+      [
+       "7",
+       "text"
+      ]
+     ],
+     "width": [
+      [
+       "5",
+       "width"
+      ]
+     ],
+     "height": [
+      [
+       "5",
+       "height"
+      ]
+     ],
+     "seed": [
+      [
+       "3",
+       "seed"
+      ]
+     ],
+     "steps": [
+      [
+       "3",
+       "step_count"
+      ]
+     ]
+    },
+    "listing": true
+   },
+   "expect": {
+    "problems": [
+     {
+      "problem": "missing_target",
+      "field": "steps",
+      "node": "3",
+      "input": "step_count"
+     }
+    ]
+   }
+  }
+ ]
+}

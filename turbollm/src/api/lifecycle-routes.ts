@@ -28,7 +28,7 @@ export function registerLifecycleRoutes(app: Hono, d: Deps): void {
   // from the local ComfyUI process (lanAuth exempts loopback — no key needed).
   app.post('/api/v1/comfyui/acquire', async (c) => {
     if (!d.comfy) return c.json({ ok: true, held: false })
-    await d.comfy.acquire()
+    await d.comfy.acquire('gateNode')
     return c.json({ ok: true, ...d.comfy.snapshot() })
   })
 
@@ -37,7 +37,7 @@ export function registerLifecycleRoutes(app: Hono, d: Deps): void {
     // and a prompt queued meanwhile waits for that lock on ComfyUI's server thread, so every "Run (Instant)" iteration
     // froze ComfyUI until the LLM had reloaded (up to the node's 10 s timeout). release() logs a failed reload itself
     // and never rejects.
-    if (d.comfy) void d.comfy.release()
+    if (d.comfy) void d.comfy.release('gateNode')
     return c.json({ ok: true })
   })
 

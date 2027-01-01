@@ -1,0 +1,14 @@
+id: dexter-stream-pipeline
+snapshots:
+  "body.pipe(res)\n":
+    labels:
+    - source: body.pipe(res)
+      style: primary
+      start: 0
+      end: 14
+  "createReadStream(src).pipe(createWriteStream(dst))\n":
+    labels:
+    - source: createReadStream(src).pipe(createWriteStream(dst))
+      style: primary
+      start: 0
+      end: 50

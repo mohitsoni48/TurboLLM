@@ -1,0 +1,102 @@
+{
+  "function": "mggl_thumb_size",
+  "description": "Thumbnail dimensions: longest side at most value:mggl.thumb.max_side, aspect kept, never enlarged. Proves MGGL-C-004.1, MGGL-C-004.2 (MGGL-C-102).",
+  "cases": [
+    {
+      "id": "ts-001",
+      "note": "MGGL-C-004.1 2048 by 1024 gives 512 by 256 (2 to 1)",
+      "input": {
+        "width": 2048,
+        "height": 1024
+      },
+      "expect": {
+        "width": 512,
+        "height": 256
+      }
+    },
+    {
+      "id": "ts-002",
+      "note": "portrait",
+      "input": {
+        "width": 1024,
+        "height": 2048
+      },
+      "expect": {
+        "width": 256,
+        "height": 512
+      }
+    },
+    {
+      "id": "ts-003",
+      "note": "boundary: exactly the maximum is unchanged",
+      "input": {
+        "width": 512,
+        "height": 512
+      },
+      "expect": {
+        "width": 512,
+        "height": 512
+      }
+    },
+    {
+      "id": "ts-004",
+      "note": "boundary: one over the maximum",
+      "input": {
+        "width": 513,
+        "height": 513
+      },
+      "expect": {
+        "width": 512,
+        "height": 512
+      }
+    },
+    {
+      "id": "ts-005",
+      "note": "small images are not enlarged",
+      "input": {
+        "width": 64,
+        "height": 32
+      },
+      "expect": {
+        "width": 64,
+        "height": 32
+      }
+    },
+    {
+      "id": "ts-006",
+      "note": "rounding of the shorter side",
+      "input": {
+        "width": 3000,
+        "height": 2000
+      },
+      "expect": {
+        "width": 512,
+        "height": 341
+      }
+    },
+    {
+      "id": "ts-007",
+      "note": "extreme aspect keeps at least one pixel",
+      "input": {
+        "width": 8192,
+        "height": 4
+      },
+      "expect": {
+        "width": 512,
+        "height": 1
+      }
+    },
+    {
+      "id": "ts-008",
+      "note": "MGGL-C-004.2 a 1280 by 720 video frame",
+      "input": {
+        "width": 1280,
+        "height": 720
+      },
+      "expect": {
+        "width": 512,
+        "height": 288
+      }
+    }
+  ]
+}

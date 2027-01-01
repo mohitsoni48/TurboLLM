@@ -1,0 +1,15 @@
+id: dexter-atomic-file-write
+valid:
+  - |
+    writeFileAtomicSync(path, JSON.stringify(state))
+  - |
+    await pipeline(body, createWriteStream(tmp), { signal }); await rename(tmp, path)
+invalid:
+  - |
+    writeFileSync(path, JSON.stringify(state))
+  - |
+    await writeFile(path, bytes)
+  - |
+    await fs.promises.writeFile(path, bytes)
+  - |
+    fs.writeFileSync(path, data)

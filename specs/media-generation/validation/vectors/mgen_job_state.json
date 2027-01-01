@@ -1,0 +1,15 @@
+{
+  "function": "mgen_job_state",
+  "description": "Job transitions applied in order by one owner; end states absorb late events and repeated cancels. Proves MGEN-C-013.5, MGEN-C-043.1, MGEN-C-044.1, MGEN-C-044.2 (MGEN-C-102).",
+  "cases": [
+    {"id": "js-001", "note": "happy path with a swap", "input": {"events": ["start", "free_gpu", "render", "save", "done"]}, "expect": {"state": "done", "history": ["queued", "starting", "freeing_gpu", "rendering", "saving", "done"], "backend_interrupts": 0, "has_media": true, "cancel_answers": []}},
+    {"id": "js-002", "note": "no swap skips freeing_gpu", "input": {"events": ["start", "render", "save", "done"]}, "expect": {"state": "done", "history": ["queued", "starting", "rendering", "saving", "done"], "backend_interrupts": 0, "has_media": true, "cancel_answers": []}},
+    {"id": "js-003", "note": "MGEN-C-043.1 cancel while queued", "input": {"events": ["cancel"]}, "expect": {"state": "cancelled", "history": ["queued", "cancelled"], "backend_interrupts": 0, "has_media": false, "cancel_answers": ["cancelled"]}},
+    {"id": "js-004", "note": "MGEN-C-013.5 late progress and output after cancel", "input": {"events": ["start", "render", "cancel", "backend_progress", "backend_output", "save", "done"]}, "expect": {"state": "cancelled", "history": ["queued", "starting", "rendering", "cancelled"], "backend_interrupts": 1, "has_media": false, "cancel_answers": ["cancelled"]}},
+    {"id": "js-005", "note": "MGEN-C-044.1 cancel on a done job", "input": {"events": ["start", "render", "save", "done", "cancel"]}, "expect": {"state": "done", "history": ["queued", "starting", "rendering", "saving", "done"], "backend_interrupts": 0, "has_media": true, "cancel_answers": ["done"]}},
+    {"id": "js-006", "note": "MGEN-C-044.2 two cancels of a running job", "input": {"events": ["start", "render", "cancel", "cancel"]}, "expect": {"state": "cancelled", "history": ["queued", "starting", "rendering", "cancelled"], "backend_interrupts": 1, "has_media": false, "cancel_answers": ["cancelled", "cancelled"]}},
+    {"id": "js-007", "note": "cancel on a failed job answers failed", "input": {"events": ["start", "render", "fail", "cancel"]}, "expect": {"state": "failed", "history": ["queued", "starting", "rendering", "failed"], "backend_interrupts": 0, "has_media": false, "cancel_answers": ["failed"]}},
+    {"id": "js-008", "note": "a done after failed is dropped", "input": {"events": ["start", "render", "fail", "save", "done"]}, "expect": {"state": "failed", "history": ["queued", "starting", "rendering", "failed"], "backend_interrupts": 0, "has_media": false, "cancel_answers": []}},
+    {"id": "js-009", "note": "cancel while saving interrupts once and keeps nothing", "input": {"events": ["start", "render", "save", "cancel", "done"]}, "expect": {"state": "cancelled", "history": ["queued", "starting", "rendering", "saving", "cancelled"], "backend_interrupts": 1, "has_media": false, "cancel_answers": ["cancelled"]}}
+  ]
+}

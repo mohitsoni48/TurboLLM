@@ -1,0 +1,75 @@
+# Trace · media generation · chat
+
+One line per live requirement of `common.md`, `web.md` and `android.md`. Refs resolve to `### kind:name` blocks in `checks.md` and to vector cases in `vectors/`, checked by `tools/reference/mgch_*.py`. Engineering requirements list the methods of the requirements they serve plus their own vector cases. Retired: MGCH-C-004.3, MGCH-C-060 to MGCH-C-064, MGCH-C-108.
+
+- MGCH-C-001: contract:mgch-tool-offer, flow:mgch-tool-modes, vector:mgch_tool_call/tc-001, vector:mgch_tool_call/tc-002, vector:mgch_tool_call/tc-003, vector:mgch_tool_call/tc-004, vector:mgch_tool_offer/to-001, vector:mgch_tool_offer/to-002, vector:mgch_tool_offer/to-003, vector:mgch_tool_offer/to-004
+- MGCH-C-002: flow:mgch-tool-approval, flow:mgch-tool-approval-shortcuts, vector:mgch_tool_call/tc-004, vector:mgch_tool_policy/tp-001, vector:mgch_tool_policy/tp-002, vector:mgch_tool_policy/tp-003, vector:mgch_tool_policy/tp-004
+- MGCH-C-003: flow:mgch-tool-job-lifecycle, contract:mgch-tool-result, inspect:mgch-log-privacy, vector:mgch_tool_result/tr-001, vector:mgch_tool_result/tr-003, vector:mgch_tool_result/tr-004
+- MGCH-C-004: flow:mgch-tool-several-calls, vector:mgch_reply_parts/rp-002
+- MGCH-C-005: contract:mgch-tool-refusals, vector:mgch_tool_result/tr-006
+- MGCH-C-006: contract:mgch-input-reference, contract:mgch-model-context, vector:mgch_input_reference/ir-001, vector:mgch_input_reference/ir-002, vector:mgch_input_reference/ir-003, vector:mgch_input_reference/ir-004
+- MGCH-C-007: flow:mgch-stop-tool-generation
+- MGCH-C-008: contract:mgch-tool-shown-note, vector:mgch_tool_offer/to-001, vector:mgch_tool_result/tr-001, vector:mgch_tool_result/tr-002
+- MGCH-C-010: contract:mgch-forced-commands, vector:mgch_composer_check/cc-005, vector:mgch_leading_token/lt-001, vector:mgch_leading_token/lt-002, vector:mgch_send_route/sr-001, vector:mgch_send_route/sr-002, vector:mgch_send_route/sr-003
+- MGCH-C-011: flow:mgch-command-suggestions, vector:mgch_composer_check/cc-001, vector:mgch_composer_check/cc-003, vector:mgch_slash_list/sl-001
+- MGCH-C-012: flow:mgch-panel-open-close
+- MGCH-C-013: flow:mgch-panel-basic-fields, vector:mgch_panel_check/pc-001, vector:mgch_panel_check/pc-002
+- MGCH-C-014: flow:mgch-panel-advanced, vector:mgch_panel_check/pc-001, vector:mgch_panel_check/pc-003, vector:mgch_panel_check/pc-004
+- MGCH-C-015: flow:mgch-panel-validation, vector:mgch_panel_check/pc-005, vector:mgch_panel_check/pc-007
+- MGCH-C-016: flow:mgch-generate-once, contract:mgch-forced-send-request-key
+- MGCH-C-017: flow:mgch-use-as-input
+- MGCH-C-018: contract:mgch-reserved-skill-ids, flow:mgch-reserved-skill-mention, vector:mgch_leading_token/lt-003, vector:mgch_skill_store/ss-001, vector:mgch_skill_store/ss-002, vector:mgch_skill_store/ss-003
+- MGCH-C-020: contract:mgch-output-choice, inspect:mgch-telemetry-payloads, vector:mgch_send_route/sr-004, vector:mgch_send_route/sr-005
+- MGCH-C-021: contract:mgch-reply-parts, vector:mgch_reply_parts/rp-001
+- MGCH-C-022: contract:mgch-turn-stream
+- MGCH-C-023: contract:mgch-forced-refusals, vector:mgch_send_route/sr-006, vector:mgch_send_route/sr-007
+- MGCH-C-030: flow:mgch-card-stages, vector:mgch_card_view/cv-001, vector:mgch_card_view/cv-002, vector:mgch_card_view/cv-003, vector:mgch_card_view/cv-004
+- MGCH-C-031: flow:mgch-card-percent, vector:mgch_card_percent/cp-001, vector:mgch_card_percent/cp-002, vector:mgch_card_percent/cp-003, vector:mgch_card_percent/cp-004
+- MGCH-C-032: flow:mgch-card-previews
+- MGCH-C-033: flow:mgch-card-cancel, vector:mgch_card_view/cv-005
+- MGCH-C-034: flow:mgch-card-retry, vector:mgch_card_view/cv-003, vector:mgch_resubmit/rs-001, vector:mgch_resubmit/rs-002
+- MGCH-C-035: flow:mgch-card-failures, vector:mgch_card_view/cv-006, vector:mgch_card_view/cv-007
+- MGCH-C-036: flow:mgch-card-reopen
+- MGCH-C-037: flow:mgch-inline-results, vector:mgch_reply_parts/rp-003
+- MGCH-C-038: flow:mgch-result-details, contract:mgch-details-shape, vector:mgch_details_answer/da-001, vector:mgch_details_answer/da-002, vector:mgch_details_answer/da-011
+- MGCH-C-039: flow:mgch-card-done-title, vector:mgch_card_view/cv-004, vector:mgch_card_view/cv-005, vector:mgch_card_view/cv-015, vector:mgch_card_view/cv-017, vector:mgch_card_view/cv-018, vector:mgch_card_view/cv-019, vector:mgch_card_view/cv-020
+- MGCH-C-040: flow:mgch-setup-card, vector:mgch_setup_card/sc-001, vector:mgch_setup_card/sc-003, vector:mgch_tool_result/tr-007
+- MGCH-C-041: flow:mgch-panel-availability, vector:mgch_setup_card/sc-009, vector:mgch_setup_card/sc-010, vector:mgch_setup_card/sc-011
+- MGCH-C-050: flow:mgch-waiting-message, measure:mgch-wait-without-time-limit, vector:mgch_wait_display/wd-001, vector:mgch_wait_display/wd-002, vector:mgch_wait_display/wd-003
+- MGCH-C-051: flow:mgch-wait-polling, vector:mgch_wait_latest/wl-001
+- MGCH-C-052: flow:mgch-wait-failure-ahead, vector:mgch_wait_display/wd-004
+- MGCH-C-053: flow:mgch-wait-reload-failure
+- MGCH-C-054: flow:mgch-wait-stop
+- MGCH-C-055: flow:mgch-forced-during-swap
+- MGCH-C-056: flow:mgch-tool-reply-wait, vector:mgch_wait_display/wd-003, vector:mgch_wait_display/wd-005
+- MGCH-C-080: flow:mgch-regenerate, vector:mgch_resubmit/rs-003, vector:mgch_resubmit/rs-004, vector:mgch_resubmit/rs-005
+- MGCH-C-081: flow:mgch-edit-branches, vector:mgch_copy_parts/cy-002
+- MGCH-C-082: flow:mgch-fork-references, flow:mgch-fork-unfinished, vector:mgch_card_view/cv-013, vector:mgch_card_view/cv-014, vector:mgch_card_view/cv-015, vector:mgch_copy_parts/cy-001, vector:mgch_fork_gate/fg-001, vector:mgch_fork_gate/fg-002, vector:mgch_fork_gate/fg-003
+- MGCH-C-090: flow:mgch-not-run-calls, vector:mgch_unrun_call/uc-001, vector:mgch_unrun_call/uc-002, vector:mgch_unrun_call/uc-009
+- MGCH-C-091: flow:mgch-turn-end-awaiting-approval, vector:mgch_unrun_call/uc-003, vector:mgch_unrun_call/uc-004, vector:mgch_unrun_call/uc-005, vector:mgch_unrun_call/uc-006, vector:mgch_unrun_call/uc-007, vector:mgch_unrun_call/uc-008
+- MGCH-C-092: contract:mgch-withheld-tools, vector:mgch_tool_offer/to-009, vector:mgch_tool_offer/to-010, vector:mgch_tool_offer/to-011, vector:mgch_tool_offer/to-012, vector:mgch_tool_offer/to-013, vector:mgch_tool_offer/to-014
+- MGCH-C-093: measure:mgch-result-frame, measure:mgch-reply-spacing, vector:mgch_result_frame/rf-001, vector:mgch_result_frame/rf-002, vector:mgch_result_frame/rf-003, vector:mgch_result_frame/rf-004, vector:mgch_result_frame/rf-005, vector:mgch_result_frame/rf-006, vector:mgch_result_frame/rf-007
+- MGCH-C-094: flow:mgch-details-failure, vector:mgch_details_answer/da-003, vector:mgch_details_answer/da-004, vector:mgch_details_answer/da-005, vector:mgch_details_answer/da-006, vector:mgch_details_answer/da-007, vector:mgch_details_answer/da-008, vector:mgch_details_answer/da-009, vector:mgch_details_answer/da-010
+- MGCH-C-095: flow:mgch-markdown-image-sources, vector:mgch_markdown_image/mi-001, vector:mgch_markdown_image/mi-002, vector:mgch_markdown_image/mi-003, vector:mgch_markdown_image/mi-004, vector:mgch_markdown_image/mi-005, vector:mgch_markdown_image/mi-006, vector:mgch_markdown_image/mi-007, vector:mgch_markdown_image/mi-008, vector:mgch_markdown_image/mi-009, vector:mgch_markdown_image/mi-010, vector:mgch_markdown_image/mi-011, vector:mgch_markdown_image/mi-012
+- MGCH-C-070: inspect:mgch-string-keys, flow:mgch-locale-numbers
+- MGCH-C-071: a11y:mgch-keyboard-and-labels, a11y:mgch-card-announcements, vector:mgch_announcements/an-001
+- MGCH-C-101: vector:mgch_input_reference/ir-005, vector:mgch_input_reference/ir-006, vector:mgch_input_reference/ir-007, vector:mgch_input_reference/ir-008, vector:mgch_tool_call/tc-005, vector:mgch_tool_offer/to-005, vector:mgch_tool_offer/to-006, vector:mgch_tool_offer/to-007, vector:mgch_tool_offer/to-008, vector:mgch_tool_policy/tp-005, vector:mgch_tool_policy/tp-006, vector:mgch_tool_policy/tp-007, vector:mgch_tool_policy/tp-008, vector:mgch_tool_result/tr-002, vector:mgch_tool_result/tr-005, vector:mgch_tool_result/tr-008, contract:mgch-tool-offer, flow:mgch-tool-modes, flow:mgch-tool-approval, flow:mgch-tool-approval-shortcuts, flow:mgch-tool-job-lifecycle, contract:mgch-tool-result, inspect:mgch-log-privacy, flow:mgch-tool-several-calls, contract:mgch-tool-refusals, contract:mgch-input-reference, contract:mgch-model-context, flow:mgch-setup-card, contract:mgch-tool-shown-note
+- MGCH-C-102: flow:mgch-tool-job-lifecycle, contract:mgch-tool-result, inspect:mgch-log-privacy, flow:mgch-tool-several-calls, flow:mgch-stop-tool-generation, flow:mgch-tool-reply-wait
+- MGCH-C-103: vector:mgch_leading_token/lt-004, vector:mgch_leading_token/lt-005, vector:mgch_leading_token/lt-006, vector:mgch_send_route/sr-008, vector:mgch_send_route/sr-009, vector:mgch_send_route/sr-010, vector:mgch_send_route/sr-011, vector:mgch_send_route/sr-012, contract:mgch-forced-commands, flow:mgch-generate-once, contract:mgch-forced-send-request-key, contract:mgch-output-choice, inspect:mgch-telemetry-payloads, contract:mgch-reply-parts, contract:mgch-turn-stream, contract:mgch-forced-refusals
+- MGCH-C-104: vector:mgch_card_percent/cp-005, vector:mgch_card_percent/cp-006, vector:mgch_card_view/cv-008, vector:mgch_card_view/cv-009, vector:mgch_card_view/cv-010, vector:mgch_card_view/cv-012, flow:mgch-card-stages, flow:mgch-card-percent, flow:mgch-card-previews, flow:mgch-card-cancel, flow:mgch-card-retry, flow:mgch-card-failures, flow:mgch-card-reopen, flow:mgch-inline-results, flow:mgch-result-details, flow:mgch-card-done-title, contract:mgch-details-shape, flow:mgch-details-failure, measure:mgch-result-frame, measure:mgch-reply-spacing, vector:mgch_card_view/cv-006, vector:mgch_card_view/cv-007
+- MGCH-C-105: vector:mgch_setup_card/sc-004, vector:mgch_setup_card/sc-005, vector:mgch_setup_card/sc-006, vector:mgch_setup_card/sc-007, vector:mgch_setup_card/sc-008, vector:mgch_setup_card/sc-012, vector:mgch_setup_card/sc-013, vector:mgch_setup_card/sc-015, vector:mgch_setup_card/sc-016, flow:mgch-setup-card, flow:mgch-panel-availability
+- MGCH-C-106: vector:mgch_wait_latest/wl-002, vector:mgch_wait_latest/wl-003, flow:mgch-waiting-message, measure:mgch-wait-without-time-limit, flow:mgch-wait-polling, flow:mgch-wait-failure-ahead, flow:mgch-wait-reload-failure, flow:mgch-wait-stop, flow:mgch-forced-during-swap, flow:mgch-tool-reply-wait
+- MGCH-C-107: vector:mgch_composer_check/cc-002, vector:mgch_composer_check/cc-004, vector:mgch_composer_check/cc-006, vector:mgch_composer_check/cc-007, vector:mgch_panel_check/pc-006, vector:mgch_panel_check/pc-008, vector:mgch_panel_check/pc-009, vector:mgch_panel_check/pc-010, vector:mgch_panel_check/pc-011, vector:mgch_skill_store/ss-004, vector:mgch_skill_store/ss-005, vector:mgch_skill_store/ss-006, vector:mgch_skill_store/ss-007, vector:mgch_slash_list/sl-002, vector:mgch_slash_list/sl-003, flow:mgch-command-suggestions, flow:mgch-panel-open-close, flow:mgch-panel-basic-fields, flow:mgch-panel-advanced, flow:mgch-panel-validation, flow:mgch-use-as-input, contract:mgch-reserved-skill-ids, flow:mgch-reserved-skill-mention
+- MGCH-C-109: vector:mgch_announcements/an-002, vector:mgch_announcements/an-003, inspect:mgch-string-keys, flow:mgch-locale-numbers, a11y:mgch-keyboard-and-labels, a11y:mgch-card-announcements
+- MGCH-C-111: vector:mgch_card_view/cv-013, vector:mgch_card_view/cv-014, vector:mgch_card_view/cv-015, vector:mgch_card_view/cv-016, vector:mgch_copy_parts/cy-003, vector:mgch_copy_parts/cy-004, vector:mgch_fork_gate/fg-004, vector:mgch_fork_gate/fg-005, contract:mgch-input-reference, contract:mgch-model-context, flow:mgch-regenerate, flow:mgch-edit-branches, flow:mgch-fork-references, flow:mgch-fork-unfinished, flow:mgch-card-done-title
+- MGCH-C-110: flow:mgch-tool-job-lifecycle, contract:mgch-tool-result, inspect:mgch-log-privacy, contract:mgch-output-choice, inspect:mgch-telemetry-payloads, flow:mgch-waiting-message, measure:mgch-wait-without-time-limit
+- MGCH-C-112: flow:mgch-markdown-image-sources, vector:mgch_markdown_image/mi-007, vector:mgch_markdown_image/mi-008, vector:mgch_markdown_image/mi-009, vector:mgch_markdown_image/mi-010, vector:mgch_markdown_image/mi-011, vector:mgch_markdown_image/mi-012
+- MGCH-C-113: flow:mgch-not-run-calls, flow:mgch-turn-end-awaiting-approval, contract:mgch-withheld-tools, vector:mgch_unrun_call/uc-008, vector:mgch_tool_offer/to-013, vector:mgch_tool_offer/to-014
+- MGCH-W-001: flow:mgch-web-tab-catch-up, vector:mgch_wait_latest/wl-004
+- MGCH-W-002: flow:mgch-web-drop-paste
+- MGCH-W-003: flow:mgch-web-remote-browser
+- MGCH-A-001: flow:mgch-android-setup-card, vector:mgch_setup_card/sc-002, vector:mgch_setup_card/sc-014
+- MGCH-A-002: flow:mgch-android-input-picker
+- MGCH-A-003: flow:mgch-android-back
+- MGCH-A-004: flow:mgch-android-forwarded-card, vector:mgch_card_view/cv-011
+- MGCH-A-005: flow:mgch-android-chat-not-waiting, vector:mgch_wait_display/wd-006

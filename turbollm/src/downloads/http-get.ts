@@ -16,16 +16,31 @@
 // once a redirect changes origin, Range and If-Range kept across them, an abort honoured at every
 // hop (rejecting with the signal's AbortError, and destroying the body), and undici's Agent
 // timeouts (10 s to connect, 300 s without headers or body data). Everything else keeps fetch.
-import { request as httpRequest, type IncomingMessage } from 'node:http'
+import { type ClientRequest, request as httpRequest, type IncomingMessage } from 'node:http'
 import { request as httpsRequest } from 'node:https'
 
 /** What DownloadManager.run() calls for a model file: fetch's shape, for the part of it run()
  *  uses (a GET with these headers, redirects followed, aborted by the signal). */
-export type DownloadGet = (url: string, init: { headers: Record<string, string>; signal: AbortSignal }) => Promise<Response>
+export type DownloadGet = (url: string, init: DownloadGetInit) => Promise<Response>
 
-export interface HttpGetInit {
+/** The timer source a request's timeouts run on: the download manager's clock (DLSF-C-103). */
+export interface RequestTimers {
+  setTimeout(fire: () => void, ms: number): unknown
+  clearTimeout(timer: unknown): void
+}
+
+export interface DownloadGetInit {
   headers: Record<string, string>
   signal: AbortSignal
+  /** The system's timers when absent. */
+  timers?: RequestTimers
+}
+
+export interface HttpGetInit extends DownloadGetInit {
+  /** Test only: where the socket goes instead of the URL's host, which stays the `Host` header and TLS server name. */
+  connect?: (url: URL) => { host: string; port: number }
+  /** Test only: the certificate authority a test source's certificate is trusted under. */
+  ca?: string
   /** ms to connect (TCP, and TLS for https) to each host; undici's 10 s by default. */
   connectTimeout?: number
   /** ms with no progress: waiting for a hop's response headers, or for body data while the
@@ -50,20 +65,41 @@ const COMPRESSIONS = new Set(['gzip', 'x-gzip', 'deflate', 'x-deflate', 'br', 'z
  *  (hundreds of MB) in memory. */
 const BODY_HIGH_WATER_MARK = 64 * 1024
 
+const SYSTEM_TIMERS: RequestTimers = {
+  setTimeout: (fire, ms) => setTimeout(fire, ms),
+  clearTimeout: (timer) => clearTimeout(timer as ReturnType<typeof setTimeout>),
+}
+
+/** What every hop of one request shares: its abort signal, its timers and timeouts, and the test-only routing. */
+interface Hop {
+  signal: AbortSignal
+  timers: RequestTimers
+  connectMs: number
+  stall: number
+  connect?: HttpGetInit['connect']
+  ca?: string
+}
+
 /** GET `url` over node:http/https, following redirects, and resolve with its final Response. */
 export async function httpGet(url: string, init: HttpGetInit): Promise<Response> {
-  const connect = init.connectTimeout ?? CONNECT_TIMEOUT
-  const stall = init.stallTimeout ?? STALL_TIMEOUT
+  const hop: Hop = {
+    signal: init.signal,
+    timers: init.timers ?? SYSTEM_TIMERS,
+    connectMs: init.connectTimeout ?? CONNECT_TIMEOUT,
+    stall: init.stallTimeout ?? STALL_TIMEOUT,
+    connect: init.connect,
+    ca: init.ca,
+  }
   // The defaults fetch sent, except Accept-Encoding: fetch asked for `gzip, deflate` on a fresh
   // download and decoded what came back, which a size check against Content-Length and a sha256
   // cannot follow, so these always ask for the file's own bytes (as fetch did on a resume).
   const headers: Record<string, string> = { Accept: '*/*', 'User-Agent': 'node', ...init.headers, 'Accept-Encoding': 'identity' }
   let current = new URL(url)
   for (let redirects = 0; ; redirects++) {
-    const res = await send(current, headers, init.signal, connect, stall)
+    const res = await send(current, headers, hop)
     const location = res.headers.location
     if (!REDIRECT_STATUSES.has(res.statusCode ?? 0) || location === undefined) {
-      return toResponse(res, current, init.signal, stall)
+      return toResponse(res, current, hop)
     }
     res.destroy()
     if (redirects === MAX_REDIRECTS) throw new Error(`Too many redirects (more than ${MAX_REDIRECTS}).`)
@@ -81,14 +117,23 @@ export async function httpGet(url: string, init: HttpGetInit): Promise<Response>
   }
 }
 
+/** The request of one hop: to the URL's host, or where the test-only `connect` routes it. */
+function requestFor(url: URL, headers: Record<string, string>, hop: Hop): ClientRequest {
+  const request = url.protocol === 'https:' ? httpsRequest : httpRequest
+  if (!hop.connect) return request(url, { headers })
+  const to = hop.connect(url)
+  return request(url, { headers: { ...headers, Host: url.host }, hostname: to.host, port: to.port, servername: url.hostname, ca: hop.ca })
+}
+
 /** One hop: resolves with the response once its headers arrive. */
-function send(url: URL, headers: Record<string, string>, signal: AbortSignal, connect: number, stall: number): Promise<IncomingMessage> {
+function send(url: URL, headers: Record<string, string>, hop: Hop): Promise<IncomingMessage> {
+  const { signal, timers, connectMs, stall } = hop
   return new Promise((resolve, reject) => {
     if (signal.aborted) return reject(abortError(signal))
-    const req = (url.protocol === 'https:' ? httpsRequest : httpRequest)(url, { headers })
-    let timer: NodeJS.Timeout | undefined
+    const req = requestFor(url, headers, hop)
+    let timer: unknown
     const settle = () => {
-      clearTimeout(timer)
+      timers.clearTimeout(timer)
       signal.removeEventListener('abort', onAbort)
     }
     const fail = (e: Error) => {
@@ -98,17 +143,17 @@ function send(url: URL, headers: Record<string, string>, signal: AbortSignal, co
     }
     const onAbort = () => fail(abortError(signal))
     const giveUpIn = (ms: number, message: string) => {
-      clearTimeout(timer)
-      timer = setTimeout(() => fail(new Error(message)), ms)
+      timers.clearTimeout(timer)
+      timer = timers.setTimeout(() => fail(new Error(message)), ms)
     }
     signal.addEventListener('abort', onAbort, { once: true })
-    giveUpIn(connect, `Could not connect to ${url.host} within ${seconds(connect)}.`)
     req.on('socket', (socket) => {
       const connected = () => giveUpIn(stall, `${url.host} did not answer within ${seconds(stall)}.`)
       // A kept-alive socket is connected already; a new one connects (and for https finishes its
-      // TLS handshake) first, as undici's connect timeout counts both.
-      if (socket.connecting) socket.once(url.protocol === 'https:' ? 'secureConnect' : 'connect', connected)
-      else connected()
+      // TLS handshake) first, as undici's connect timeout counts both, from when it was opened.
+      if (!socket.connecting) return connected()
+      giveUpIn(connectMs, `Could not connect to ${url.host} within ${seconds(connectMs)}.`)
+      socket.once(url.protocol === 'https:' ? 'secureConnect' : 'connect', connected)
     })
     req.on('response', (res) => {
       settle()
@@ -125,7 +170,7 @@ function send(url: URL, headers: Record<string, string>, signal: AbortSignal, co
   })
 }
 
-function toResponse(res: IncomingMessage, url: URL, signal: AbortSignal, stall: number): Response {
+function toResponse(res: IncomingMessage, url: URL, hop: Hop): Response {
   const status = res.statusCode ?? 0
   if (status < 200 || status > 599) {
     res.destroy()
@@ -149,23 +194,24 @@ function toResponse(res: IncomingMessage, url: URL, signal: AbortSignal, stall: 
   }
   let body: ReadableStream<Uint8Array> | null = null
   if (NULL_BODY_STATUSES.has(status)) res.destroy()
-  else body = bodyStream(res, url, signal, stall)
+  else body = bodyStream(res, url, hop)
   return new Response(body, { status, statusText: res.statusMessage ?? '', headers })
 }
 
 /** The response body as a web stream with real backpressure: the socket is paused once
  *  BODY_HIGH_WATER_MARK bytes wait for the reader and resumed when it asks for more. */
-function bodyStream(res: IncomingMessage, url: URL, signal: AbortSignal, stall: number): ReadableStream<Uint8Array> {
-  let timer: NodeJS.Timeout | undefined
+function bodyStream(res: IncomingMessage, url: URL, hop: Hop): ReadableStream<Uint8Array> {
+  const { signal, timers, stall } = hop
+  let timer: unknown
   let over = false
   const waitForData = () => {
-    clearTimeout(timer)
-    timer = setTimeout(() => res.destroy(new Error(`The download stalled: ${url.host} sent nothing for ${seconds(stall)}.`)), stall)
+    timers.clearTimeout(timer)
+    timer = timers.setTimeout(() => res.destroy(new Error(`The download stalled: ${url.host} sent nothing for ${seconds(stall)}.`)), stall)
   }
   const onAbort = () => res.destroy(abortError(signal))
   const end = () => {
     over = true
-    clearTimeout(timer)
+    timers.clearTimeout(timer)
     signal.removeEventListener('abort', onAbort)
   }
   const body: ReadableStream<Uint8Array> = new ReadableStream<Uint8Array>(
@@ -181,7 +227,7 @@ function bodyStream(res: IncomingMessage, url: URL, signal: AbortSignal, stall: 
           // A reader that is behind (the file write) is not a stall, as undici's paused parser did
           // not count one either. A body nobody reads (run() refused the reply before streaming
           // it) keeps the timer, so its connection still closes after the stall time.
-          if (body.locked) clearTimeout(timer)
+          if (body.locked) timers.clearTimeout(timer)
           else waitForData()
         })
         res.on('end', () => {

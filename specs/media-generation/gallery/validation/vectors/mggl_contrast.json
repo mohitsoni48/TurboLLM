@@ -1,0 +1,90 @@
+{
+  "function": "mggl_contrast",
+  "description": "The tile menu button's icon against the caption strip behind it: relative-luminance contrast of at least 3 to 1. Proves MGGL-C-065.4 (MGGL-C-111).",
+  "cases": [
+    {
+      "id": "ct-001",
+      "note": "black on white",
+      "input": {
+        "icon": "#000000",
+        "behind": "#ffffff"
+      },
+      "expect": {
+        "ratio": 21.0,
+        "passes": true
+      }
+    },
+    {
+      "id": "ct-002",
+      "note": "a light-theme muted icon on a white panel",
+      "input": {
+        "icon": "#767676",
+        "behind": "#ffffff"
+      },
+      "expect": {
+        "ratio": 4.54,
+        "passes": true
+      }
+    },
+    {
+      "id": "ct-003",
+      "note": "a pale icon on white fails",
+      "input": {
+        "icon": "#aaaaaa",
+        "behind": "#ffffff"
+      },
+      "expect": {
+        "ratio": 2.32,
+        "passes": false
+      }
+    },
+    {
+      "id": "ct-004",
+      "note": "a dark-theme icon on a dark panel",
+      "input": {
+        "icon": "#a1a1aa",
+        "behind": "#18181b"
+      },
+      "expect": {
+        "ratio": 6.91,
+        "passes": true
+      }
+    },
+    {
+      "id": "ct-005",
+      "note": "the old overlay: a white icon over an all-white picture",
+      "input": {
+        "icon": "#ffffff",
+        "behind": "#ffffff"
+      },
+      "expect": {
+        "ratio": 1.0,
+        "passes": false
+      }
+    },
+    {
+      "id": "ct-006",
+      "note": "boundary: just under 3 to 1 fails",
+      "input": {
+        "icon": "#969696",
+        "behind": "#ffffff"
+      },
+      "expect": {
+        "ratio": 2.96,
+        "passes": false
+      }
+    },
+    {
+      "id": "ct-007",
+      "note": "boundary: just over 3 to 1 passes",
+      "input": {
+        "icon": "#949494",
+        "behind": "#ffffff"
+      },
+      "expect": {
+        "ratio": 3.03,
+        "passes": true
+      }
+    }
+  ]
+}

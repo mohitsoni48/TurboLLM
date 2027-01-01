@@ -1,0 +1,214 @@
+{
+ "function": "dlsf_progress_pacing",
+ "description": "Pacing of a media model set's progress events per mode: at most one per value:dlsf.media.progress_interval_ms while a file is part-way, the held change sent when the interval is up, a change with no file part-way sent at once. Proves DLSF-C-012 (DLSF-C-104 clock).",
+ "cases": [
+  {
+   "id": "pp-001",
+   "note": "the first change is sent at once",
+   "input": {
+    "changes": [
+     {
+      "at": 0,
+      "part_way": true
+     }
+    ]
+   },
+   "expect": {
+    "sent": [
+     {
+      "at": 0,
+      "carries": 0
+     }
+    ]
+   }
+  },
+  {
+   "id": "pp-002",
+   "note": "DLSF-C-012.1 ten changes within one interval while part-way produce one event in it, DLSF-C-012.2 the last held change is sent when the interval is up",
+   "input": {
+    "changes": [
+     {
+      "at": 0,
+      "part_way": true
+     },
+     {
+      "at": 100,
+      "part_way": true
+     },
+     {
+      "at": 200,
+      "part_way": true
+     },
+     {
+      "at": 300,
+      "part_way": true
+     },
+     {
+      "at": 400,
+      "part_way": true
+     },
+     {
+      "at": 500,
+      "part_way": true
+     },
+     {
+      "at": 600,
+      "part_way": true
+     },
+     {
+      "at": 700,
+      "part_way": true
+     },
+     {
+      "at": 800,
+      "part_way": true
+     },
+     {
+      "at": 900,
+      "part_way": true
+     }
+    ]
+   },
+   "expect": {
+    "sent": [
+     {
+      "at": 0,
+      "carries": 0
+     },
+     {
+      "at": 1000,
+      "carries": 9
+     }
+    ]
+   }
+  },
+  {
+   "id": "pp-003",
+   "note": "DLSF-C-012.3 a file ending done while no other file is part-way is sent at once",
+   "input": {
+    "changes": [
+     {
+      "at": 0,
+      "part_way": true
+     },
+     {
+      "at": 300,
+      "part_way": true
+     },
+     {
+      "at": 500,
+      "part_way": false
+     }
+    ]
+   },
+   "expect": {
+    "sent": [
+     {
+      "at": 0,
+      "carries": 0
+     },
+     {
+      "at": 500,
+      "carries": 2
+     }
+    ]
+   }
+  },
+  {
+   "id": "pp-004",
+   "note": "boundary: a change exactly one interval after the last event is sent at once",
+   "input": {
+    "changes": [
+     {
+      "at": 0,
+      "part_way": true
+     },
+     {
+      "at": 1000,
+      "part_way": true
+     }
+    ]
+   },
+   "expect": {
+    "sent": [
+     {
+      "at": 0,
+      "carries": 0
+     },
+     {
+      "at": 1000,
+      "carries": 1
+     }
+    ]
+   }
+  },
+  {
+   "id": "pp-005",
+   "note": "a change held back, then another later in the same interval: one event at the end of the interval carries the latest",
+   "input": {
+    "changes": [
+     {
+      "at": 0,
+      "part_way": true
+     },
+     {
+      "at": 200,
+      "part_way": true
+     },
+     {
+      "at": 900,
+      "part_way": true
+     },
+     {
+      "at": 1500,
+      "part_way": true
+     }
+    ]
+   },
+   "expect": {
+    "sent": [
+     {
+      "at": 0,
+      "carries": 0
+     },
+     {
+      "at": 1000,
+      "carries": 2
+     },
+     {
+      "at": 2000,
+      "carries": 3
+     }
+    ]
+   }
+  },
+  {
+   "id": "pp-006",
+   "note": "a paused file (none part-way) is sent at once inside the interval",
+   "input": {
+    "changes": [
+     {
+      "at": 0,
+      "part_way": true
+     },
+     {
+      "at": 100,
+      "part_way": false
+     }
+    ]
+   },
+   "expect": {
+    "sent": [
+     {
+      "at": 0,
+      "carries": 0
+     },
+     {
+      "at": 100,
+      "carries": 1
+     }
+    ]
+   }
+  }
+ ]
+}

@@ -1,0 +1,21 @@
+{
+  "function": "mgen_failure_reason",
+  "description": "Each failure category maps to one reason string of the Strings table, and backend detail is cut to value:mgen.failure.detail_max_chars. Proves MGEN-C-014.1, MGEN-C-014.2 (MGEN-C-014, MGEN-C-102).",
+  "cases": [
+    {"id": "fr-001", "note": "not_configured", "input": {"category": "not_configured"}, "expect": {"reason_key": "mgen.error.not_configured", "detail_chars": null}},
+    {"id": "fr-002", "note": "backend_start_failed", "input": {"category": "backend_start_failed"}, "expect": {"reason_key": "mgen.error.backend_start_failed", "detail_chars": null}},
+    {"id": "fr-003", "note": "backend_unreachable", "input": {"category": "backend_unreachable"}, "expect": {"reason_key": "mgen.error.backend_unreachable", "detail_chars": null}},
+    {"id": "fr-004", "note": "MGEN-C-014.1 backend_failed keeps a short message whole", "input": {"category": "backend_failed", "detail": "Error while deserializing header: MetadataIncompleteBuffer"}, "expect": {"reason_key": "mgen.error.backend_failed", "detail_chars": 58}},
+    {"id": "fr-005", "note": "MGEN-C-014.2 detail at the cap", "input": {"category": "backend_failed", "detail": {"repeat": "x", "times": 500}}, "expect": {"reason_key": "mgen.error.backend_failed", "detail_chars": 500}},
+    {"id": "fr-006", "note": "MGEN-C-014.2 detail over the cap is cut", "input": {"category": "backend_failed", "detail": {"repeat": "x", "times": 4000}}, "expect": {"reason_key": "mgen.error.backend_failed", "detail_chars": 500}},
+    {"id": "fr-007", "note": "forward_not_configured uses the setup string", "input": {"category": "forward_not_configured"}, "expect": {"reason_key": "mgen.setup.forward_not_configured", "detail_chars": null}},
+    {"id": "fr-008", "note": "forward_unreachable", "input": {"category": "forward_unreachable"}, "expect": {"reason_key": "mgen.error.forward_unreachable", "detail_chars": null}},
+    {"id": "fr-009", "note": "forward_forbidden", "input": {"category": "forward_forbidden"}, "expect": {"reason_key": "mgen.error.forward_forbidden", "detail_chars": null}},
+    {"id": "fr-010", "note": "queue_full", "input": {"category": "queue_full"}, "expect": {"reason_key": "mgen.error.queue_full", "detail_chars": null}},
+    {"id": "fr-011", "note": "invalid_input uses field_invalid", "input": {"category": "invalid_input"}, "expect": {"reason_key": "mgen.error.field_invalid", "detail_chars": null}},
+    {"id": "fr-012", "note": "output_unsupported", "input": {"category": "output_unsupported"}, "expect": {"reason_key": "mgen.error.output_unsupported", "detail_chars": null}},
+    {"id": "fr-013", "note": "output_too_large", "input": {"category": "output_too_large"}, "expect": {"reason_key": "mgen.error.output_too_large", "detail_chars": null}},
+    {"id": "fr-014", "note": "permission_denied", "input": {"category": "permission_denied"}, "expect": {"reason_key": "mgen.error.permission_denied", "detail_chars": null}},
+    {"id": "fr-015", "note": "backend detail on another category is not kept", "input": {"category": "backend_unreachable", "detail": "connect ECONNREFUSED"}, "expect": {"reason_key": "mgen.error.backend_unreachable", "detail_chars": null}}
+  ]
+}

@@ -8,13 +8,15 @@ import { useRoutinesWithLatestRun } from '../lib/routine-queries'
 import { useSettings } from '../lib/queries'
 import { track } from '../lib/api'
 import { rememberWorkspacePath, resolveNavTarget } from '../lib/workspace-nav'
-import { StateChip } from './StateChip'
+import { StateChip, useEngineStateLabel } from './StateChip'
 import { BoltMark } from './Logo'
 import { HardwareBar } from './HardwareBar'
 import { RemoteChip } from './RemoteChip'
 import { EngineProvisionBanner } from './EngineProvisionBanner'
 import { EngineLoadErrorBanner } from './EngineLoadErrorBanner'
 import { AppUpdateRailSlot } from './AppUpdateControl'
+import { MediaStatusChip } from '../media/MediaStatusChip'
+import { ReloadNotice } from '../media/ReloadNotice'
 import {
   Tooltip,
   TooltipContent,
@@ -109,6 +111,10 @@ export function Shell({
             padding here, on the shared ancestor of every banner and screen header, beats
             chasing the inset onto each header/banner separately as new ones get added. */}
         <div style={{ paddingTop: 'var(--tllm-safe-top)' }}>
+          {/* The media generation status chip (MGEN-C-080): the header row of every shell screen. */}
+          {!onOnboarding && <MediaStatusChip />}
+          {/* The reload-failed notice (MGEN-C-036.7): beside the chip, on every shell screen. */}
+          {!onOnboarding && <ReloadNotice />}
           <EngineProvisionBanner status={status} />
           <EngineLoadErrorBanner status={status} />
         </div>
@@ -141,6 +147,7 @@ function NavRail({
   const { pathname } = useLocation()
   const navigate = useNavigate()
   const engineState = status?.engine.state ?? 'stopped'
+  const stateLabel = useEngineStateLabel()
   const activeDownloads = status?.downloads.active ?? 0
 
   // Record the current /workspace/* sub-route (Chat conversation, Code session, or Routines) so
@@ -203,7 +210,7 @@ function NavRail({
       const editable = (document.activeElement as HTMLElement | null)?.isContentEditable
       if (tag === 'INPUT' || tag === 'TEXTAREA' || editable) return
       e.preventDefault()
-      navigate(resolveNavTarget(NAV[idx].to))
+      void navigate(resolveNavTarget(NAV[idx].to))
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
@@ -316,8 +323,9 @@ function NavRail({
           <TooltipTrigger asChild>
             <button
               type="button"
-              onClick={() => { track('engines', 'open_engines_from_nav_chip'); navigate('/engines') }}
-              aria-label={`Engine: ${engineState} — open Engines`}
+              onClick={() => { track('engines', 'open_engines_from_nav_chip'); void navigate('/engines') }}
+              data-testid="shell.engine_state"
+              aria-label={`Engine: ${stateLabel(engineState)} — open Engines`}
               className="flex items-center justify-center rounded-full transition-colors xl:justify-start"
             >
               {/* Collapsed rail: dot only */}

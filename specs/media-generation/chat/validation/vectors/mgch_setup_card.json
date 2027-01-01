@@ -1,0 +1,202 @@
+{
+  "function": "mgch_setup_card",
+  "description": "Setup card triggers and text. Proves MGCH-C-040.1, MGCH-C-040.5, MGCH-C-041.1, MGCH-C-041.2, MGCH-C-041.3, MGCH-A-001.1, MGCH-A-001.3 (MGCH-C-105).",
+  "cases": [
+    {
+      "id": "sc-001",
+      "note": "MGCH-C-040.1",
+      "input": {
+        "category": "not_configured"
+      },
+      "expect": {
+        "setup_card": true,
+        "message": "mgen.setup.not_configured",
+        "action": "mgen.setup.open_settings",
+        "retry": true
+      }
+    },
+    {
+      "id": "sc-002",
+      "note": "MGCH-A-001.1",
+      "input": {
+        "category": "forward_not_configured"
+      },
+      "expect": {
+        "setup_card": true,
+        "message": "mgen.setup.forward_not_configured",
+        "action": "mgen.setup.open_link_settings",
+        "retry": true
+      }
+    },
+    {
+      "id": "sc-003",
+      "note": "MGCH-C-040.5",
+      "input": {
+        "category": "backend_unreachable"
+      },
+      "expect": {
+        "setup_card": true,
+        "message": "mgen.error.backend_unreachable",
+        "action": null,
+        "retry": true
+      }
+    },
+    {
+      "id": "sc-004",
+      "note": "start failed",
+      "input": {
+        "category": "backend_start_failed"
+      },
+      "expect": {
+        "setup_card": true,
+        "message": "mgen.error.backend_start_failed",
+        "action": null,
+        "retry": true
+      }
+    },
+    {
+      "id": "sc-005",
+      "note": "forward unreachable",
+      "input": {
+        "category": "forward_unreachable"
+      },
+      "expect": {
+        "setup_card": true,
+        "message": "mgen.error.forward_unreachable",
+        "action": null,
+        "retry": true
+      }
+    },
+    {
+      "id": "sc-006",
+      "note": "forward forbidden",
+      "input": {
+        "category": "forward_forbidden"
+      },
+      "expect": {
+        "setup_card": true,
+        "message": "mgen.error.forward_forbidden",
+        "action": null,
+        "retry": true
+      }
+    },
+    {
+      "id": "sc-007",
+      "note": "negative: backend_failed is a failed card",
+      "input": {
+        "category": "backend_failed"
+      },
+      "expect": {
+        "setup_card": false
+      }
+    },
+    {
+      "id": "sc-008",
+      "note": "negative: queue_full is a failed tool call",
+      "input": {
+        "category": "queue_full"
+      },
+      "expect": {
+        "setup_card": false
+      }
+    },
+    {
+      "id": "sc-009",
+      "note": "MGCH-C-041.1",
+      "input": {
+        "availability": "not_configured"
+      },
+      "expect": {
+        "setup_card": true,
+        "generate_enabled": false,
+        "message": "mgen.setup.not_configured",
+        "action": "mgen.setup.open_settings"
+      }
+    },
+    {
+      "id": "sc-010",
+      "note": "MGCH-C-041.2",
+      "input": {
+        "availability": "stopped_startable"
+      },
+      "expect": {
+        "setup_card": false,
+        "generate_enabled": true
+      }
+    },
+    {
+      "id": "sc-011",
+      "note": "MGCH-C-041.3",
+      "input": {
+        "availability": "ready"
+      },
+      "expect": {
+        "setup_card": false,
+        "generate_enabled": true
+      }
+    },
+    {
+      "id": "sc-012",
+      "note": "starting",
+      "input": {
+        "availability": "starting"
+      },
+      "expect": {
+        "setup_card": false,
+        "generate_enabled": true
+      }
+    },
+    {
+      "id": "sc-013",
+      "note": "unreachable",
+      "input": {
+        "availability": "unreachable"
+      },
+      "expect": {
+        "setup_card": true,
+        "generate_enabled": false,
+        "message": "mgen.error.backend_unreachable",
+        "action": null
+      }
+    },
+    {
+      "id": "sc-014",
+      "note": "MGCH-A-001.3",
+      "input": {
+        "availability": "forward_unreachable"
+      },
+      "expect": {
+        "setup_card": true,
+        "generate_enabled": false,
+        "message": "mgen.error.forward_unreachable",
+        "action": null
+      }
+    },
+    {
+      "id": "sc-015",
+      "note": "panel on the phone without a link",
+      "input": {
+        "availability": "forward_not_configured"
+      },
+      "expect": {
+        "setup_card": true,
+        "generate_enabled": false,
+        "message": "mgen.setup.forward_not_configured",
+        "action": "mgen.setup.open_link_settings"
+      }
+    },
+    {
+      "id": "sc-016",
+      "note": "panel with a forbidden link",
+      "input": {
+        "availability": "forward_forbidden"
+      },
+      "expect": {
+        "setup_card": true,
+        "generate_enabled": false,
+        "message": "mgen.error.forward_forbidden",
+        "action": null
+      }
+    }
+  ]
+}

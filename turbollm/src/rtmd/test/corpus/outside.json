@@ -1,0 +1,957 @@
+{
+ "corpus": "outside",
+ "cases": [
+  {
+   "id": "out-import",
+   "group": "import",
+   "criteria": [
+    "RTMD-C-001.6"
+   ],
+   "route": "POST /api/v1/conversations/import",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "POST",
+    "path": "/api/v1/conversations/import",
+    "headers": {},
+    "body": "{\n  \"turbollm_version\": \"test\",\n  \"exported_at\": \"2026-12-23T16:40:51.351Z\",\n  \"format\": \"export\",\n  \"chat_id\": \"e93b8a78-40ac-4e46-a46d-269791e8b1b6\",\n  \"title\": \"rtmd chat\",\n  \"model\": \"\",\n  \"persona\": \"default\",\n  \"messages\": [\n    {\n      \"role\": \"user\",\n      \"content\": \"Hello there\",\n      \"ts\": \"2026-12-23T16:40:51.331Z\"\n    },\n    {\n      \"role\": \"assistant\",\n      \"content\": \"One two three four five six.\",\n      \"ts\": \"2026-12-23T16:40:51.332Z\"\n    }\n  ],\n  \"settings_snapshot\": {\n    \"keepN\": 1,\n    \"autoSwap\": true,\n    \"tavilyConfigured\": false\n  },\n  \"files_included\": false\n}"
+   },
+   "answer": {
+    "status": 201,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "id": "063bb06a-7c62-44ea-be46-83e19125ae29",
+     "skipped": 0
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:51240",
+    "<share-host>": "192.168.1.33",
+    "<port>": "51240"
+   }
+  },
+  {
+   "id": "out-import-not-export",
+   "group": "import",
+   "criteria": [
+    "RTMD-C-001.6"
+   ],
+   "route": "POST /api/v1/conversations/import",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "POST",
+    "path": "/api/v1/conversations/import",
+    "headers": {},
+    "body": "{\"hello\":\"world\"}"
+   },
+   "answer": {
+    "status": 400,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "error": {
+      "code": "invalid_file",
+      "message": "Unrecognised format. Expected a .turbollm-chat.json file or an OpenAI-format JSON (array or object with \"messages\" array)."
+     }
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:51240",
+    "<share-host>": "192.168.1.33",
+    "<port>": "51240"
+   }
+  },
+  {
+   "id": "out-import-malformed",
+   "group": "import",
+   "criteria": [
+    "RTMD-C-001.6"
+   ],
+   "route": "POST /api/v1/conversations/import",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "POST",
+    "path": "/api/v1/conversations/import",
+    "headers": {},
+    "body": "{\"content\":"
+   },
+   "answer": {
+    "status": 400,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "error": {
+      "code": "invalid_file",
+      "message": "Body must be valid JSON."
+     }
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:51240",
+    "<share-host>": "192.168.1.33",
+    "<port>": "51240"
+   }
+  },
+  {
+   "id": "out-folder-files",
+   "group": "folder files",
+   "criteria": [
+    "RTMD-C-001.6"
+   ],
+   "route": "GET /api/v1/folders/:id/files",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "GET",
+    "path": "/api/v1/folders/a7391e26-01f6-4bee-a8b6-070ecddfd361/files",
+    "headers": {},
+    "body": null
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "files": [],
+     "totalBytes": 0,
+     "limits": {
+      "maxFiles": 50,
+      "maxFolderBytes": 209715200,
+      "maxBytesByKind": {
+       "text": 10485760,
+       "image": 20971520,
+       "pdf": 10485760
+      },
+      "acceptedExts": [
+       "txt",
+       "md",
+       "markdown",
+       "csv",
+       "tsv",
+       "json",
+       "jsonl",
+       "yaml",
+       "yml",
+       "toml",
+       "ini",
+       "log",
+       "xml",
+       "html",
+       "css",
+       "js",
+       "jsx",
+       "mjs",
+       "ts",
+       "tsx",
+       "py",
+       "go",
+       "rs",
+       "java",
+       "kt",
+       "c",
+       "h",
+       "cpp",
+       "hpp",
+       "cs",
+       "rb",
+       "php",
+       "sh",
+       "ps1",
+       "sql",
+       "swift",
+       "lua",
+       "r",
+       "png",
+       "jpg",
+       "jpeg",
+       "gif",
+       "webp",
+       "bmp",
+       "avif",
+       "pdf"
+      ]
+     }
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:51240",
+    "<share-host>": "192.168.1.33",
+    "<port>": "51240"
+   }
+  },
+  {
+   "id": "out-folder-files-404",
+   "group": "folder files",
+   "criteria": [
+    "RTMD-C-001.6"
+   ],
+   "route": "GET /api/v1/folders/:id/files",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "GET",
+    "path": "/api/v1/folders/rtmd-unknown-folder/files",
+    "headers": {},
+    "body": null
+   },
+   "answer": {
+    "status": 404,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "error": {
+      "code": "not_found",
+      "message": "Folder not found."
+     }
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:51240",
+    "<share-host>": "192.168.1.33",
+    "<port>": "51240"
+   }
+  },
+  {
+   "id": "out-folder-file-delete-404",
+   "group": "folder files",
+   "criteria": [
+    "RTMD-C-001.6"
+   ],
+   "route": "DELETE /api/v1/folders/:id/files/:fileId",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "DELETE",
+    "path": "/api/v1/folders/ffa440ec-5d40-4e13-a0f8-116c95b197ce/files/rtmd-unknown-file",
+    "headers": {},
+    "body": null
+   },
+   "answer": {
+    "status": 404,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "error": {
+      "code": "not_found",
+      "message": "File not found."
+     }
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:51240",
+    "<share-host>": "192.168.1.33",
+    "<port>": "51240"
+   }
+  },
+  {
+   "id": "out-folder-file-content-404",
+   "group": "folder files",
+   "criteria": [
+    "RTMD-C-001.6"
+   ],
+   "route": "GET /api/v1/folders/:id/files/:fileId/content",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "GET",
+    "path": "/api/v1/folders/2c89d287-02d6-4192-b4a7-6a1c42c90b51/files/rtmd-unknown-file/content",
+    "headers": {},
+    "body": null
+   },
+   "answer": {
+    "status": 404,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "error": {
+      "code": "not_found",
+      "message": "File not found."
+     }
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:51240",
+    "<share-host>": "192.168.1.33",
+    "<port>": "51240"
+   }
+  },
+  {
+   "id": "out-folder-delete-preview",
+   "group": "folder files",
+   "criteria": [
+    "RTMD-C-001.6"
+   ],
+   "route": "GET /api/v1/folders/:id/delete-preview",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "GET",
+    "path": "/api/v1/folders/b24f80d6-e9cb-42d9-b049-734c21486873/delete-preview",
+    "headers": {},
+    "body": null
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "chats": 0,
+     "files": 0
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:51240",
+    "<share-host>": "192.168.1.33",
+    "<port>": "51240"
+   }
+  },
+  {
+   "id": "out-agents-list",
+   "group": "chat agents",
+   "criteria": [
+    "RTMD-C-001.6"
+   ],
+   "route": "GET /api/v1/chat-agents",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "GET",
+    "path": "/api/v1/chat-agents",
+    "headers": {},
+    "body": null
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": [
+     {
+      "id": "rtmd-mcp-agent",
+      "name": "rtmd MCP agent",
+      "description": "",
+      "systemPrompt": "",
+      "skillIds": [],
+      "tools": [
+       "mcp__rtmd__lookup"
+      ]
+     },
+     {
+      "id": "rtmd-plain-agent",
+      "name": "rtmd plain agent",
+      "description": "",
+      "systemPrompt": "",
+      "skillIds": [],
+      "tools": [
+       "fetch_url"
+      ]
+     }
+    ]
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:51240",
+    "<share-host>": "192.168.1.33",
+    "<port>": "51240"
+   }
+  },
+  {
+   "id": "out-agent-create",
+   "group": "chat agents",
+   "criteria": [
+    "RTMD-C-001.6"
+   ],
+   "route": "POST /api/v1/chat-agents",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "POST",
+    "path": "/api/v1/chat-agents",
+    "headers": {},
+    "body": "{\"name\":\"Helper\",\"description\":\"\",\"systemPrompt\":\"\",\"skillIds\":[],\"tools\":[]}"
+   },
+   "answer": {
+    "status": 201,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "id": "8b58bcb3-f8ac-460f-8500-93ce54e4e167",
+     "name": "Helper",
+     "description": "",
+     "systemPrompt": "",
+     "skillIds": [],
+     "tools": []
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:51240",
+    "<share-host>": "192.168.1.33",
+    "<port>": "51240"
+   }
+  },
+  {
+   "id": "out-agent-create-no-name",
+   "group": "chat agents",
+   "criteria": [
+    "RTMD-C-001.6"
+   ],
+   "route": "POST /api/v1/chat-agents",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "POST",
+    "path": "/api/v1/chat-agents",
+    "headers": {},
+    "body": "{\"tools\":[]}"
+   },
+   "answer": {
+    "status": 400,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "error": {
+      "code": "invalid_config_value",
+      "message": "name is required."
+     }
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:51240",
+    "<share-host>": "192.168.1.33",
+    "<port>": "51240"
+   }
+  },
+  {
+   "id": "out-agent-create-mcp-open-lan",
+   "group": "chat agents",
+   "criteria": [
+    "RTMD-C-001.6"
+   ],
+   "route": "POST /api/v1/chat-agents",
+   "caller": {
+    "from": "lan",
+    "open": true
+   },
+   "request": {
+    "method": "POST",
+    "path": "/api/v1/chat-agents",
+    "headers": {},
+    "body": "{\"name\":\"MCP\",\"tools\":[\"mcp__rtmd__lookup\"]}"
+   },
+   "answer": {
+    "status": 403,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "error": {
+      "code": "api_key_required",
+      "message": "An agent that uses an MCP server tool can only be created or changed with a valid API key from a non-host device."
+     }
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:51240",
+    "<share-host>": "192.168.1.33",
+    "<port>": "51240"
+   }
+  },
+  {
+   "id": "out-agent-create-malformed",
+   "group": "chat agents",
+   "criteria": [
+    "RTMD-C-001.6",
+    "RTMD-C-011.7"
+   ],
+   "route": "POST /api/v1/chat-agents",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "POST",
+    "path": "/api/v1/chat-agents",
+    "headers": {},
+    "body": "{\"content\":"
+   },
+   "answer": {
+    "status": 400,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "error": {
+      "code": "invalid_config_value",
+      "message": "name is required."
+     }
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:51240",
+    "<share-host>": "192.168.1.33",
+    "<port>": "51240"
+   }
+  },
+  {
+   "id": "out-agent-update-404",
+   "group": "chat agents",
+   "criteria": [
+    "RTMD-C-001.6"
+   ],
+   "route": "PUT /api/v1/chat-agents/:id",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "PUT",
+    "path": "/api/v1/chat-agents/rtmd-unknown-agent",
+    "headers": {},
+    "body": "{\"name\":\"x\"}"
+   },
+   "answer": {
+    "status": 404,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "error": {
+      "code": "not_found",
+      "message": "Agent not found."
+     }
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:51240",
+    "<share-host>": "192.168.1.33",
+    "<port>": "51240"
+   }
+  },
+  {
+   "id": "out-agent-update-malformed",
+   "group": "chat agents",
+   "criteria": [
+    "RTMD-C-001.6",
+    "RTMD-C-011.7"
+   ],
+   "route": "PUT /api/v1/chat-agents/:id",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "PUT",
+    "path": "/api/v1/chat-agents/rtmd-plain-agent",
+    "headers": {},
+    "body": "{\"content\":"
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "id": "rtmd-plain-agent",
+     "name": "rtmd plain agent",
+     "description": "",
+     "systemPrompt": "",
+     "skillIds": [],
+     "tools": [
+      "fetch_url"
+     ]
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:51240",
+    "<share-host>": "192.168.1.33",
+    "<port>": "51240"
+   }
+  },
+  {
+   "id": "out-agent-delete-404",
+   "group": "chat agents",
+   "criteria": [
+    "RTMD-C-001.6"
+   ],
+   "route": "DELETE /api/v1/chat-agents/:id",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "DELETE",
+    "path": "/api/v1/chat-agents/rtmd-unknown-agent",
+    "headers": {},
+    "body": null
+   },
+   "answer": {
+    "status": 404,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "error": {
+      "code": "not_found",
+      "message": "Agent not found."
+     }
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:51240",
+    "<share-host>": "192.168.1.33",
+    "<port>": "51240"
+   }
+  },
+  {
+   "id": "out-builtin-overrides",
+   "group": "chat agents",
+   "criteria": [
+    "RTMD-C-001.6"
+   ],
+   "route": "GET /api/v1/chat-agents/builtin-overrides",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "GET",
+    "path": "/api/v1/chat-agents/builtin-overrides",
+    "headers": {},
+    "body": null
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {}
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:51240",
+    "<share-host>": "192.168.1.33",
+    "<port>": "51240"
+   }
+  },
+  {
+   "id": "out-builtin-override-malformed",
+   "group": "chat agents",
+   "criteria": [
+    "RTMD-C-001.6",
+    "RTMD-C-011.7"
+   ],
+   "route": "PUT /api/v1/chat-agents/builtin-overrides/:id",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "PUT",
+    "path": "/api/v1/chat-agents/builtin-overrides/general",
+    "headers": {},
+    "body": "{\"content\":"
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {}
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:51240",
+    "<share-host>": "192.168.1.33",
+    "<port>": "51240"
+   }
+  },
+  {
+   "id": "out-routine-create-malformed",
+   "group": "shared reader",
+   "criteria": [
+    "RTMD-C-011.7"
+   ],
+   "route": "POST /api/v1/routines",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "POST",
+    "path": "/api/v1/routines",
+    "headers": {},
+    "body": "{\"content\":"
+   },
+   "answer": {
+    "status": 400,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "error": {
+      "code": "invalid_routine",
+      "message": "flavor must be \"chat\" or \"code\"."
+     }
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:51240",
+    "<share-host>": "192.168.1.33",
+    "<port>": "51240"
+   }
+  },
+  {
+   "id": "out-settings-patch-malformed",
+   "group": "shared reader",
+   "criteria": [
+    "RTMD-C-011.7"
+   ],
+   "route": "PATCH /api/v1/settings",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "PATCH",
+    "path": "/api/v1/settings",
+    "headers": {},
+    "body": "{\"content\":"
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "idleTtlMinutes": 60,
+     "port": 6996,
+     "theme": "system",
+     "machineName": "",
+     "autoGenerateTitles": false,
+     "autoMemoryEnabled": false,
+     "openBrowserOnStart": false,
+     "autoLoadOnStart": false,
+     "showAllEngineModels": false,
+     "vramHeadroomMb": 1024,
+     "lanBind": true,
+     "requireApiKey": true,
+     "telemetryLevel": "full",
+     "modelDefaults": {
+      "ctx": 8192,
+      "ngl": 99,
+      "imageMaxTokens": 0,
+      "maxTokens": 0
+     },
+     "comfyui": {
+      "enabled": false,
+      "gatePath": "",
+      "url": "",
+      "reverseGate": false,
+      "cachePersist": false,
+      "startCommand": "",
+      "workingFolder": ""
+     },
+     "mediaGeneration": {
+      "backend": "comfyui",
+      "sharesGpu": false,
+      "linkId": null,
+      "blurNsfw": false
+     },
+     "speechToText": {
+      "model": "",
+      "language": "auto",
+      "serverPath": "",
+      "gpu": false,
+      "conversationModel": ""
+     },
+     "gateway": {
+      "autoSwap": true,
+      "keepN": 1,
+      "maxBodyMb": 128
+     },
+     "requestLog": {
+      "enabled": true,
+      "captureBodies": false,
+      "maxEntries": 500
+     },
+     "retention": {
+      "enabled": true,
+      "apiUsageRawDays": 90,
+      "routineRunsKept": 200
+     },
+     "hfTokenSet": false,
+     "ghTokenSet": false,
+     "tavilyKeySet": false,
+     "search": {
+      "provider": "tavily",
+      "tavilyKeySet": false,
+      "kagiKeySet": false,
+      "keenableKeySet": false,
+      "searxngUrl": ""
+     },
+     "mcp": {
+      "servers": []
+     },
+     "build": {
+      "toolchainDirs": []
+     },
+     "code": {
+      "agentsMdProjectCandidates": [
+       "AGENTS.md",
+       "agents.md",
+       "CLAUDE.md"
+      ],
+      "agentsMdGlobalCandidates": [
+       "agents.md",
+       "AGENTS.md",
+       "CLAUDE.md"
+      ],
+      "defaultAgent": "turbollm",
+      "defaultShell": "auto"
+     },
+     "cloudDeploy": {
+      "runpodTemplateId": ""
+     },
+     "experimental": {
+      "memory": false,
+      "cloudDeploy": false,
+      "routines": true,
+      "turboLink": false,
+      "remoteAccess": false,
+      "sandbox": false
+     },
+     "toolPolicies": {},
+     "autoAllowAll": false,
+     "pdfReading": false,
+     "defaultSkillIds": [],
+     "chatApprovalWaitMinutes": 30,
+     "remoteAccess": {
+      "enabled": false,
+      "provider": "cloudflare-quick",
+      "ingressPort": 6997,
+      "cloudflare": {
+       "hasTunnelToken": false,
+       "hostname": "",
+       "accessTeamDomain": "",
+       "accessAud": "",
+       "requireAccess": false
+      },
+      "ngrok": {
+       "hasAuthtoken": false,
+       "domain": ""
+      },
+      "tailscale": {
+       "port": 443
+      },
+      "custom": {
+       "publicUrl": ""
+      },
+      "tokenGrant": {
+       "capabilities": [
+        "models:use"
+       ]
+      },
+      "lastUrl": ""
+     },
+     "downloadConcurrency": 2,
+     "engineLoadStallSeconds": 120
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:51240",
+    "<share-host>": "192.168.1.33",
+    "<port>": "51240"
+   }
+  },
+  {
+   "id": "out-onboarding-malformed",
+   "group": "shared reader",
+   "criteria": [
+    "RTMD-C-011.7"
+   ],
+   "route": "PUT /api/v1/onboarding",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "PUT",
+    "path": "/api/v1/onboarding",
+    "headers": {},
+    "body": "{\"content\":"
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "status": "pending",
+     "profile": null,
+     "completedAt": null,
+     "schemaVersion": 1,
+     "everLoadedModel": false
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:51243",
+    "<share-host>": "192.168.1.33",
+    "<port>": "51243"
+   }
+  }
+ ]
+}

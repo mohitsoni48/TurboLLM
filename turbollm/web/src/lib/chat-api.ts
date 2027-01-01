@@ -221,7 +221,7 @@ export async function* sendMessage(
 
 /** Typed chat events off a turn's SSE body, each with its seq (the frame's `id:`) when it has one — unnamed or
  *  malformed (non-JSON) messages skipped. */
-async function* chatSseEvents(body: ReadableStream<Uint8Array>): AsyncGenerator<ChatFrame> {
+export async function* chatSseEvents(body: ReadableStream<Uint8Array>): AsyncGenerator<ChatFrame> {
   for await (const msg of readSseStream(body)) {
     if (!msg.event) continue
     let data: unknown

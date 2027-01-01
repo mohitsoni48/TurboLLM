@@ -455,7 +455,9 @@ test('a turn stopped mid-reply reports the cached prompt tokens the engine strea
   }
 })
 
-test('a final-answer pass stopped mid-reply reports its own streamed prompt and cache, not the first round\'s (e2e F-D)', async () => {
+// CHEF-C-099.7 (CHEF-C-116, revision 18) sets this test's outcome: the round before the extra pass reported only prompt
+// progress, neither usage nor timings, so the stopped extra pass's prompt-progress figures are the ones kept.
+test('CHEF-C-099.7 a final-answer pass stopped mid-reply after a round with no usage and no timings keeps the extra pass\'s prompt and cache figures', async () => {
   const h = mkHarness()
   let requests = 0
   const f = fakeUpstream(async (c) => {

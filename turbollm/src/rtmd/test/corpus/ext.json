@@ -1,0 +1,1849 @@
+{
+ "corpus": "ext",
+ "cases": [
+  {
+   "id": "ex-capabilities",
+   "group": "ext chats",
+   "criteria": [
+    "RTMD-C-004.1"
+   ],
+   "route": "GET /api/ext/v1/capabilities",
+   "caller": {
+    "from": "host",
+    "key": "E1"
+   },
+   "request": {
+    "method": "GET",
+    "path": "/api/ext/v1/capabilities",
+    "headers": {},
+    "body": null
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "capabilities": {
+      "branching": true,
+      "folders": true,
+      "search": true,
+      "batch": false
+     },
+     "limits": {
+      "max_page_size": 200,
+      "max_body_bytes": 1048576,
+      "max_attachments": 4
+     }
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:51165",
+    "<share-host>": "192.168.1.33",
+    "<port>": "51165"
+   }
+  },
+  {
+   "id": "ex-chat-create",
+   "group": "ext chats",
+   "criteria": [
+    "RTMD-C-004.1"
+   ],
+   "route": "POST /api/ext/v1/chats",
+   "caller": {
+    "from": "host",
+    "key": "E1"
+   },
+   "request": {
+    "method": "POST",
+    "path": "/api/ext/v1/chats",
+    "headers": {},
+    "body": "{\"title\":\"Created\",\"owner\":\"alice\",\"metadata\":{\"ticket\":7}}"
+   },
+   "answer": {
+    "status": 201,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "id": "4a740d2e-91c5-40d1-bb3e-e84f1591674e",
+     "owner": "alice",
+     "title": "Created",
+     "model": "",
+     "system_prompt": "",
+     "sampling": {},
+     "metadata": {
+      "ticket": 7
+     },
+     "message_count": 0,
+     "last_message_at": null,
+     "version": 1,
+     "created_at": "2026-12-23T16:39:53.185Z",
+     "updated_at": "2026-12-23T16:39:53.185Z"
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:51165",
+    "<share-host>": "192.168.1.33",
+    "<port>": "51165"
+   }
+  },
+  {
+   "id": "ex-chat-create-owner-not-string",
+   "group": "ext chats",
+   "criteria": [
+    "RTMD-C-004.1"
+   ],
+   "route": "POST /api/ext/v1/chats",
+   "caller": {
+    "from": "host",
+    "key": "E1"
+   },
+   "request": {
+    "method": "POST",
+    "path": "/api/ext/v1/chats",
+    "headers": {},
+    "body": "{\"owner\":5}"
+   },
+   "answer": {
+    "status": 400,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "error": {
+      "type": "invalid_request",
+      "code": "invalid_input",
+      "message": "`owner` must be a string.",
+      "param": "owner",
+      "request_id": "req_a373c197-5d95-421d-8919-aa14ae048225",
+      "retryable": false
+     }
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:51165",
+    "<share-host>": "192.168.1.33",
+    "<port>": "51165"
+   }
+  },
+  {
+   "id": "ex-chat-create-malformed",
+   "group": "ext chats",
+   "criteria": [
+    "RTMD-C-011.5"
+   ],
+   "route": "POST /api/ext/v1/chats",
+   "caller": {
+    "from": "host",
+    "key": "E1"
+   },
+   "request": {
+    "method": "POST",
+    "path": "/api/ext/v1/chats",
+    "headers": {},
+    "body": "{\"content\":"
+   },
+   "answer": {
+    "status": 201,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "id": "bd8678b7-7ed0-4601-bb71-706e3e0e40bc",
+     "owner": "default",
+     "title": "New chat",
+     "model": "",
+     "system_prompt": "",
+     "sampling": {},
+     "metadata": {},
+     "message_count": 0,
+     "last_message_at": null,
+     "version": 1,
+     "created_at": "2026-12-23T16:39:53.187Z",
+     "updated_at": "2026-12-23T16:39:53.187Z"
+    }
+   },
+   "changedBy": [
+    "RTMD-C-011"
+   ],
+   "malformed": "ext",
+   "environment": {
+    "<origin>": "http://127.0.0.1:51165",
+    "<share-host>": "192.168.1.33",
+    "<port>": "51165"
+   }
+  },
+  {
+   "id": "ex-chat-list",
+   "group": "ext chats",
+   "criteria": [
+    "RTMD-C-004.1"
+   ],
+   "route": "GET /api/ext/v1/chats",
+   "caller": {
+    "from": "host",
+    "key": "E1"
+   },
+   "request": {
+    "method": "GET",
+    "path": "/api/ext/v1/chats",
+    "headers": {},
+    "body": null
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "data": [
+      {
+       "id": "589db35c-7aed-44d2-ae76-35722279f324",
+       "owner": "default",
+       "title": "rtmd ext chat",
+       "model": "",
+       "system_prompt": "",
+       "sampling": {},
+       "metadata": {},
+       "message_count": 0,
+       "last_message_at": null,
+       "version": 1,
+       "created_at": "2026-12-23T16:39:53.238Z",
+       "updated_at": "2026-12-23T16:39:53.238Z"
+      }
+     ],
+     "has_more": false,
+     "next_cursor": null
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:51167",
+    "<share-host>": "192.168.1.33",
+    "<port>": "51167"
+   }
+  },
+  {
+   "id": "ex-chat-list-bad-limit",
+   "group": "ext chats",
+   "criteria": [
+    "RTMD-C-004.1"
+   ],
+   "route": "GET /api/ext/v1/chats",
+   "caller": {
+    "from": "host",
+    "key": "E1"
+   },
+   "request": {
+    "method": "GET",
+    "path": "/api/ext/v1/chats?limit=many",
+    "headers": {},
+    "body": null
+   },
+   "answer": {
+    "status": 400,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "error": {
+      "type": "invalid_request",
+      "code": "invalid_input",
+      "message": "`limit` must be an integer.",
+      "param": "limit",
+      "request_id": "req_84f8a01c-fbbe-442b-9a52-38f1adce6817",
+      "retryable": false
+     }
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:51165",
+    "<share-host>": "192.168.1.33",
+    "<port>": "51165"
+   }
+  },
+  {
+   "id": "ex-chat-read",
+   "group": "ext chats",
+   "criteria": [
+    "RTMD-C-004.1"
+   ],
+   "route": "GET /api/ext/v1/chats/:id",
+   "caller": {
+    "from": "host",
+    "key": "E1"
+   },
+   "request": {
+    "method": "GET",
+    "path": "/api/ext/v1/chats/bbd5db2a-c5c8-4697-b8dd-f1d59ae74ff0",
+    "headers": {},
+    "body": null
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "id": "bbd5db2a-c5c8-4697-b8dd-f1d59ae74ff0",
+     "owner": "default",
+     "title": "rtmd ext chat",
+     "model": "",
+     "system_prompt": "",
+     "sampling": {},
+     "metadata": {},
+     "message_count": 0,
+     "last_message_at": null,
+     "version": 1,
+     "created_at": "2026-12-23T16:39:53.241Z",
+     "updated_at": "2026-12-23T16:39:53.241Z"
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:51165",
+    "<share-host>": "192.168.1.33",
+    "<port>": "51165"
+   }
+  },
+  {
+   "id": "ex-chat-read-404",
+   "group": "ext chats",
+   "criteria": [
+    "RTMD-C-004.1"
+   ],
+   "route": "GET /api/ext/v1/chats/:id",
+   "caller": {
+    "from": "host",
+    "key": "E1"
+   },
+   "request": {
+    "method": "GET",
+    "path": "/api/ext/v1/chats/rtmd-unknown-chat",
+    "headers": {},
+    "body": null
+   },
+   "answer": {
+    "status": 404,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "error": {
+      "type": "not_found",
+      "code": "not_found",
+      "message": "Not found.",
+      "request_id": "req_98980f21-9fde-44b5-b5c7-e0f6e8d4553d",
+      "retryable": false
+     }
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:51165",
+    "<share-host>": "192.168.1.33",
+    "<port>": "51165"
+   }
+  },
+  {
+   "id": "ex-chat-update",
+   "group": "ext chats",
+   "criteria": [
+    "RTMD-C-004.1"
+   ],
+   "route": "PATCH /api/ext/v1/chats/:id",
+   "caller": {
+    "from": "host",
+    "key": "E1"
+   },
+   "request": {
+    "method": "PATCH",
+    "path": "/api/ext/v1/chats/cc2ea9ea-e4b4-40e5-a814-fb34c40d1845",
+    "headers": {},
+    "body": "{\"title\":\"Updated\"}"
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "id": "cc2ea9ea-e4b4-40e5-a814-fb34c40d1845",
+     "owner": "default",
+     "title": "Updated",
+     "model": "",
+     "system_prompt": "",
+     "sampling": {},
+     "metadata": {},
+     "message_count": 0,
+     "last_message_at": null,
+     "version": 2,
+     "created_at": "2026-12-23T16:39:53.242Z",
+     "updated_at": "2026-12-23T16:39:53.243Z"
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:51165",
+    "<share-host>": "192.168.1.33",
+    "<port>": "51165"
+   }
+  },
+  {
+   "id": "ex-chat-update-owner-not-string",
+   "group": "ext chats",
+   "criteria": [
+    "RTMD-C-004.1"
+   ],
+   "route": "PATCH /api/ext/v1/chats/:id",
+   "caller": {
+    "from": "host",
+    "key": "E1"
+   },
+   "request": {
+    "method": "PATCH",
+    "path": "/api/ext/v1/chats/2351d3fe-c824-47d5-ae40-c4d36cb1993b",
+    "headers": {},
+    "body": "{\"owner\":[]}"
+   },
+   "answer": {
+    "status": 400,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "error": {
+      "type": "invalid_request",
+      "code": "invalid_input",
+      "message": "`owner` must be a string.",
+      "param": "owner",
+      "request_id": "req_21ab07da-1f36-4f36-8889-0b78eceb34f9",
+      "retryable": false
+     }
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:51165",
+    "<share-host>": "192.168.1.33",
+    "<port>": "51165"
+   }
+  },
+  {
+   "id": "ex-chat-update-malformed",
+   "group": "ext chats",
+   "criteria": [
+    "RTMD-C-011.5"
+   ],
+   "route": "PATCH /api/ext/v1/chats/:id",
+   "caller": {
+    "from": "host",
+    "key": "E1"
+   },
+   "request": {
+    "method": "PATCH",
+    "path": "/api/ext/v1/chats/bbbeaba5-ee6c-47cb-9a38-3b7b8fd909dc",
+    "headers": {},
+    "body": "{\"content\":"
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "id": "bbbeaba5-ee6c-47cb-9a38-3b7b8fd909dc",
+     "owner": "default",
+     "title": "rtmd ext chat",
+     "model": "",
+     "system_prompt": "",
+     "sampling": {},
+     "metadata": {},
+     "message_count": 0,
+     "last_message_at": null,
+     "version": 2,
+     "created_at": "2026-12-23T16:39:53.244Z",
+     "updated_at": "2026-12-23T16:39:53.245Z"
+    }
+   },
+   "changedBy": [
+    "RTMD-C-011"
+   ],
+   "malformed": "ext",
+   "environment": {
+    "<origin>": "http://127.0.0.1:51165",
+    "<share-host>": "192.168.1.33",
+    "<port>": "51165"
+   }
+  },
+  {
+   "id": "ex-chat-delete",
+   "group": "ext chats",
+   "criteria": [
+    "RTMD-C-004.1"
+   ],
+   "route": "DELETE /api/ext/v1/chats/:id",
+   "caller": {
+    "from": "host",
+    "key": "E1"
+   },
+   "request": {
+    "method": "DELETE",
+    "path": "/api/ext/v1/chats/191b81a5-b929-4a1e-b5c6-2a07dc86bb99",
+    "headers": {},
+    "body": null
+   },
+   "answer": {
+    "status": 204,
+    "headers": {},
+    "body": null
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:51165",
+    "<share-host>": "192.168.1.33",
+    "<port>": "51165"
+   }
+  },
+  {
+   "id": "ex-messages-list",
+   "group": "ext chats",
+   "criteria": [
+    "RTMD-C-004.1"
+   ],
+   "route": "GET /api/ext/v1/chats/:id/messages",
+   "caller": {
+    "from": "host",
+    "key": "E1"
+   },
+   "request": {
+    "method": "GET",
+    "path": "/api/ext/v1/chats/6826a718-48d5-40f5-8801-f28231ddda13/messages",
+    "headers": {},
+    "body": null
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "data": [
+      {
+       "id": "bf49f665-e2bd-4b57-b285-7bbaefa98277",
+       "chat_id": "6826a718-48d5-40f5-8801-f28231ddda13",
+       "seq": 1,
+       "role": "user",
+       "content": "Stored note",
+       "status": "complete",
+       "version": 1,
+       "created_at": "2026-12-23T16:39:53.246Z",
+       "edited": false
+      }
+     ],
+     "has_more": false,
+     "next_cursor": null
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:51165",
+    "<share-host>": "192.168.1.33",
+    "<port>": "51165"
+   }
+  },
+  {
+   "id": "ex-messages-list-bad-limit",
+   "group": "ext chats",
+   "criteria": [
+    "RTMD-C-004.1"
+   ],
+   "route": "GET /api/ext/v1/chats/:id/messages",
+   "caller": {
+    "from": "host",
+    "key": "E1"
+   },
+   "request": {
+    "method": "GET",
+    "path": "/api/ext/v1/chats/942730b7-83e3-4b5b-ab80-4217af19fd14/messages?limit=x",
+    "headers": {},
+    "body": null
+   },
+   "answer": {
+    "status": 400,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "error": {
+      "type": "invalid_request",
+      "code": "invalid_input",
+      "message": "`limit` must be an integer.",
+      "param": "limit",
+      "request_id": "req_0a3645f8-f6f7-4a17-80b5-60802daeba92",
+      "retryable": false
+     }
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:51165",
+    "<share-host>": "192.168.1.33",
+    "<port>": "51165"
+   }
+  },
+  {
+   "id": "ex-message-create",
+   "group": "ext chats",
+   "criteria": [
+    "RTMD-C-004.1"
+   ],
+   "route": "POST /api/ext/v1/chats/:id/messages",
+   "caller": {
+    "from": "host",
+    "key": "E1"
+   },
+   "request": {
+    "method": "POST",
+    "path": "/api/ext/v1/chats/aa0ec18d-c54d-4ced-8bd8-29e5b60ad323/messages",
+    "headers": {},
+    "body": "{\"content\":\"A stored message\",\"generate\":false}"
+   },
+   "answer": {
+    "status": 201,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "id": "413c320b-b6e2-4fda-801d-befda8e3e396",
+     "chat_id": "aa0ec18d-c54d-4ced-8bd8-29e5b60ad323",
+     "seq": 1,
+     "role": "user",
+     "content": "A stored message",
+     "status": "complete",
+     "version": 1,
+     "created_at": "2026-12-23T16:39:53.248Z",
+     "edited": false
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:51165",
+    "<share-host>": "192.168.1.33",
+    "<port>": "51165"
+   }
+  },
+  {
+   "id": "ex-message-create-content-not-string",
+   "group": "ext chats",
+   "criteria": [
+    "RTMD-C-004.1"
+   ],
+   "route": "POST /api/ext/v1/chats/:id/messages",
+   "caller": {
+    "from": "host",
+    "key": "E1"
+   },
+   "request": {
+    "method": "POST",
+    "path": "/api/ext/v1/chats/5b241883-b21d-4d42-81d0-76eacf363ef8/messages",
+    "headers": {},
+    "body": "{\"content\":999}"
+   },
+   "answer": {
+    "status": 400,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "error": {
+      "type": "invalid_request",
+      "code": "invalid_input",
+      "message": "`content` must be a string.",
+      "param": "content",
+      "request_id": "req_581f1a07-b13b-424e-848f-22f1a2415c3a",
+      "retryable": false
+     }
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:51165",
+    "<share-host>": "192.168.1.33",
+    "<port>": "51165"
+   }
+  },
+  {
+   "id": "ex-message-create-attachments-not-array",
+   "group": "ext chats",
+   "criteria": [
+    "RTMD-C-004.1"
+   ],
+   "route": "POST /api/ext/v1/chats/:id/messages",
+   "caller": {
+    "from": "host",
+    "key": "E1"
+   },
+   "request": {
+    "method": "POST",
+    "path": "/api/ext/v1/chats/feae4663-1466-4b31-8d8e-9b7916c387b8/messages",
+    "headers": {},
+    "body": "{\"content\":\"x\",\"attachments\":\"one\"}"
+   },
+   "answer": {
+    "status": 400,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "error": {
+      "type": "invalid_request",
+      "code": "invalid_input",
+      "message": "`attachments` must be an array of strings.",
+      "param": "attachments",
+      "request_id": "req_bc1ed67e-09d3-4f71-ba98-561bddc26193",
+      "retryable": false
+     }
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:51165",
+    "<share-host>": "192.168.1.33",
+    "<port>": "51165"
+   }
+  },
+  {
+   "id": "ex-message-create-owner-not-string",
+   "group": "ext chats",
+   "criteria": [
+    "RTMD-C-004.1"
+   ],
+   "route": "POST /api/ext/v1/chats/:id/messages",
+   "caller": {
+    "from": "host",
+    "key": "E1"
+   },
+   "request": {
+    "method": "POST",
+    "path": "/api/ext/v1/chats/1c30a859-1607-4844-b364-460a4aee945f/messages",
+    "headers": {},
+    "body": "{\"content\":\"x\",\"owner\":1}"
+   },
+   "answer": {
+    "status": 400,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "error": {
+      "type": "invalid_request",
+      "code": "invalid_input",
+      "message": "`owner` must be a string.",
+      "param": "owner",
+      "request_id": "req_ff3ffea6-7d10-4ae2-b784-9f0c9389fe73",
+      "retryable": false
+     }
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:51165",
+    "<share-host>": "192.168.1.33",
+    "<port>": "51165"
+   }
+  },
+  {
+   "id": "ex-message-create-bad-role",
+   "group": "ext chats",
+   "criteria": [
+    "RTMD-C-004.1"
+   ],
+   "route": "POST /api/ext/v1/chats/:id/messages",
+   "caller": {
+    "from": "host",
+    "key": "E1"
+   },
+   "request": {
+    "method": "POST",
+    "path": "/api/ext/v1/chats/0b882138-73d3-4883-81c5-641c719c9ec1/messages",
+    "headers": {},
+    "body": "{\"content\":\"x\",\"role\":\"system\"}"
+   },
+   "answer": {
+    "status": 400,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "error": {
+      "type": "invalid_request",
+      "code": "invalid_input",
+      "message": "`role` must be 'user' or 'assistant'.",
+      "param": "role",
+      "request_id": "req_620ed171-721b-493a-8821-a6f84bcfea6f",
+      "retryable": false
+     }
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:51165",
+    "<share-host>": "192.168.1.33",
+    "<port>": "51165"
+   }
+  },
+  {
+   "id": "ex-message-create-empty",
+   "group": "ext chats",
+   "criteria": [
+    "RTMD-C-004.1"
+   ],
+   "route": "POST /api/ext/v1/chats/:id/messages",
+   "caller": {
+    "from": "host",
+    "key": "E1"
+   },
+   "request": {
+    "method": "POST",
+    "path": "/api/ext/v1/chats/70d16197-2fc9-44c9-ad3b-89ac16802258/messages",
+    "headers": {},
+    "body": "{\"content\":\" \"}"
+   },
+   "answer": {
+    "status": 400,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "error": {
+      "type": "invalid_request",
+      "code": "invalid_input",
+      "message": "Type a message or attach a file.",
+      "param": "content",
+      "request_id": "req_25fa80b8-48b2-49d8-bda4-db6895b30540",
+      "retryable": false
+     }
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:51165",
+    "<share-host>": "192.168.1.33",
+    "<port>": "51165"
+   }
+  },
+  {
+   "id": "ex-message-create-malformed",
+   "group": "ext chats",
+   "criteria": [
+    "RTMD-C-011.5"
+   ],
+   "route": "POST /api/ext/v1/chats/:id/messages",
+   "caller": {
+    "from": "host",
+    "key": "E1"
+   },
+   "request": {
+    "method": "POST",
+    "path": "/api/ext/v1/chats/b9c031b2-d476-41c7-b6a8-759b09d0d918/messages",
+    "headers": {},
+    "body": "{\"content\":"
+   },
+   "answer": {
+    "status": 400,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "error": {
+      "type": "invalid_request",
+      "code": "invalid_input",
+      "message": "Type a message or attach a file.",
+      "param": "content",
+      "request_id": "req_859b2623-8f30-409d-97ad-743a6b588c71",
+      "retryable": false
+     }
+    }
+   },
+   "changedBy": [
+    "RTMD-C-011"
+   ],
+   "malformed": "ext",
+   "environment": {
+    "<origin>": "http://127.0.0.1:51165",
+    "<share-host>": "192.168.1.33",
+    "<port>": "51165"
+   }
+  },
+  {
+   "id": "ex-message-read",
+   "group": "ext messages",
+   "criteria": [
+    "RTMD-C-004.1"
+   ],
+   "route": "GET /api/ext/v1/messages/:id",
+   "caller": {
+    "from": "host",
+    "key": "E1"
+   },
+   "request": {
+    "method": "GET",
+    "path": "/api/ext/v1/messages/6baa480d-753a-4c40-a09c-7024c7c7f9fa",
+    "headers": {},
+    "body": null
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "id": "6baa480d-753a-4c40-a09c-7024c7c7f9fa",
+     "chat_id": "42348586-7b43-4847-9c97-2e07446cb2b1",
+     "seq": 1,
+     "role": "user",
+     "content": "Editable",
+     "status": "complete",
+     "version": 1,
+     "created_at": "2026-12-23T16:39:53.253Z",
+     "edited": false
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:51165",
+    "<share-host>": "192.168.1.33",
+    "<port>": "51165"
+   }
+  },
+  {
+   "id": "ex-message-update",
+   "group": "ext messages",
+   "criteria": [
+    "RTMD-C-004.1"
+   ],
+   "route": "PATCH /api/ext/v1/messages/:id",
+   "caller": {
+    "from": "host",
+    "key": "E1"
+   },
+   "request": {
+    "method": "PATCH",
+    "path": "/api/ext/v1/messages/3fdc99a8-8455-4df0-ae7b-ffdef2a1729b",
+    "headers": {},
+    "body": "{\"content\":\"Edited\"}"
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "id": "3fdc99a8-8455-4df0-ae7b-ffdef2a1729b",
+     "chat_id": "cd33351d-bb8b-438e-88ad-3133972a5310",
+     "seq": 1,
+     "role": "user",
+     "content": "Edited",
+     "status": "complete",
+     "version": 2,
+     "created_at": "2026-12-23T16:39:53.254Z",
+     "edited": true
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:51165",
+    "<share-host>": "192.168.1.33",
+    "<port>": "51165"
+   }
+  },
+  {
+   "id": "ex-message-update-content-not-string",
+   "group": "ext messages",
+   "criteria": [
+    "RTMD-C-004.1"
+   ],
+   "route": "PATCH /api/ext/v1/messages/:id",
+   "caller": {
+    "from": "host",
+    "key": "E1"
+   },
+   "request": {
+    "method": "PATCH",
+    "path": "/api/ext/v1/messages/f0e3fa41-b8fe-4e11-982b-7564e6065597",
+    "headers": {},
+    "body": "{\"content\":false}"
+   },
+   "answer": {
+    "status": 400,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "error": {
+      "type": "invalid_request",
+      "code": "invalid_input",
+      "message": "`content` must be a string.",
+      "param": "content",
+      "request_id": "req_acbf1845-6f29-40ee-acd7-32437ea56d96",
+      "retryable": false
+     }
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:51165",
+    "<share-host>": "192.168.1.33",
+    "<port>": "51165"
+   }
+  },
+  {
+   "id": "ex-message-update-malformed",
+   "group": "ext messages",
+   "criteria": [
+    "RTMD-C-011.5"
+   ],
+   "route": "PATCH /api/ext/v1/messages/:id",
+   "caller": {
+    "from": "host",
+    "key": "E1"
+   },
+   "request": {
+    "method": "PATCH",
+    "path": "/api/ext/v1/messages/fd3ed0b4-c6e1-4aa2-a5e1-fc35080adb32",
+    "headers": {},
+    "body": "{\"content\":"
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "id": "fd3ed0b4-c6e1-4aa2-a5e1-fc35080adb32",
+     "chat_id": "c9f501ce-8bb1-47e6-9370-fa2cb3e5b1ca",
+     "seq": 1,
+     "role": "user",
+     "content": "Editable",
+     "status": "complete",
+     "version": 2,
+     "created_at": "2026-12-23T16:39:53.256Z",
+     "edited": true
+    }
+   },
+   "changedBy": [
+    "RTMD-C-011"
+   ],
+   "malformed": "ext",
+   "environment": {
+    "<origin>": "http://127.0.0.1:51165",
+    "<share-host>": "192.168.1.33",
+    "<port>": "51165"
+   }
+  },
+  {
+   "id": "ex-message-delete",
+   "group": "ext messages",
+   "criteria": [
+    "RTMD-C-004.1"
+   ],
+   "route": "DELETE /api/ext/v1/messages/:id",
+   "caller": {
+    "from": "host",
+    "key": "E1"
+   },
+   "request": {
+    "method": "DELETE",
+    "path": "/api/ext/v1/messages/6ff601ca-e8c5-4530-a7df-1bc44d950909",
+    "headers": {},
+    "body": null
+   },
+   "answer": {
+    "status": 204,
+    "headers": {},
+    "body": null
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:51165",
+    "<share-host>": "192.168.1.33",
+    "<port>": "51165"
+   }
+  },
+  {
+   "id": "ex-audit",
+   "group": "ext chats",
+   "criteria": [
+    "RTMD-C-004.1"
+   ],
+   "route": "GET /api/ext/v1/audit",
+   "caller": {
+    "from": "host",
+    "key": "E1"
+   },
+   "request": {
+    "method": "GET",
+    "path": "/api/ext/v1/audit",
+    "headers": {},
+    "body": null
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "data": [
+      {
+       "id": "0026afdc-bd79-454b-b562-4248308a8682",
+       "owner": "default",
+       "action": "chat.create",
+       "target_id": "3bfb3184-e7b6-4561-a17f-ec8139de6215",
+       "request_id": "req_1565b041-f23d-4a13-8707-543aa8b5b029",
+       "status": 201,
+       "key_prefix": "tllm-rtm",
+       "at": "2026-12-23T16:39:53.316Z"
+      }
+     ]
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:51169",
+    "<share-host>": "192.168.1.33",
+    "<port>": "51169"
+   }
+  },
+  {
+   "id": "ex-audit-bad-since",
+   "group": "ext chats",
+   "criteria": [
+    "RTMD-C-004.1"
+   ],
+   "route": "GET /api/ext/v1/audit",
+   "caller": {
+    "from": "host",
+    "key": "E1"
+   },
+   "request": {
+    "method": "GET",
+    "path": "/api/ext/v1/audit?since=yesterday",
+    "headers": {},
+    "body": null
+   },
+   "answer": {
+    "status": 400,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "error": {
+      "type": "invalid_request",
+      "code": "invalid_input",
+      "message": "`since` must be an ISO 8601 timestamp.",
+      "param": "since",
+      "request_id": "req_611ca9ff-acd6-4e13-98dd-e150fe0a6da6",
+      "retryable": false
+     }
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:51165",
+    "<share-host>": "192.168.1.33",
+    "<port>": "51165"
+   }
+  },
+  {
+   "id": "ex-audit-bad-limit",
+   "group": "ext chats",
+   "criteria": [
+    "RTMD-C-004.1"
+   ],
+   "route": "GET /api/ext/v1/audit",
+   "caller": {
+    "from": "host",
+    "key": "E1"
+   },
+   "request": {
+    "method": "GET",
+    "path": "/api/ext/v1/audit?limit=0",
+    "headers": {},
+    "body": null
+   },
+   "answer": {
+    "status": 400,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "error": {
+      "type": "invalid_request",
+      "code": "invalid_input",
+      "message": "`limit` must be a positive integer.",
+      "param": "limit",
+      "request_id": "req_78470723-2346-413c-bbdd-db1eae26e865",
+      "retryable": false
+     }
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:51165",
+    "<share-host>": "192.168.1.33",
+    "<port>": "51165"
+   }
+  },
+  {
+   "id": "ex-run-list",
+   "group": "ext runs",
+   "criteria": [
+    "RTMD-C-004.4"
+   ],
+   "route": "GET /api/ext/v1/runs",
+   "caller": {
+    "from": "host",
+    "key": "E1"
+   },
+   "request": {
+    "method": "GET",
+    "path": "/api/ext/v1/runs?owner=alice",
+    "headers": {},
+    "body": null
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "data": [
+      {
+       "id": "run_e0f0a2cf-e877-467b-8cb1-1500223c433e",
+       "chat_id": "b674463c-4a33-4ae5-b7f7-b641a072b8d4",
+       "message_id": "8f31a5c5-d6df-450b-9775-8e6fa65c337c",
+       "status": "complete",
+       "event_seq": 7,
+       "error": null,
+       "created_at": "2026-12-23T16:39:53.372Z",
+       "ended_at": "2026-12-23T16:39:53.384Z"
+      }
+     ]
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:51171",
+    "<share-host>": "192.168.1.33",
+    "<port>": "51171"
+   }
+  },
+  {
+   "id": "ex-run-read",
+   "group": "ext runs",
+   "criteria": [
+    "RTMD-C-004.4"
+   ],
+   "route": "GET /api/ext/v1/runs/:id",
+   "caller": {
+    "from": "host",
+    "key": "E1"
+   },
+   "request": {
+    "method": "GET",
+    "path": "/api/ext/v1/runs/run_086fb29a-eb70-4571-a241-98ab3f3f7232?owner=alice",
+    "headers": {},
+    "body": null
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "id": "run_086fb29a-eb70-4571-a241-98ab3f3f7232",
+     "chat_id": "1eb9cd1a-e6fc-4d7a-8c2c-36c49206e39e",
+     "message_id": "77e31589-d280-4621-b070-d12e69ee2cbb",
+     "status": "complete",
+     "event_seq": 7,
+     "error": null,
+     "created_at": "2026-12-23T16:39:53.388Z",
+     "ended_at": "2026-12-23T16:39:53.391Z"
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:51165",
+    "<share-host>": "192.168.1.33",
+    "<port>": "51165"
+   }
+  },
+  {
+   "id": "ex-run-cancel-running",
+   "group": "ext runs",
+   "criteria": [
+    "RTMD-C-004.4"
+   ],
+   "route": "POST /api/ext/v1/runs/:id/cancel",
+   "caller": {
+    "from": "host",
+    "key": "E1"
+   },
+   "request": {
+    "method": "POST",
+    "path": "/api/ext/v1/runs/run_18aa1023-7147-49e1-aca0-ba56ea7b5134/cancel?owner=alice",
+    "headers": {},
+    "body": null
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "id": "run_18aa1023-7147-49e1-aca0-ba56ea7b5134",
+     "chat_id": "e18300d4-c748-4052-97af-e51b91cfbb57",
+     "message_id": "08762246-02f3-45e1-a76a-f19db7271631",
+     "status": "aborted",
+     "event_seq": 0,
+     "error": null,
+     "created_at": "2026-12-23T16:39:53.393Z",
+     "ended_at": null
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:51165",
+    "<share-host>": "192.168.1.33",
+    "<port>": "51165"
+   }
+  },
+  {
+   "id": "ex-run-cancel-ended",
+   "group": "ext runs",
+   "criteria": [
+    "RTMD-C-004.4"
+   ],
+   "route": "POST /api/ext/v1/runs/:id/cancel",
+   "caller": {
+    "from": "host",
+    "key": "E1"
+   },
+   "request": {
+    "method": "POST",
+    "path": "/api/ext/v1/runs/run_b2d98058-7966-409d-8e0d-2f22d21816fd/cancel?owner=alice",
+    "headers": {},
+    "body": null
+   },
+   "answer": {
+    "status": 409,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "error": {
+      "type": "conflict",
+      "code": "not_active",
+      "message": "That run has already ended.",
+      "request_id": "req_f296abe8-f0ec-4ede-a4dd-8b4c7a8b4908",
+      "retryable": false
+     }
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:51165",
+    "<share-host>": "192.168.1.33",
+    "<port>": "51165"
+   }
+  },
+  {
+   "id": "ex-run-read-other-owner",
+   "group": "ext runs",
+   "criteria": [
+    "RTMD-C-004.4"
+   ],
+   "route": "GET /api/ext/v1/runs/:id",
+   "caller": {
+    "from": "host",
+    "key": "E1"
+   },
+   "request": {
+    "method": "GET",
+    "path": "/api/ext/v1/runs/run_e7ad4a83-956f-46b4-95c1-49f0a18c4368?owner=bob",
+    "headers": {},
+    "body": null
+   },
+   "answer": {
+    "status": 404,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "error": {
+      "type": "not_found",
+      "code": "not_found",
+      "message": "Not found.",
+      "request_id": "req_4df6b843-cea9-4b56-a6cc-5874d392f2d5",
+      "retryable": false
+     }
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:51165",
+    "<share-host>": "192.168.1.33",
+    "<port>": "51165"
+   }
+  },
+  {
+   "id": "ex-run-stream-other-owner",
+   "group": "ext runs",
+   "criteria": [
+    "RTMD-C-004.4"
+   ],
+   "route": "GET /api/ext/v1/runs/:id/stream",
+   "caller": {
+    "from": "host",
+    "key": "E1"
+   },
+   "request": {
+    "method": "GET",
+    "path": "/api/ext/v1/runs/run_179c5930-f740-48f0-9c86-2dd7d2a37785/stream?owner=bob",
+    "headers": {},
+    "body": null
+   },
+   "answer": {
+    "status": 404,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "error": {
+      "type": "not_found",
+      "code": "not_found",
+      "message": "Not found.",
+      "request_id": "req_9607442e-23f9-4023-915d-c5f341799680",
+      "retryable": false
+     }
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:51165",
+    "<share-host>": "192.168.1.33",
+    "<port>": "51165"
+   }
+  },
+  {
+   "id": "ex-run-cancel-other-owner",
+   "group": "ext runs",
+   "criteria": [
+    "RTMD-C-004.4"
+   ],
+   "route": "POST /api/ext/v1/runs/:id/cancel",
+   "caller": {
+    "from": "host",
+    "key": "E1"
+   },
+   "request": {
+    "method": "POST",
+    "path": "/api/ext/v1/runs/run_18649d09-5d90-4255-9584-23c7fa02c337/cancel?owner=bob",
+    "headers": {},
+    "body": null
+   },
+   "answer": {
+    "status": 404,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "error": {
+      "type": "not_found",
+      "code": "not_found",
+      "message": "Not found.",
+      "request_id": "req_1d4340d6-d7e5-49b4-8a6f-71c0f7d8d0fc",
+      "retryable": false
+     }
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:51165",
+    "<share-host>": "192.168.1.33",
+    "<port>": "51165"
+   }
+  },
+  {
+   "id": "ex-generate-202",
+   "group": "ext runs",
+   "criteria": [
+    "RTMD-C-004.2"
+   ],
+   "route": "POST /api/ext/v1/chats/:id/messages/generate",
+   "caller": {
+    "from": "host",
+    "key": "E1"
+   },
+   "request": {
+    "method": "POST",
+    "path": "/api/ext/v1/chats/c8668421-2e6e-4431-a002-27f5ca360ef3/messages/generate",
+    "headers": {},
+    "body": "{\"content\":\"Count to six\"}"
+   },
+   "answer": {
+    "status": 202,
+    "headers": {
+     "content-type": "application/json",
+     "x-ext-user-message-id": "c46ce381-2eca-442e-a540-1a91e8921c8d"
+    },
+    "body": {
+     "id": "run_98455629-dd43-4a10-9fd7-3c5c9583899d",
+     "chat_id": "c8668421-2e6e-4431-a002-27f5ca360ef3",
+     "message_id": "9848ec3d-fdfc-4ca9-99ff-90c99e07c727",
+     "status": "streaming",
+     "event_seq": 0,
+     "error": null,
+     "created_at": "2026-12-23T16:39:53.416Z",
+     "ended_at": null
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:51165",
+    "<share-host>": "192.168.1.33",
+    "<port>": "51165"
+   }
+  },
+  {
+   "id": "ex-generate-content-not-string",
+   "group": "ext runs",
+   "criteria": [
+    "RTMD-C-004.1"
+   ],
+   "route": "POST /api/ext/v1/chats/:id/messages/generate",
+   "caller": {
+    "from": "host",
+    "key": "E1"
+   },
+   "request": {
+    "method": "POST",
+    "path": "/api/ext/v1/chats/9887723c-09ad-4fdc-a5e1-7ff970a5e885/messages/generate",
+    "headers": {},
+    "body": "{\"content\":1}"
+   },
+   "answer": {
+    "status": 400,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "error": {
+      "type": "invalid_request",
+      "code": "invalid_input",
+      "message": "`content` must be a string.",
+      "param": "content",
+      "request_id": "req_2bf5e64f-1a25-4f6a-9797-f4faa38108e2",
+      "retryable": false
+     }
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:51165",
+    "<share-host>": "192.168.1.33",
+    "<port>": "51165"
+   }
+  },
+  {
+   "id": "ex-generate-attachments-not-array",
+   "group": "ext runs",
+   "criteria": [
+    "RTMD-C-004.1"
+   ],
+   "route": "POST /api/ext/v1/chats/:id/messages/generate",
+   "caller": {
+    "from": "host",
+    "key": "E1"
+   },
+   "request": {
+    "method": "POST",
+    "path": "/api/ext/v1/chats/9793ea0d-1b58-45b4-b907-bdf9aa2156c7/messages/generate",
+    "headers": {},
+    "body": "{\"content\":\"x\",\"attachments\":{}}"
+   },
+   "answer": {
+    "status": 400,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "error": {
+      "type": "invalid_request",
+      "code": "invalid_input",
+      "message": "`attachments` must be an array of strings.",
+      "param": "attachments",
+      "request_id": "req_57b8e404-dca4-41da-9a72-5303322e0ef9",
+      "retryable": false
+     }
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:51165",
+    "<share-host>": "192.168.1.33",
+    "<port>": "51165"
+   }
+  },
+  {
+   "id": "ex-generate-owner-not-string",
+   "group": "ext runs",
+   "criteria": [
+    "RTMD-C-004.1"
+   ],
+   "route": "POST /api/ext/v1/chats/:id/messages/generate",
+   "caller": {
+    "from": "host",
+    "key": "E1"
+   },
+   "request": {
+    "method": "POST",
+    "path": "/api/ext/v1/chats/b7162bf6-fbbe-47b1-8f74-17e3a7443835/messages/generate",
+    "headers": {},
+    "body": "{\"content\":\"x\",\"owner\":false}"
+   },
+   "answer": {
+    "status": 400,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "error": {
+      "type": "invalid_request",
+      "code": "invalid_input",
+      "message": "`owner` must be a string.",
+      "param": "owner",
+      "request_id": "req_ed6ba4a1-ce40-40e3-8baf-0a9db6096ea6",
+      "retryable": false
+     }
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:51165",
+    "<share-host>": "192.168.1.33",
+    "<port>": "51165"
+   }
+  },
+  {
+   "id": "ex-generate-bad-role",
+   "group": "ext runs",
+   "criteria": [
+    "RTMD-C-004.1"
+   ],
+   "route": "POST /api/ext/v1/chats/:id/messages/generate",
+   "caller": {
+    "from": "host",
+    "key": "E1"
+   },
+   "request": {
+    "method": "POST",
+    "path": "/api/ext/v1/chats/2676b7b3-20e7-4095-bbf2-adede1126705/messages/generate",
+    "headers": {},
+    "body": "{\"content\":\"x\",\"role\":\"assistant\"}"
+   },
+   "answer": {
+    "status": 400,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "error": {
+      "type": "invalid_request",
+      "code": "invalid_input",
+      "message": "`role` must be 'user' for a turn that starts a run. Append an assistant turn with POST /chats/{id}/messages and generate: false.",
+      "param": "role",
+      "request_id": "req_747b5951-0ec5-4610-bb6d-b6176beae182",
+      "retryable": false
+     }
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:51165",
+    "<share-host>": "192.168.1.33",
+    "<port>": "51165"
+   }
+  },
+  {
+   "id": "ex-generate-empty",
+   "group": "ext runs",
+   "criteria": [
+    "RTMD-C-004.1"
+   ],
+   "route": "POST /api/ext/v1/chats/:id/messages/generate",
+   "caller": {
+    "from": "host",
+    "key": "E1"
+   },
+   "request": {
+    "method": "POST",
+    "path": "/api/ext/v1/chats/d350dd7c-0d9a-4c57-bc32-0067550f6218/messages/generate",
+    "headers": {},
+    "body": "{\"content\":\"\"}"
+   },
+   "answer": {
+    "status": 400,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "error": {
+      "type": "invalid_request",
+      "code": "invalid_input",
+      "message": "Type a message or attach a file.",
+      "param": "content",
+      "request_id": "req_856f30d6-4442-426d-93c8-df80bbab07c8",
+      "retryable": false
+     }
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:51165",
+    "<share-host>": "192.168.1.33",
+    "<port>": "51165"
+   }
+  },
+  {
+   "id": "ex-generate-malformed",
+   "group": "ext runs",
+   "criteria": [
+    "RTMD-C-011.4",
+    "RTMD-C-011.5"
+   ],
+   "route": "POST /api/ext/v1/chats/:id/messages/generate",
+   "caller": {
+    "from": "host",
+    "key": "E1"
+   },
+   "request": {
+    "method": "POST",
+    "path": "/api/ext/v1/chats/43805ae8-1c58-4d69-abee-bc1c10e68bdb/messages/generate",
+    "headers": {
+     "Idempotency-Key": "rtmd-malformed"
+    },
+    "body": "{\"content\":"
+   },
+   "answer": {
+    "status": 400,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "error": {
+      "type": "invalid_request",
+      "code": "invalid_input",
+      "message": "Type a message or attach a file.",
+      "param": "content",
+      "request_id": "req_7d5e3be9-5208-4ad3-af4e-790609e35c91",
+      "retryable": false
+     }
+    }
+   },
+   "changedBy": [
+    "RTMD-C-011"
+   ],
+   "malformed": "ext",
+   "environment": {
+    "<origin>": "http://127.0.0.1:51165",
+    "<share-host>": "192.168.1.33",
+    "<port>": "51165"
+   }
+  },
+  {
+   "id": "ex-generate-scope-refused",
+   "group": "ext runs",
+   "criteria": [
+    "RTMD-C-001.5"
+   ],
+   "route": "POST /api/ext/v1/chats/:id/messages/generate",
+   "caller": {
+    "from": "host",
+    "key": "E3"
+   },
+   "request": {
+    "method": "POST",
+    "path": "/api/ext/v1/chats/07ed7bd0-efd1-44a2-99e3-dc9556175785/messages/generate",
+    "headers": {},
+    "body": "{\"content\":\"No runs scope\"}"
+   },
+   "answer": {
+    "status": 403,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "error": {
+      "type": "auth",
+      "code": "insufficient_scope",
+      "message": "This key lacks the 'runs:write' scope.",
+      "request_id": "req_38e57978-cfb6-4400-b09b-9d83a9fc5f16",
+      "retryable": false
+     }
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:51165",
+    "<share-host>": "192.168.1.33",
+    "<port>": "51165"
+   }
+  }
+ ]
+}

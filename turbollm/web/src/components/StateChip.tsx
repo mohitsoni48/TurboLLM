@@ -1,7 +1,8 @@
 import { cn } from '../lib/utils'
 import type { EngineState } from '../lib/types'
+import { useMgenText } from '../media/mgen-strings'
 
-const LABELS: Record<EngineState, string> = {
+const LABELS: Record<Exclude<EngineState, 'reload_pending'>, string> = {
   stopped: 'Stopped',
   starting: 'Starting',
   running: 'Running',
@@ -17,6 +18,14 @@ const DOT_COLOR: Record<EngineState, string> = {
   running: 'var(--ok)',
   stopping: 'var(--warn)',
   error: 'var(--err)',
+  // The model ComfyUI unloaded waits for the GPU (MGEN-C-036.9): not stopped, so not the stopped colour.
+  reload_pending: 'var(--warn)',
+}
+
+/** The engine state's label; reload pending is media generation's string (MGEN-C-083.1). */
+export function useEngineStateLabel(): (state: EngineState) => string {
+  const t = useMgenText()
+  return (state) => (state === 'reload_pending' ? t('mgen.engine.reload_pending') : LABELS[state])
 }
 
 /** Pill chip with a colored dot + label reflecting the engine state. With
@@ -31,13 +40,15 @@ export function StateChip({
   className?: string
   dotOnly?: boolean
 }) {
+  const label = useEngineStateLabel()(state)
   const pulse = state === 'starting'
   if (dotOnly) {
     return (
       <span
         className={cn('inline-flex h-2 w-2 rounded-full', pulse && 'tllm-pulse', className)}
         style={{ background: DOT_COLOR[state] }}
-        aria-label={LABELS[state]}
+        role="img"
+        aria-label={label}
       />
     )
   }
@@ -52,7 +63,7 @@ export function StateChip({
         className={cn('h-2 w-2 rounded-full', pulse && 'tllm-pulse')}
         style={{ background: DOT_COLOR[state] }}
       />
-      {LABELS[state]}
+      {label}
     </span>
   )
 }

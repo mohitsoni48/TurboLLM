@@ -26,7 +26,7 @@ import { fitReasoningEffort, reasoningLevelsFor, type ReasoningEffort } from './
 import type { ReasoningLevels } from '../models/reasoning-levels'
 import type { EmitSink } from './emit-sink.js'
 import type { EngineMessage } from './chat-compaction.js'
-import type { ClaimVerdict, Conversation, MessageStats, ResearchMeta, ResearchSource, ToolCallRecord, ToolOutput } from './db'
+import type { ClaimVerdict, Conversation, GatedToolCallRecord, MessageStats, ResearchMeta, ResearchSource, ToolCallRecord, ToolOutput } from './db'
 import { checkReply } from '../tools/research-referee.js'
 import { executeToolCallWithApproval, newApprovalWaitBudget } from '../tools/execute-with-approval'
 import { buildSaveSkillTool } from '../agents/agent-tools'
@@ -38,7 +38,7 @@ import { shouldEmitBenchResult, benchRateLimitKey, MIN_GEN_TOKENS_FOR_BENCH } fr
 import { resolveProfile, type LoadProfile } from '../models/profile'
 import { effectiveOffload } from '../models/offload'
 import type { ModelInfo } from '../engines/manager'
-import { litertLmPrefillStats } from '../engines/litert-lm'
+import { isShortDefaultEngineKind } from '../engines/catalog'
 import { engineErrorReason, engineErrorText, streamChunkError } from '../engines/engine-error'
 import { engineWithholdsTools } from '../engines/compat'
 import { LITERT_LM_RESEARCH_NOTE, litertLmIgnoredFieldsNote, litertLmSamplingNote, litertLmToolsFor } from '../engines/litert-lm-request'
@@ -48,6 +48,12 @@ import { callChatUpstream, type ChatUpstream } from './chat-upstream'
 import { servingEngine, servingEngineKind } from '../engines/serving'
 import type { SandboxTurn } from '../sandbox/run-python'
 import type { TurnTool } from '../tools/turn-tool'
+import { type NotRunReason, showsNotRun } from '../tools/not-run-tool'
+import type { ToolDefinition } from '../tools/tool-registry'
+import { type ParkedCall, settleParkedCalls } from './tool-parking'
+import { readToolArguments } from './tool-arguments'
+import { askForContextReplyLength } from './reply-length'
+import { type EngineUsage, type KeptRoundFigures, keptFigures, readPassFigures, replyStats } from './reply-stats'
 
 /** Said once per turn when the in-app SDK engine is sent none of the turn's tools (ADR-447 point 7). */
 const SDK_TOOLS_WITHHELD_NOTE = 'The in-app engine does not run tools, so the tools were not sent.'
@@ -66,6 +72,9 @@ export type ReplyChange = 'text' | 'toolCall'
 export interface FinalReply extends ReplySnapshot {
   stats: Partial<MessageStats>
   researchMeta: ResearchMeta | undefined
+  /** The turn ended on its own (not stopped, failed or waiting) with no visible text, after the extra pass if one ran
+   *  (CHEF-C-115). The persistence that knows the reply's generation parts decides whether it ended with no answer. */
+  endedWithoutText?: true
 }
 
 /** Where the turn's reply lands. The core calls nothing else to persist, and never `d.db`. */
@@ -175,6 +184,10 @@ export interface GenerationTurn {
    *  it can replace the model, the messages or the stream fields. Unset: conv.sampling, mapped here and sent over
    *  them, as the live chat always has. */
   engineSampling?: { fields: Record<string, unknown>; stop: string[] | undefined }
+  /** 'fillContext': a chat conversation turn, which on a local engine that ends replies at a short default length of
+   *  its own asks for a length that fills the context when no explicit max tokens applies (CHEF-C-114). Unset: every
+   *  request keeps today's length (routines, the extension path). */
+  replyLength?: 'fillContext'
 }
 
 /** A tool call of the round, before it runs. */
@@ -217,6 +230,12 @@ export interface GenerationPorts<S = never> {
    *  or null when there is nothing to save. Only the chat adapter supplies it, as it alone may read the conversation
    *  store: without it save_skill is not offered. */
   onSaveSkill?(): string | null
+  /** Told true as the turn parks on the generate jobs of a round (no request of its on the engine until they end) and
+   *  false as they have all ended. Optional. */
+  onGenerationPark?(parked: boolean): void
+  /** After a round that parked: waits out a hold of the chat model (a media generation swap) and answers the upstream
+   *  the next request goes to, or throws when the model did not come back. Unset: the turn goes on as it is. */
+  resumeAfterParking?(current: ChatUpstream): Promise<ChatUpstream>
 }
 
 /** Why a turn the engine did not finish failed: the engine refused it (`http`, with its reason when it gave one) or
@@ -249,7 +268,9 @@ export interface GenerationOutcome<S = never> {
  */
 export async function runGenerationCore<S = never>(d: Deps, turn: GenerationTurn, ports: GenerationPorts<S>): Promise<GenerationOutcome<S>> {
   const { persistence, approval } = ports
-  const { convId, conv, upstream, ac, thinkingBudget, reasoningEffort } = turn
+  const { convId, conv, ac, thinkingBudget, reasoningEffort } = turn
+  // Per round: a turn parked on its generate jobs resumes on the upstream its model resolves to after the swap (R1).
+  let upstream = turn.upstream
   const loop = turn.loop ?? {}
   const jsonTransport = loop.transport === 'json'
   const ledgers = loop.ledgers !== false
@@ -308,6 +329,11 @@ export async function runGenerationCore<S = never>(d: Deps, turn: GenerationTurn
   }
   /** LoopOptions.interruptedTail 'asStreamed': the reply is what the sink was sent. */
   const replyAsStreamed = loop.interruptedTail === 'asStreamed'
+  const fillsContext = turn.replyLength === 'fillContext' && isShortDefaultEngineKind(engineKind)
+  /** CHEF-C-114: each request of the turn, a linked host's excepted, asks for its own context length. */
+  const askReplyLength = (body: Record<string, unknown>): void => {
+    if (fillsContext && !upstream.remote) askForContextReplyLength(body, upstream.ctxMax)
+  }
 
   // ── Agentic tool loop ──────────────────────────────────────────────────────
   // engineMessages is extended each round with tool results. Start from ctx copy
@@ -403,14 +429,14 @@ export async function runGenerationCore<S = never>(d: Deps, turn: GenerationTurn
   // Accumulated across all tool iterations for persistence
   let fullContent = ''
   let fullReasoning = ''
-  const allToolCalls: ToolCallRecord[] = []
+  const allToolCalls: GatedToolCallRecord[] = []
 
   // Stats from the final (non-tool) round
   const requestStart = Date.now()
   let ttftMs = 0
   let thinkStart = 0
   let thinkEnd = 0
-  let finalUsage: { prompt_tokens?: number; completion_tokens?: number; prompt_tokens_details?: { cached_tokens?: number } } = {}
+  let finalUsage: EngineUsage = {}
   let finalTimings: Record<string, number> = {}
   let aborted = false
   // Distinct from `aborted`: a thrown, non-AbortError exception mid-stream (e.g. the
@@ -419,6 +445,15 @@ export async function runGenerationCore<S = never>(d: Deps, turn: GenerationTurn
   // false/true respectively), and first_chat needs the real three-way split.
   let engineFailed = false
   let liveOut = 0
+  /** `liveOut` when the current round began, and the round's own pieces once the extra pass starts: the fallback for
+   *  the kept round's missing completion count counts only that round's output (CHEF-C-116). */
+  let roundOutputFrom = 0
+  let keptRoundOutput: number | undefined
+  /** Whether the current round's own stream carried usage or timings. `finalUsage` and `finalTimings` are turn-wide, so
+   *  an earlier tool round leaves them set (vector tf-009); only this says the last round itself reported nothing. */
+  let roundReported = false
+  /** The extra pass's own figures, read apart from the round's; kept only when the last round reported none (CHEF-C-099.7). */
+  let extraPassFigures: KeptRoundFigures | undefined
   /** The live round's parser state, or null once its end-of-stream flush has already run.
    *  GitHub #177: the streaming parser legitimately withholds up to 29 characters as lookahead
    *  (it cannot know yet whether they are the start of a `<|channel|>analysis…` tag), and that
@@ -542,6 +577,8 @@ export async function runGenerationCore<S = never>(d: Deps, turn: GenerationTurn
 
     rounds: while (roundCeiling === undefined ? toolIter <= MAX_TOOL_ITER : toolIter < roundCeiling) {
       toolIter++
+      roundOutputFrom = liveOut
+      roundReported = false
       // A stop between rounds ends the turn before its next request, whether or not the round's calls heeded it
       // (LoopOptions.stopBetweenToolCalls).
       ac.signal.throwIfAborted()
@@ -569,9 +606,12 @@ export async function runGenerationCore<S = never>(d: Deps, turn: GenerationTurn
       // sampling is the thread's (samplingOverride), so a Min P it sets is named as the thread's.
       const ignoredNote = localLitert ? litertLmIgnoredFieldsNote(reqBody, { fromThread: true }) : undefined
       if (ignoredNote) await noteOnce(ignoredNote)
-      let roundTools = toolDefs
-      if (localLitert && toolDefs.length > 0) {
-        const pick = litertLmToolsFor(litertModel, toolDefs, iterMessages, upstream.ctxMax)
+      // A turn tool withheld for the rest of the turn (a generate tool whose call expired or was declined, MGCH-C-092)
+      // is left out of this round's request.
+      const offeredDefs = withoutWithheld(toolDefs, approval.turnTools)
+      let roundTools = offeredDefs
+      if (localLitert && offeredDefs.length > 0) {
+        const pick = litertLmToolsFor(litertModel, offeredDefs, iterMessages, upstream.ctxMax)
         roundTools = pick.tools
         if (pick.note) await noteOnce(pick.note)
       }
@@ -598,22 +638,18 @@ export async function runGenerationCore<S = never>(d: Deps, turn: GenerationTurn
         else reqBody.tool_choice = { type: 'function', function: { name: 'web_search' } }
       }
 
+      askReplyLength(reqBody)
       requesting = true
       const res = await callChatUpstream(upstream, reqBody, ac.signal, undefined, ledgers ? d : undefined)
       requesting = false
 
-      if (!res.ok || !res.body) {
-        // The engine's own reason, from its body or (LiteRT-LM) its status line, says far more than the status code.
-        let reason = await engineErrorReason(res)
-        if (reason) reason = engineErrorText(d, engineKind, reason)
-        // Thrown, not returned: the catch below sends it as engine_error, puts back a Regenerate's
-        // or a Save & Resend's old turn when this one produced nothing (restoreReplaced), and
-        // otherwise falls through to the one save. A return here skipped that save, so a later tool
-        // round refused this way (its request past n_ctx with round 1's tool result in it, a 503
-        // after a model swap, a linked host's host_busy) lost round 1's text, reasoning and tool
-        // calls, all already streamed, and left the reply empty.
-        throw new EngineStreamError(reason ? `Engine returned ${res.status}: ${reason}` : `Engine returned ${res.status}`, { status: res.status, reason: reason || undefined })
-      }
+      // Thrown, not returned: the catch below sends it as engine_error, puts back a Regenerate's
+      // or a Save & Resend's old turn when this one produced nothing (restoreReplaced), and
+      // otherwise falls through to the one save. A return here skipped that save, so a later tool
+      // round refused this way (its request past n_ctx with round 1's tool result in it, a 503
+      // after a model swap, a linked host's host_busy) lost round 1's text, reasoning and tool
+      // calls, all already streamed, and left the reply empty.
+      if (!res.ok || !res.body) throw await engineRefusal(d, engineKind, res)
 
       // Per-round state
       let roundContent = ''
@@ -628,6 +664,7 @@ export async function runGenerationCore<S = never>(d: Deps, turn: GenerationTurn
         requesting = false
         if (completion.usage) {
           finalUsage = completion.usage
+          roundReported = true
           ports.onUsage?.(completion.usage)
         }
         roundContent = completion.content
@@ -708,9 +745,13 @@ export async function runGenerationCore<S = never>(d: Deps, turn: GenerationTurn
 
             if (chunk.usage) {
               finalUsage = chunk.usage as typeof finalUsage
+              roundReported = true
               ports.onUsage?.(chunk.usage)
             }
-            if (chunk.timings) finalTimings = chunk.timings as typeof finalTimings
+            if (chunk.timings) {
+              finalTimings = chunk.timings as typeof finalTimings
+              roundReported = true
+            }
 
             const choices = chunk.choices as Array<{
               delta?: { content?: string; reasoning_content?: string; reasoning?: string; tool_calls?: Array<{ index: number; id?: string; function?: { name?: string; arguments?: string } }> }
@@ -820,14 +861,21 @@ export async function runGenerationCore<S = never>(d: Deps, turn: GenerationTurn
 
         /** The round's calls settled so far, as the model reads their results. */
         const settled: SettledToolCall[] = []
+        /** The round's calls parked on their jobs (generate calls), settled together once every call was made. */
+        const parked: ParkedCall[] = []
         for (const tc of roundToolCalls) {
           // No call starts once the turn is stopped. A tool that does not honour the abort (fetch_url,
           // run_code, MCP) runs to its end when Stop comes during it, and the round's next call then
           // started after the Stop, a tool set to Allow included.
           if (loop.stopBetweenToolCalls !== false) ac.signal.throwIfAborted()
-          let parsedArgs: Record<string, unknown>
-          try { parsedArgs = JSON.parse(tc.argsBuffer || '{}') as Record<string, unknown> }
-          catch { parsedArgs = {} }
+          // Argument text that does not parse is answered to the model and never run (CHEF-C-021).
+          const read = readToolArguments(tc.name, tc.argsBuffer)
+          if ('error' in read) {
+            await answerUnparseableCall(tc, read.error, { emit, allToolCalls, iterMessages, settled })
+            replyChanged('toolCall')
+            continue
+          }
+          const parsedArgs = read.args
 
           // The caller's say comes first (GenerationPorts.beforeToolCall): a stop ends the turn here, a block
           // answers the call without running it.
@@ -856,6 +904,10 @@ export async function runGenerationCore<S = never>(d: Deps, turn: GenerationTurn
           let callFiles: string[] | undefined
           let callOutputs: ToolOutput[] | undefined
           let callNotKept: string[] | undefined
+          let callSettle: ParkedCall['settle'] | undefined
+          let callNotRun: NotRunReason | undefined
+          /** Where the call's record stands in allToolCalls once it was stored while waiting for its approval. */
+          let storedAt = -1
 
           if (blocked !== undefined) {
             result = blocked
@@ -915,8 +967,17 @@ export async function runGenerationCore<S = never>(d: Deps, turn: GenerationTurn
               refuseMcpAgentsAndRoutines: approval.refuseMcpAgentsAndRoutines,
               sandbox: approval.sandbox,
               turnTools: approval.turnTools,
+              replyText: fullContent,
+              // Stored at once, before the bar shows, so a turn that ends while it waits (even a hard kill) keeps the
+              // call after the text written before it (MGCH-C-091).
+              beforeApprovalWait: () => {
+                storedAt = allToolCalls.push({ id: tc.id, name: tc.name, args: parsedArgs, awaitingApproval: true }) - 1
+                saveProgress()
+              },
             })
             result = approved.result
+            callSettle = approved.settle
+            callNotRun = approved.notRun
             callError = approved.error
             callFiles = approved.files
             callOutputs = approved.outputs
@@ -951,12 +1012,24 @@ export async function runGenerationCore<S = never>(d: Deps, turn: GenerationTurn
             } catch { /* parsing is best-effort */ }
           }
 
-          allToolCalls.push({ id: tc.id, name: tc.name, args: parsedArgs, result: callError ? undefined : result, error: callError, ...(callFiles ? { files: callFiles } : {}), ...(callOutputs ? { outputs: callOutputs } : {}), ...(callNotKept ? { notKept: callNotKept } : {}) })
+          const record: GatedToolCallRecord = { id: tc.id, name: tc.name, args: parsedArgs, result: callError ? undefined : result, error: callError, ...(callFiles ? { files: callFiles } : {}), ...(callOutputs ? { outputs: callOutputs } : {}), ...(callNotKept ? { notKept: callNotKept } : {}), ...(callNotRun ? { notRun: callNotRun } : {}) }
+          if (storedAt >= 0) allToolCalls[storedAt] = record
+          else allToolCalls.push(record)
           replyChanged('toolCall')
 
           // Inject tool result into iterMessages
           iterMessages.push({ role: 'tool', content: result, tool_call_id: tc.id })
           settled.push({ id: tc.id, name: tc.name, args: parsedArgs, result })
+          if (callSettle) parked.push({ settle: callSettle, record, message: iterMessages[iterMessages.length - 1], settled: settled[settled.length - 1] })
+        }
+        if (parked.length > 0) {
+          await settleParkedCalls(parked, { emit, onPark: (on) => ports.onGenerationPark?.(on) })
+          replyChanged('toolCall')
+          ac.signal.throwIfAborted()
+          if (ports.resumeAfterParking) {
+            upstream = await ports.resumeAfterParking(upstream)
+            shaping.upstream = upstream
+          }
         }
 
         if (persistence.appendToolRound) {
@@ -1017,111 +1090,110 @@ export async function runGenerationCore<S = never>(d: Deps, turn: GenerationTurn
       iterMessages.push({ role: 'user', content: 'Please now write your final answer based on what you found.' })
       // Streamed whatever the turn's transport: this pass reads a stream.
       const reqBody = buildEngineRequest({ ...shaping, jsonTransport: false }, iterMessages, 'none')
+      askReplyLength(reqBody)
+      // The reply's figures stay the round's (CHEF-C-116) unless that round reported none (CHEF-C-099.7): this pass's
+      // usage reaches the ledgers (onUsage, the live readout, the request log) and its own figures, never the round's,
+      // and its streamed pieces are not the round's output.
+      keptRoundOutput = liveOut - roundOutputFrom
+      const passFigures: KeptRoundFigures = { usage: {}, timings: {}, promptTotal: 0, promptCached: 0, outputPieces: 0 }
+      extraPassFigures = passFigures
 
       requesting = true
       const res = await callChatUpstream(upstream, reqBody, ac.signal, undefined, ledgers ? d : undefined)
       requesting = false
 
-      if (res.ok && res.body) {
-        const reader = res.body.getReader()
-        const decoder = new TextDecoder()
-        let buf = ''
-        // `.catch()` is load-bearing (GitHub #177) — see the identical guard in the main round
-        // loop above: on abort the fetch layer errors the body stream first, and cancelling an
-        // already-errored stream returns a REJECTED promise, which bare `void` left floating.
-        const cancelReader = () => { void reader.cancel().catch(() => {}) }
-        if (ac.signal.aborted) {
-          cancelReader()
-        } else {
-          ac.signal.addEventListener('abort', cancelReader, { once: true })
-        }
-
-        let parseState = initParseState()
-        pendingParse = parseState
-        roundLoop: while (true) {
-          const { done, value } = await reader.read()
-          if (done) break
-          buf += decoder.decode(value, { stream: true })
-          const lines = buf.split('\n')
-          buf = lines.pop() ?? ''
-          for (const line of lines) {
-            if (!line.startsWith('data: ')) continue
-            const raw = line.slice(6).trim()
-            if (raw === '[DONE]') break roundLoop
-            let chunk: Record<string, unknown>
-            try { chunk = JSON.parse(raw) as Record<string, unknown> } catch { continue }
-            const engineError = loop.streamErrors === 'ignore' ? undefined : streamChunkError(chunk)
-            if (engineError) {
-              // Nothing more is read from this stream: hang up so the engine stops, and drop the abort hook with it.
-              ac.signal.removeEventListener('abort', cancelReader)
-              cancelReader()
-              throw new EngineStreamError(engineErrorText(d, engineKind, engineError))
-            }
-            if (chunk.usage) {
-              finalUsage = chunk.usage as typeof finalUsage
-              ports.onUsage?.(chunk.usage)
-            }
-            if (chunk.timings) finalTimings = chunk.timings as typeof finalTimings
-            // #52 item 9: the extra pass re-sends the whole conversation, so ITS prompt is the
-            // one occupying context when it is interrupted. Captured (not emitted — this pass
-            // has never streamed progress to the client and this fix does not change that).
-            const pp2 = chunk.prompt_progress as { total?: number; cache?: number } | undefined
-            if (pp2?.total) {
-              lastPromptTotal = pp2.total
-              lastPromptCached = pp2.cache ?? 0
-            }
-            const choices = chunk.choices as Array<{ delta?: { content?: string; reasoning_content?: string; reasoning?: string }; finish_reason?: string }> | undefined
-            if (!choices?.length) continue
-            const delta = choices[0].delta ?? {}
-            const rc = (delta.reasoning_content ?? delta.reasoning) as string | undefined
-            if (rc) {
-              fullReasoning += rc
-              replyChanged('text')
-              await emit({ event: 'reasoning', data: { delta: rc } })
-              continue
-            }
-            const raw_content = delta.content ?? ''
-            if (!raw_content) continue
-            const { state: nextState, events: parseEvents } = feedChunk(parseState, raw_content)
-            parseState = nextState
-            pendingParse = parseState
-            for (const ev of parseEvents) {
-              if (ev.type === 'reasoning') {
-                fullReasoning += ev.text
-                replyChanged('text')
-                await emit({ event: 'reasoning', data: { delta: ev.text } })
-              } else {
-                fullContent += ev.text
-                if (!ttftMs) ttftMs = Date.now() - requestStart
-                liveOut++
-                if (localAccounting) d.manager.setLiveGen({ phase: 'gen', pct: 0, outputTokens: liveOut })
-                replyChanged('text')
-                await emit({ event: 'delta', data: { delta: ev.text } })
-              }
-            }
-          }
-        }
-        ac.signal.removeEventListener('abort', cancelReader)
-        if (!replyAsStreamed) ac.signal.throwIfAborted() // a quiet end on Stop, as in the round loop above
-        pendingParse = null
-        for (const ev of flushState(parseState)) {
-          if (ev.type === 'reasoning') {
-            fullReasoning += ev.text
-            replyChanged('text')
-            await emit({ event: 'reasoning', data: { delta: ev.text } })
-          } else {
-            fullContent += ev.text
-            replyChanged('text')
-            await emit({ event: 'delta', data: { delta: ev.text } })
-          }
-        }
-        if (replyAsStreamed) ac.signal.throwIfAborted()
+      // A refused extra pass is the engine's failure, as a refused round is (CHEF-R15-SB-1), not an answer that never came.
+      if (!res.ok || !res.body) throw await engineRefusal(d, engineKind, res)
+      const reader = res.body.getReader()
+      const decoder = new TextDecoder()
+      let buf = ''
+      // `.catch()` is load-bearing (GitHub #177) — see the identical guard in the main round
+      // loop above: on abort the fetch layer errors the body stream first, and cancelling an
+      // already-errored stream returns a REJECTED promise, which bare `void` left floating.
+      const cancelReader = () => { void reader.cancel().catch(() => {}) }
+      if (ac.signal.aborted) {
+        cancelReader()
+      } else {
+        ac.signal.addEventListener('abort', cancelReader, { once: true })
       }
+
+      let parseState = initParseState()
+      pendingParse = parseState
+      roundLoop: while (true) {
+        const { done, value } = await reader.read()
+        if (done) break
+        buf += decoder.decode(value, { stream: true })
+        const lines = buf.split('\n')
+        buf = lines.pop() ?? ''
+        for (const line of lines) {
+          if (!line.startsWith('data: ')) continue
+          const raw = line.slice(6).trim()
+          if (raw === '[DONE]') break roundLoop
+          let chunk: Record<string, unknown>
+          try { chunk = JSON.parse(raw) as Record<string, unknown> } catch { continue }
+          const engineError = loop.streamErrors === 'ignore' ? undefined : streamChunkError(chunk)
+          if (engineError) {
+            // Nothing more is read from this stream: hang up so the engine stops, and drop the abort hook with it.
+            ac.signal.removeEventListener('abort', cancelReader)
+            cancelReader()
+            throw new EngineStreamError(engineErrorText(d, engineKind, engineError))
+          }
+          readPassFigures(passFigures, chunk)
+          if (chunk.usage) ports.onUsage?.(chunk.usage)
+          const choices = chunk.choices as Array<{ delta?: { content?: string; reasoning_content?: string; reasoning?: string }; finish_reason?: string }> | undefined
+          if (!choices?.length) continue
+          const delta = choices[0].delta ?? {}
+          const rc = (delta.reasoning_content ?? delta.reasoning) as string | undefined
+          if (rc) {
+            fullReasoning += rc
+            replyChanged('text')
+            await emit({ event: 'reasoning', data: { delta: rc } })
+            continue
+          }
+          const raw_content = delta.content ?? ''
+          if (!raw_content) continue
+          const { state: nextState, events: parseEvents } = feedChunk(parseState, raw_content)
+          parseState = nextState
+          pendingParse = parseState
+          for (const ev of parseEvents) {
+            if (ev.type === 'reasoning') {
+              fullReasoning += ev.text
+              replyChanged('text')
+              await emit({ event: 'reasoning', data: { delta: ev.text } })
+            } else {
+              fullContent += ev.text
+              if (!ttftMs) ttftMs = Date.now() - requestStart
+              liveOut++
+              passFigures.outputPieces++
+              if (localAccounting) d.manager.setLiveGen({ phase: 'gen', pct: 0, outputTokens: liveOut })
+              replyChanged('text')
+              await emit({ event: 'delta', data: { delta: ev.text } })
+            }
+          }
+        }
+      }
+      ac.signal.removeEventListener('abort', cancelReader)
+      if (!replyAsStreamed) ac.signal.throwIfAborted() // a quiet end on Stop, as in the round loop above
+      pendingParse = null
+      for (const ev of flushState(parseState)) {
+        if (ev.type === 'reasoning') {
+          fullReasoning += ev.text
+          replyChanged('text')
+          await emit({ event: 'reasoning', data: { delta: ev.text } })
+        } else {
+          fullContent += ev.text
+          replyChanged('text')
+          await emit({ event: 'delta', data: { delta: ev.text } })
+        }
+      }
+      if (replyAsStreamed) ac.signal.throwIfAborted()
     }
   } catch (e: unknown) {
     // Whatever was thrown once the turn was stopped is the Stop's doing (a linked host's leg cut off
     // under it, a body that errors otherwise than with an AbortError): not an engine failure.
-    const isAbort = (e as Error)?.name === 'AbortError' || ac.signal.aborted
+    // A turn ended by an engine failure while no request was in flight (its AbortController aborted with the failure,
+    // turn-test-hooks.ts) ends as that failure, not as a Stop.
+    const isAbort = !(ac.signal.reason instanceof EngineStreamError) && ((e as Error)?.name === 'AbortError' || ac.signal.aborted)
     aborted = isAbort
     if (!isAbort) {
       engineFailed = true
@@ -1171,71 +1243,18 @@ export async function runGenerationCore<S = never>(d: Deps, turn: GenerationTurn
 
   const totalMs = Date.now() - requestStart
   const thinkMs = thinkStart && thinkEnd ? thinkEnd - thinkStart : 0
-  const ctxMax = upstream.ctxMax
-
-  // An aborted turn (Stop, deleting the chat, an engine kill switch) can be cut off
-  // before the engine's final usage/timings chunk ever arrives, leaving completion_tokens at its
-  // default 0 — even though real output WAS generated, IS persisted (fullContent below), and WILL
-  // sit in context for the next turn. liveOut (incremented per streamed delta, above) is the one
-  // number we still have in that case; fall back to it instead of silently reporting "0 tokens"
-  // for a message that plainly has content (GitHub #52: "when you interrupt a model's response,
-  // the token count remains as 0+0, yet the model still sees the message in context, and the
-  // total token count remains unchanged").
-  const genTokensFallback = finalUsage.completion_tokens || liveOut
-  // The prompt half of the same problem (GitHub #52 item 9). `genTokens` has had its liveOut
-  // fallback for a while; `promptTokens` had none, so an interrupted turn rendered "0+147
-  // tokens" and ctxUsed was short by the ENTIRE prompt — the number the next turn's context
-  // budget is judged against. lastPromptTotal is the engine's own streamed prompt size (see its
-  // declaration); 0 when the engine never reported one, which reproduces the old behavior
-  // rather than fabricating a count.
-  const promptTokensFallback = finalUsage.prompt_tokens || lastPromptTotal
-
-  const stats: Partial<MessageStats> = {
-    ttftMs,
-    totalMs,
-    thinkMs,
-    // Full context occupancy: cache-reused prompt tokens still sit in the KV cache / context
-    // window (they're skipped only for recomputation), so they must stay counted here.
-    // Not for a turn that failed before the engine reported its prompt's size: a send refused
-    // on its first round (400 exceed_context_size_error, a 503 while a model loads) has no
-    // measurement, and the 0 it wrote became the reading maybeAutoCompact judges the next turn
-    // by, so a chat refused for its size was never compacted again. With no ctxUsed the gate
-    // reads the last reply that has one (lastCtxUsage).
-    ...(engineFailed && !promptTokensFallback ? {} : { ctxUsed: promptTokensFallback + genTokensFallback }),
-    ctxMax,
-    model: upstream.modelName,
-    aborted,
-  }
-  const fullPrompt = finalUsage.prompt_tokens ?? 0
-  const cachedExplicit = finalUsage.prompt_tokens_details?.cached_tokens
-  if (finalTimings.prompt_n) {
-    const processed = finalTimings.prompt_n
-    stats.promptTokens = fullPrompt || processed
-    stats.promptMs     = finalTimings.prompt_ms
-    stats.promptTps    = finalTimings.prompt_per_second
-    stats.genTokens    = finalTimings.predicted_n
-    stats.genMs        = finalTimings.predicted_ms
-    stats.tps          = finalTimings.predicted_per_second
-    stats.cachedTokens = cachedExplicit ?? Math.max(0, (fullPrompt || processed) - processed)
-  } else {
-    // No final timings — the interrupted/failed case. `fullPrompt` is 0 here whenever the usage
-    // chunk never landed, which is precisely when the streamed prompt total has to stand in.
-    stats.promptTokens = promptTokensFallback
-    stats.genTokens    = genTokensFallback
-    stats.genMs        = totalMs - ttftMs
-    stats.tps          = stats.genMs > 0 ? Math.round((stats.genTokens / stats.genMs) * 1000 * 10) / 10 : 0
-    stats.cachedTokens = cachedExplicit ?? lastPromptCached
-    // LiteRT-LM sends token counts but no timings, so derive prefill from TTFT. Only for a single-round turn: with tool
-    // calls, `ttftMs` spans earlier rounds too and would understate the speed. Only for the LOCAL engine: a Turbo Link
-    // host's engine is not this machine's, and its own stats stand.
-    if (localAccounting && engineKind === 'litert-lm' && allToolCalls.length === 0) {
-      const pf = litertLmPrefillStats(finalUsage.prompt_tokens, ttftMs)
-      if (pf) {
-        stats.promptMs = pf.promptMs
-        stats.promptTps = pf.promptTps
-      }
-    }
-  }
+  const extraPassRan = keptRoundOutput !== undefined
+  const lastRound = { usage: finalUsage, timings: finalTimings, promptTotal: lastPromptTotal, promptCached: lastPromptCached, outputPieces: keptRoundOutput ?? liveOut }
+  const stats = replyStats(
+    keptFigures({ ...lastRound, reported: roundReported }, extraPassFigures),
+    {
+      totalMs, ttftMs, thinkMs, ctxMax: upstream.ctxMax, model: upstream.modelName, aborted, engineFailed,
+      speedFromTurnClock: !extraPassRan,
+      // Only for a single-round turn: with tool calls, `ttftMs` spans earlier rounds too and would understate the speed.
+      // Only for the LOCAL engine: a Turbo Link host's engine is not this machine's, and its own stats stand.
+      prefillFromTtft: localAccounting && engineKind === 'litert-lm' && allToolCalls.length === 0,
+    },
+  )
 
   // F-022: run the heuristic referee on Research persona replies before persisting.
   // Pure string/regex — synchronous, < 5ms, no IO.
@@ -1257,7 +1276,13 @@ export async function runGenerationCore<S = never>(d: Deps, turn: GenerationTurn
       : undefined
 
   // The one terminal write. Awaited only after the local ledgers below, which ran after it before the port existed.
-  const finalized = persistence.finalize({ content: fullContent, reasoning: fullReasoning, toolCalls: allToolCalls, stats, researchMeta })
+  // Not stopped (aborted), failed or restored (returned above), and not waiting: a turn waiting on an approval has not
+  // reached its end (CHEF-C-115).
+  const endedWithoutText = !aborted && !engineFailed && needsExtraPass(fullContent)
+  const finalized = persistence.finalize({
+    content: fullContent, reasoning: fullReasoning, toolCalls: allToolCalls, stats, researchMeta,
+    ...(endedWithoutText ? { endedWithoutText: true as const } : {}),
+  })
   // Both are LOCAL measurements of LOCAL hardware. A remote turn's t/s describes the
   // HOST's GPU: reporting it as a bench_result for this machine's config would poison the
   // fleet-wide bench corpus, and folding it into this manager's session averages is the
@@ -1434,6 +1459,23 @@ function reportChatBenchResult(d: Deps, ms: ModelInfo, stats: Partial<MessageSta
  *  are untouched — Stop aborts via the AbortController, which is what sets `aborted: true`; this
  *  only stops write failures from being fatal. PURE-ish and exported so the latch behaviour is
  *  pinned by tests. */
+/** Where an unparseable call's answer goes: the stream, the reply's calls, the model's messages and the round. */
+interface UnparseableCallAnswer {
+  emit: EmitSink
+  allToolCalls: ToolCallRecord[]
+  iterMessages: GenerationMessage[]
+  settled: SettledToolCall[]
+}
+
+/** Answers a call whose argument text did not parse (CHEF-C-021): shown failed with `text`, recorded with it as its
+ *  error, and given to the model as the call's result, so the turn goes on to its next call. */
+async function answerUnparseableCall(tc: { id: string; name: string }, text: string, answer: UnparseableCallAnswer): Promise<void> {
+  await answer.emit({ event: 'tool_call', data: { id: tc.id, name: tc.name, args: {}, status: 'error', result: text } })
+  answer.allToolCalls.push({ id: tc.id, name: tc.name, args: {}, error: text })
+  answer.iterMessages.push({ role: 'tool', content: text, tool_call_id: tc.id })
+  answer.settled.push({ id: tc.id, name: tc.name, args: {}, result: text })
+}
+
 export function resilientSink(sink: EmitSink): EmitSink & { clientGone: () => boolean } {
   let gone = false
   const wrapped = async (ev: { event: string; data: unknown }): Promise<void> => {
@@ -1449,6 +1491,12 @@ export function resilientSink(sink: EmitSink): EmitSink & { clientGone: () => bo
   return Object.assign(wrapped, { clientGone: () => gone })
 }
 
+/** The tool definitions less those of turn tools withheld for the rest of the turn (not-run-tool.ts). */
+function withoutWithheld(defs: ToolDefinition[], turnTools: readonly TurnTool[] | undefined): ToolDefinition[] {
+  const withheld = new Set((turnTools ?? []).filter((tool) => showsNotRun(tool) && tool.withheldResult() !== null).map((tool) => tool.name))
+  return withheld.size === 0 ? defs : defs.filter((def) => !withheld.has(def.function.name))
+}
+
 /** An error the engine reported INSIDE a 200 stream, as `data: {"error": ...}`. llama-server does this when a
  *  request fails after streaming began, and LiteRT-LM does it for every runtime failure (a prompt longer than the
  *  bundle's context, for one). Such a chunk has no `choices`, so the round loop skipped it and the turn ended as an
@@ -1458,6 +1506,14 @@ export class EngineStreamError extends Error {
   constructor(message: string, readonly refusal?: { status: number; reason: string | undefined }) {
     super(message)
   }
+}
+
+/** The engine's refusal of a request (an HTTP error status, or no body) as the turn's failure. The engine's own
+ *  reason, from its body or (LiteRT-LM) its status line, says far more than the status code. */
+async function engineRefusal(d: Deps, engineKind: string, res: Response): Promise<EngineStreamError> {
+  let reason = await engineErrorReason(res)
+  if (reason) reason = engineErrorText(d, engineKind, reason)
+  return new EngineStreamError(reason ? `Engine returned ${res.status}: ${reason}` : `Engine returned ${res.status}`, { status: res.status, reason: reason || undefined })
 }
 
 /** What the catch makes of a thrown failure (GenerationOutcome.failure); `requesting`: it came from the request itself. */
