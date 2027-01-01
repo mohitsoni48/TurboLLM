@@ -156,8 +156,13 @@ jobs:
           SLOW='^src/(cli\.keeper|native/gguf\.parity|media/api/test/held-streams|media/test/gpu-reload-never-dropped|media/test/integrity/msti-delete-vectors|media/test/store-register|media/test/characterisation/msti-char-(delete|store))\.test\.ts$'
           slow=$(printf '%s\n' $files | grep -E "$SLOW" || true)
           fast=$(printf '%s\n' $files | grep -v -E "$SLOW")
-          npx tsx --test --test-timeout=60000 $fast
-          [ -z "$slow" ] || npx tsx --test --test-timeout=600000 $slow
+          # The second reporter names each failed test in an annotation, readable on the run page without the log.
+          report='--test-reporter=tap --test-reporter-destination=stdout --test-reporter=./src/test-support/github-annotations.mjs --test-reporter-destination=stdout'
+          status=0
+          npx tsx --test $report --test-timeout=60000 $fast || status=1
+          # The slow files run even when a fast one failed, so that one run names every failure.
+          [ -z "$slow" ] || npx tsx --test $report --test-timeout=600000 $slow || status=1
+          exit $status
         working-directory: turbollm
 
   # A Windows smoke subset of the unit tests: the code that spawns through cmd.exe and the job sentinel, where a
