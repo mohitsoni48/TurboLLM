@@ -213,6 +213,9 @@ interface CacheRow {
 }
 
 const SPLIT_RE = /^(.*)-(\d{5})-of-(\d{5})\.gguf$/i
+/** A GGUF named as a speculative-decoding draft or MTP head: the web's copy of this rule is
+ *  web/src/lib/companion-file.ts, which says why it is this narrow. */
+const DRAFT_FILE_RE = /^mtp(?=[-_.])|(?:^|[-_.])(?:draft|drafter|dflash|eagle3|mtp[-_]assistant)(?=[-_.])/i
 
 /** A LiteRT-LM bundle — one self-contained model per `.litertlm` file. One definition
  *  shared by every branch that recognises the format (repo classification, expansion,
@@ -498,9 +501,9 @@ export class HfClient {
       files.push({ rfilename: chosen.path, size: sizeOf(chosen), sha256: chosen.lfs?.oid, mmproj: false })
     }
 
-    // Pair an mmproj projector with an actual model download (not with another mmproj):
-    // prefer one in the model's own directory, else the largest anywhere in the repo.
-    if (!wantBase.includes('mmproj')) {
+    // Pair an mmproj projector with an actual model download (not with another mmproj or a draft model, which never
+    // uses one): prefer one in the model's own directory, else the largest anywhere in the repo.
+    if (!wantBase.includes('mmproj') && !DRAFT_FILE_RE.test(base(chosen.path))) {
       const projectors = ggufs.filter((e) => base(e.path).toLowerCase().includes('mmproj'))
       const sameDir = projectors.filter(inModelDir)
       const best = (sameDir.length ? sameDir : projectors).sort((a, b) => sizeOf(b) - sizeOf(a))[0]

@@ -160,3 +160,22 @@ test('POST /v1/messages leaves a non-prefixed model id untouched', async () => {
 
   assert.equal(routed.model, 'qwen3-8b|Q4|123')
 })
+
+// #456: a DFlash draft was offered to API clients as a model.
+test('GET /v1/models never lists a draft model: any engine, no engine, or every engine shown', async () => {
+  const draft = { key: 'muse-assistant|NVFP4|1', name: 'Muse assistant', format: 'gguf', arch: 'dflash' }
+  for (const [showAllEngineModels, active] of [[false, { kind: 'llama-server' }], [true, { kind: 'llama-server' }], [false, null]] as const) {
+    const deps = fakeDeps({ model: null })
+    const cfg = { modelDefaults: { maxTokens: 0 }, gateway: { autoSwap: true }, showAllEngineModels }
+    Object.assign(deps, {
+      scanner: { list: () => ({ models: [...LIBRARY, draft], scanning: false, lastScanAt: '' }) },
+      store: { snapshot: () => cfg, read: () => cfg },
+      registry: { active: () => active, layaEngine: () => null },
+    })
+    const app = new Hono()
+    registerGateway(app, deps)
+    const body = (await (await app.request('/v1/models')).json()) as { data: Array<{ id: string }> }
+    assert.equal(body.data.length, LIBRARY.length * 2, `showAll=${showAllEngineModels}, engine=${active?.kind}`)
+    assert.ok(!body.data.some((e) => e.id.includes('muse-assistant')))
+  }
+})

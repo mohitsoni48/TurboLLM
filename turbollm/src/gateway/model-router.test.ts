@@ -73,6 +73,18 @@ function router(
 
 const STORE = fakeStore({ keepN: 3 })
 
+// #456: a draft is often named after its target, so the partial-name fallback must not pick it.
+test('targetEntry: a partial model name skips a draft; its exact key still names it', () => {
+  const models = [
+    { key: 'muse-assistant', name: 'Muse-30B-assistant', format: 'gguf', arch: 'dflash' },
+    { key: 'muse-it', name: 'Muse-30B-it', format: 'gguf', arch: 'gemma4' },
+  ]
+  const scanner = { get: () => undefined, list: () => ({ models }) } as never
+  const r = new ModelRouter(STORE, {} as never, fakeManager('stopped', null), scanner, undefined)
+  assert.equal(r.targetEntry('muse-30b')?.key, 'muse-it')
+  assert.equal(r.targetEntry('muse-assistant')?.key, 'muse-assistant')
+})
+
 // ── loadedModelKeys (F-033) ───────────────────────────────────────────────────
 test('loadedModelKeys: empty when nothing is loaded', () => {
   const r = router(fakeManager('stopped', null), STORE)

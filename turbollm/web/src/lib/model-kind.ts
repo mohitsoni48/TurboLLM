@@ -3,9 +3,9 @@ import type { ModelEntry, TextClassificationRuntime } from './types'
 const RUNTIME_LABELS: Record<TextClassificationRuntime, string> = { vllm: 'vLLM', laya: 'Laya engine' }
 
 /** A model a chat/code/routine turn can run on. A text classification model labels or scores text; it never
- *  chats. */
-export function isChatModel(m: Pick<ModelEntry, 'jev' | 'laya'>): boolean {
-  return !isSystemOneModel(m)
+ *  chats. A draft model only speeds up another model. */
+export function isChatModel(m: Pick<ModelEntry, 'jev' | 'laya' | 'draft'>): boolean {
+  return !isSystemOneModel(m) && !m.draft
 }
 
 /** Whether the Models screen or a model picker lists `m` for loading: when the selected engine can run it, or when the
@@ -68,9 +68,9 @@ export function chatModelsForPicker(models: ModelEntry[], showAllEngineModels: b
 /** Whether `m`'s Load is offered: always when the selected engine runs it, and once the user shows every model (that
  *  setting, or the Models screen's "Show all") also when it does not, since such a load starts on the selected engine
  *  and fails there with its error rather than being refused up front. A Laya model never runs on the selected engine
- *  (its own Laya engine does), so with no Laya engine installed its Load stays off. */
-export function loadOffered(m: Pick<ModelEntry, 'compatibleWithActiveEngine' | 'laya'>, showAllEngineModels: boolean): boolean {
-  return m.compatibleWithActiveEngine !== false || (showAllEngineModels && !m.laya)
+ *  (its own Laya engine does), so with no Laya engine installed its Load stays off. A draft model never loads. */
+export function loadOffered(m: Pick<ModelEntry, 'compatibleWithActiveEngine' | 'laya' | 'draft'>, showAllEngineModels: boolean): boolean {
+  return !m.draft && (m.compatibleWithActiveEngine !== false || (showAllEngineModels && !m.laya))
 }
 
 /** A model that answers through POST /v1/systemone — a Jev NLI classifier (on vLLM) or a Laya

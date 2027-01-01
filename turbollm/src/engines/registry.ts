@@ -7,7 +7,7 @@ import { probe, PROBE_FORMAT, type ProbeResult } from './probe'
 import type { ReleaseProvenance } from './release-install'
 import { normRepoUrl, sameRepo } from './build-runner'
 import type { ModelEntry } from '../models/scanner'
-import { isSdkRow, modelIncompatibility, TURBOLLM_SDK_KIND, type Incompatibility } from './compat'
+import { draftRefusal, isSdkRow, modelIncompatibility, TURBOLLM_SDK_KIND, type Incompatibility } from './compat'
 import type { SdkEngineInfo } from './sdk-engines'
 
 /** Auto-provisioned official builds live under `<dataDir>/engines/llama.cpp-…/`.
@@ -709,7 +709,7 @@ export function unlistedForLoading(
   showAllEngineModels: boolean,
   registry: Pick<Registry, 'active' | 'layaEngine'>,
 ): (e: Parameters<typeof modelIncompatibility>[1]) => Incompatibility | null {
-  if (showAllEngineModels) return () => null
+  if (showAllEngineModels) return draftRefusal // a draft is no model to list, whatever is shown
   const once = <T>(f: () => T): (() => T) => {
     let v: { r: T } | undefined
     return () => (v ??= { r: f() }).r
@@ -717,6 +717,6 @@ export function unlistedForLoading(
   const memo = { active: once(() => registry.active()), layaEngine: once(() => registry.layaEngine()) }
   return (e) => {
     const engine = engineForModel(memo, e)
-    return engine ? modelIncompatibility(engine, e) : null
+    return engine ? modelIncompatibility(engine, e) : draftRefusal(e)
   }
 }

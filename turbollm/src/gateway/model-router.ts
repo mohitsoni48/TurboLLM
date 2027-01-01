@@ -10,7 +10,7 @@ import type { Scanner, ModelEntry } from '../models/scanner'
 import type { ComfyGuard } from '../engines/comfy-guard'
 import { placeOnFreeVram, type LoadProfile } from '../models/profile'
 import { planOffload } from '../models/offload'
-import { EMBEDDINGS_UNAVAILABLE, engineHoldsOneModel, engineWithholdsEmbeddings, manualLoadRefusal, modelIncompatibility, refusedOnEveryEngine, type Incompatibility } from '../engines/compat'
+import { EMBEDDINGS_UNAVAILABLE, engineHoldsOneModel, engineWithholdsEmbeddings, manualLoadRefusal, modelIncompatibility, refusedOnEveryEngine, draftRefusal, type Incompatibility } from '../engines/compat'
 import { engineForModel } from '../engines/registry'
 import { buildStartOpts, gpuBlockUserSet } from '../engines/start-opts'
 import { getSysInfo, type SysInfo } from '../sysinfo/sysinfo'
@@ -1152,7 +1152,8 @@ export class ModelRouter {
       models.find(e => `claude-${e.key}` === requested) ??
       models.find(e => e.name === requested) ??
       models.find(e => e.name.toLowerCase() === requested.toLowerCase()) ??
-      models.find(e => e.name.toLowerCase().includes(requested.toLowerCase()))
+      // Not a draft: one is often named after its target and cannot answer for it.
+      models.find(e => !draftRefusal(e) && e.name.toLowerCase().includes(requested.toLowerCase()))
     )
   }
 
