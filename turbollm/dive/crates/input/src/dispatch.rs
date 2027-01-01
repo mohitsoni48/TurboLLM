@@ -126,7 +126,11 @@ fn go(
                 return Err(DiveError::other("that field cannot be changed"));
             }
             permit.check()?;
-            p.set_value(text.expose()).map_err(failed)
+            p.set_value(text.expose()).map_err(failed)?;
+            // The keyboard goes along, for an Enter that follows. The text is
+            // in the field either way.
+            let _ = send::bring_to_front(window).map(|()| control().map(|c| c.set_focus()));
+            Ok(())
         }
         (Way::FocusAndType, Action::Type { text, .. }) => {
             send::bring_to_front(window)?;

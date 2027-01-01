@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { androidChanged, changedFiles } from './changed-areas.mjs';
+import { androidChanged, changedFiles, diveChanged } from './changed-areas.mjs';
 
 const YES = [
   'android/app/build.gradle.kts',
@@ -51,8 +51,15 @@ test('changedFiles: a failing git diff yields null; success yields the lines', (
   assert.deepEqual(seen[0], ['diff', '--name-only', 'a', 'b']);
 });
 
-test('CLI: a zero base prints android=true', () => {
+test('diveChanged: the program and its workflow, but not its docs or the rest', () => {
+  for (const f of ['turbollm/dive/shell/src/bar.rs', 'turbollm/dive/Cargo.lock', 'turbollm\\dive\\ui\\bar.html', '.github/workflows/dive-build.yml']) assert.equal(diveChanged([f]), true, f);
+  for (const f of ['turbollm/dive/README.md', 'turbollm/src/dive/companion.ts', 'turbollm/package.json', '.github/workflows/ci.yml', 'docs/x.md']) assert.equal(diveChanged([f]), false, f);
+  assert.equal(diveChanged(['docs/x.md', 'turbollm/dive/deny.toml']), true);
+  assert.equal(diveChanged([]), false);
+});
+
+test('CLI: a zero base prints that everything changed', () => {
   const r = spawnSync(process.execPath, [fileURLToPath(new URL('./changed-areas.mjs', import.meta.url)), '--base', '0'.repeat(40), '--head', 'HEAD'], { encoding: 'utf8' });
   assert.equal(r.status, 0);
-  assert.equal(r.stdout.trim(), 'android=true');
+  assert.equal(r.stdout.trim(), 'android=true\ndive=true');
 });

@@ -145,10 +145,10 @@ const HARMLESS: &[&str] = &[
     "about", "actual", "address", "all", "as", "back", "bar", "blank", "bookmarks", "by", "cancel", "close",
     "collapse", "contact", "copy", "desktop", "details", "dismiss", "doc", "document", "documents", "down",
     "downloads", "edit", "exit", "expand", "explore", "favorites", "favourites", "file", "files", "filter",
-    "find", "first", "fit", "folder", "folders", "forward", "full", "fullscreen", "go", "grid", "help", "hide",
+    "find", "first", "fit", "folder", "folders", "full", "fullscreen", "go", "grid", "help", "hide",
     "history", "home", "icons", "in", "inbox", "language", "last", "later", "layout", "library", "list", "main",
     "maximise", "maximize", "menu", "minimise", "minimize", "more", "name", "navigation", "new", "news", "next",
-    "not", "now", "of", "open", "options", "out", "page", "pages", "panel", "pictures", "photos", "preferences",
+    "not", "now", "of", "options", "out", "page", "pages", "panel", "pictures", "photos", "preferences",
     "previous", "properties", "recent", "redo", "refresh", "reload", "rename", "save", "screen",
     "scroll", "search", "select", "selection", "settings", "show", "sidebar", "size", "skip", "sort", "status",
     "tab", "tabs", "the", "this", "tips", "title", "to", "toggle", "toolbar", "tools", "top", "type", "undo",
@@ -175,13 +175,7 @@ const HARMLESS: &[&str] = &[
 ];
 
 /// Harmless as a whole name only.
-const HARMLESS_NAMES: &[&str] = &[
-    "no thanks",
-    "restore",
-    "restore down",
-    "subscriptions",
-    "watch later",
-];
+const HARMLESS_NAMES: &[&str] = &["no thanks", "restore down", "subscriptions", "watch later"];
 
 /// What people press on a calculator. Elsewhere a cross deletes and a number
 /// is a price or a choice.
@@ -607,7 +601,7 @@ mod tests {
             &gate(&seen(Role::Image, "trash can"), &click),
             "delete"
         ));
-        assert_eq!(gate(&seen(Role::Text, "Open folder"), &click), Gate::Allow);
+        assert_eq!(gate(&seen(Role::Text, "New folder"), &click), Gate::Allow);
         assert!(asks(
             &gate(&seen(Role::Text, "Rain radar"), &click),
             "cannot tell"
@@ -663,6 +657,10 @@ mod tests {
             ("4,99", "cannot tell"),
             ("Save now \u{20ac}20", "cannot tell"),
             ("Open file", "program"),
+            // Starts a program, sends a message on, brings an old version back.
+            ("Open", "cannot tell"),
+            ("Forward", "cannot tell"),
+            ("Restore", "cannot tell"),
             ("Launch the rockets", "cannot tell"),
             ("\u{e74d}", "cannot tell"),
             (

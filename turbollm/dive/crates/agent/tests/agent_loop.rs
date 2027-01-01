@@ -820,6 +820,12 @@ async fn a_yes_for_one_item_is_not_a_yes_for_the_next() {
     for (before, after) in [
         ("Opened 2 minutes ago", "Opened 3 minutes ago"),
         ("0:41 / 3:20", "0:44 / 3:20"),
+        ("Downloading, 41 %", "Downloading, 42 %"),
+        ("3.2 MB/s, 12.4 MB of 300 MB", "2,9 MB/s, 15 MB of 300 MB"),
+        (
+            "41% (12/300 MB), 1 min 20 s left",
+            "42% (13/300 MB), 59 s left",
+        ),
     ] {
         assert_eq!(
             cards_while(photo("IMG_1.jpg", before), photo("IMG_1.jpg", after)).await,
@@ -827,6 +833,24 @@ async fn a_yes_for_one_item_is_not_a_yes_for_the_next() {
             "time passes by itself"
         );
     }
+    for (before, after) in [("3/12", "4/12"), ("2 MB", "5 MB"), ("Draft 1", "Draft 2")] {
+        assert_eq!(
+            cards_while(photo("IMG", before), photo("IMG", after)).await,
+            2,
+            "{before} may be another item than {after}"
+        );
+    }
+    let linked = |name: &str| {
+        vec![
+            el(0, Role::Link, name, None),
+            el(5, Role::Button, "Delete", None),
+        ]
+    };
+    assert_eq!(cards_while(linked("My post"), linked("My post")).await, 1);
+    assert_eq!(
+        cards_while(linked("My post"), linked("My other post")).await,
+        2
+    );
     // The button in the bar on top is about what is selected.
     let list = |chosen: usize| {
         let row = |i: usize| {

@@ -1905,7 +1905,7 @@ impl About {
 
 /// The texts nearest to the control, or all without one, and what is selected.
 fn around(window: &WindowSnapshot, on: Option<&UiElement>) -> Vec<String> {
-    const NEAREST: usize = 12;
+    const NEAREST: usize = 16;
     let says = |e: &UiElement| {
         let value = e
             .value
@@ -1920,7 +1920,7 @@ fn around(window: &WindowSnapshot, on: Option<&UiElement>) -> Vec<String> {
         .filter(|e| {
             matches!(
                 e.role,
-                Role::Text | Role::Image | Role::Document | Role::Edit
+                Role::Text | Role::Link | Role::Image | Role::Document | Role::Edit
             )
         })
         .map(|e| (on.map_or(0, |on| gap(&on.bounds, &e.bounds)), says(e)))
@@ -1946,37 +1946,99 @@ fn gap(a: &Rect, b: &Rect) -> i64 {
 }
 
 /// The words without the parts that change by themselves: "12:04", "2 minutes
-/// ago". Other numbers stay, because they may be the name of a photo.
+/// ago", "41 %", "3.2 MB/s", "12 of 300 MB". Other numbers stay, because they
+/// may be the name of a photo, and so does a size that stands alone.
 fn without_clock(text: &str) -> String {
-    const UNITS: &[&str] = &[
-        "s", "sec", "second", "m", "min", "minute", "h", "hr", "hour",
+    const TIMES: &[&str] = &[
+        "s", "sec", "second", "m", "min", "minute", "h", "hr", "hour", "d", "day",
     ];
-    let words: Vec<&str> = text.split_whitespace().collect();
-    let bare = |w: &str| {
-        w.trim_matches(|c: char| !c.is_alphanumeric())
-            .to_lowercase()
+    const SIZES: &[&str] = &[
+        "b", "byte", "bytes", "kb", "mb", "gb", "tb", "kib", "mib", "gib", "tib", "bit", "kbit",
+        "mbit", "gbit",
+    ];
+    const SPEEDS: &[&str] = &["bps", "kbps", "mbps", "gbps", "fps"];
+    let words: Vec<String> = text
+        .split_whitespace()
+        .map(|w| {
+            w.trim_matches(|c: char| !c.is_alphanumeric() && c != '%' && c != '/')
+                .to_lowercase()
+        })
+        .collect();
+    let word = |i: usize| words.get(i).map_or("", String::as_str);
+    let is_number = |w: &str| {
+        w.starts_with(|c: char| c.is_ascii_digit())
+            && w.chars()
+                .all(|c| c.is_ascii_digit() || c == '.' || c == ',')
     };
-    let is_number = |w: &str| !w.is_empty() && w.chars().all(|c| c.is_ascii_digit());
-    let is_unit =
-        |w: &str| UNITS.contains(&w) || w.strip_suffix('s').is_some_and(|w| UNITS.contains(&w));
-    let is_time = |w: &str| w.contains(':') && w.split(':').all(is_number);
-    // "5m" and "5 minutes", when "ago" or "left" follows.
+    let is_time =
+        |w: &str| TIMES.contains(&w) || w.strip_suffix('s').is_some_and(|w| TIMES.contains(&w));
+    let is_speed = |w: &str| {
+        SPEEDS.contains(&w)
+            || w.strip_suffix("/s")
+                .or_else(|| w.strip_suffix("/sec"))
+                .is_some_and(|w| SIZES.contains(&w))
+    };
+    // The unit of the number that begins at a word, in it or after it, and
+    // where the next word begins.
+    let amount = |i: usize| -> Option<(&str, usize)> {
+        let w = word(i);
+        let unit = w.trim_start_matches(|c: char| c.is_ascii_digit() || c == '.' || c == ',');
+        let number = &w[..w.len() - unit.len()];
+        if !is_number(number) {
+            None
+        } else if unit.is_empty() {
+            Some((word(i + 1), i + 2))
+        } else {
+            Some((unit, i + 1))
+        }
+    };
+    // Where the changing part that begins at a word ends.
+    let changes = |i: usize| -> Option<usize> {
+        let w = word(i);
+        if w.contains(':') && w.split(':').all(is_number) {
+            return Some(i + 1);
+        }
+        // "12/300 MB", but not "3/12", which may be a page.
+        if let Some((done, all)) = w.split_once('/')
+            && is_number(done)
+        {
+            let size = all.trim_start_matches(|c: char| c.is_ascii_digit() || c == '.' || c == ',');
+            let is_all = size.len() < all.len();
+            return (is_all && SIZES.contains(&if size.is_empty() { word(i + 1) } else { size }))
+                .then_some(i + 1);
+        }
+        let (unit, next) = amount(i)?;
+        if unit == "%" || is_speed(unit) {
+            return Some(next);
+        }
+        let of = |i: usize| matches!(word(i), "of" | "/");
+        let is_size = |i: usize| amount(i).is_some_and(|(unit, _)| SIZES.contains(&unit));
+        if SIZES.contains(&unit) && of(next) && is_size(next + 1) {
+            return Some(next);
+        }
+        // "12 of 300 MB".
+        if is_number(w) && of(i + 1) && is_size(i + 2) {
+            return Some(i + 1);
+        }
+        // "1 min 20 s left".
+        let (mut unit, mut end) = (unit, next);
+        while is_time(unit) {
+            if matches!(word(end), "ago" | "left" | "remaining") {
+                return Some(end + 1);
+            }
+            (unit, end) = amount(end)?;
+        }
+        None
+    };
     let mut kept: Vec<&str> = Vec::new();
     let mut i = 0;
-    while i < words.len() {
-        let next = |n: usize| words.get(i + n).map(|w| bare(w)).unwrap_or_default();
-        let ends = |w: String| matches!(w.as_str(), "ago" | "left" | "remaining");
-        let glued = next(0);
-        let digits = glued.trim_start_matches(|c: char| c.is_ascii_digit());
-        if is_time(&next(0)) {
-            i += 1;
-        } else if is_number(&next(0)) && is_unit(&next(1)) && ends(next(2)) {
-            i += 3;
-        } else if digits.len() < glued.len() && is_unit(digits) && ends(next(1)) {
-            i += 2;
-        } else {
-            kept.push(words[i]);
-            i += 1;
+    for (at, word) in text.split_whitespace().enumerate() {
+        if at < i {
+            continue;
+        }
+        match changes(at) {
+            Some(end) => i = end,
+            None => kept.push(word),
         }
     }
     kept.join(" ")
