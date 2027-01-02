@@ -821,6 +821,8 @@ async fn a_yes_for_one_item_is_not_a_yes_for_the_next() {
         ("Opened 2 minutes ago", "Opened 3 minutes ago"),
         ("0:41 / 3:20", "0:44 / 3:20"),
         ("Downloading, 41 %", "Downloading, 42 %"),
+        ("12:04", "12:05"),
+        ("0:41/3:20", "0:44/3:20"),
         ("3.2 MB/s, 12.4 MB of 300 MB", "2,9 MB/s, 15 MB of 300 MB"),
         (
             "41% (12/300 MB), 1 min 20 s left",
@@ -833,7 +835,14 @@ async fn a_yes_for_one_item_is_not_a_yes_for_the_next() {
             "time passes by itself"
         );
     }
-    for (before, after) in [("3/12", "4/12"), ("2 MB", "5 MB"), ("Draft 1", "Draft 2")] {
+    for (before, after) in [
+        ("3/12", "4/12"),
+        ("2 MB", "5 MB"),
+        ("Draft 1", "Draft 2"),
+        ("Stand-up at 10:30", "Stand-up at 11:30"),
+        ("10:30 \u{2013} 11:00", "11:30 \u{2013} 12:00"),
+        ("3 days ago", "5 days ago"),
+    ] {
         assert_eq!(
             cards_while(photo("IMG", before), photo("IMG", after)).await,
             2,

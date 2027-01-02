@@ -159,12 +159,21 @@ pub fn put(app: &AppHandle, bar: &WebviewWindow) -> tauri::Result<()> {
         )
     };
     let wanted = core(app).settings().bar_at;
-    let there =
-        wanted.and_then(|(x, y)| monitors.iter().find(|m| area(m).contains(x + 20, y + 20)));
+    let (width, box_height) = size(app);
+    // Whole screens: dropped on the taskbar it still belongs to this one.
+    let screens: Vec<Rect> = monitors
+        .iter()
+        .map(|m| {
+            let (at, size) = (m.position(), m.size());
+            Rect::new(at.x, at.y, size.width as i32, size.height as i32)
+        })
+        .collect();
+    let there = wanted
+        .and_then(|(x, y)| screen_of(Rect::new(x, y, width as i32, box_height as i32), &screens))
+        .and_then(|i| monitors.get(i));
     // The screen that it was on may be gone.
     let wanted = there.and(wanted);
     let screen = there.unwrap_or(&first);
-    let (width, box_height) = size(app);
     let height = state(app).height.unwrap_or(box_height).max(box_height);
     let scale = screen.scale_factor();
     let (x, y) = home(
@@ -174,6 +183,18 @@ pub fn put(app: &AppHandle, bar: &WebviewWindow) -> tauri::Result<()> {
     );
     put_at(app, bar, x, y)?;
     bar.set_size(LogicalSize::new(width, height))
+}
+
+/// The screen that shows the most of it, if any does.
+fn screen_of(bar: Rect, screens: &[Rect]) -> Option<usize> {
+    let shared = |s: &Rect| {
+        let w = (bar.x + bar.w).min(s.x + s.w) - bar.x.max(s.x);
+        let h = (bar.y + bar.h).min(s.y + s.h) - bar.y.max(s.y);
+        i64::from(w.max(0)) * i64::from(h.max(0))
+    };
+    (0..screens.len())
+        .max_by_key(|i| shared(&screens[*i]))
+        .filter(|i| shared(&screens[*i]) > 0)
 }
 
 /// All of the bar on the screen, as near as can be to where it is wanted.
@@ -269,6 +290,20 @@ mod tests {
         assert_eq!(home(Some((-1300, 90)), size, left), (-1280, 100));
         // Wider than the screen: its beginning is seen.
         assert_eq!(home(Some((50, 50)), (3000, 46), screen).0, 0);
+    }
+
+    #[test]
+    fn it_belongs_to_the_screen_that_shows_it() {
+        let screens = [
+            Rect::new(0, 0, 1920, 1080),
+            Rect::new(-1280, 100, 1280, 700),
+        ];
+        let on = |x, y| screen_of(Rect::new(x, y, 440, 46), &screens);
+        assert_eq!(on(30, 900), Some(0));
+        assert_eq!(on(700, 1070), Some(0), "on the taskbar");
+        assert_eq!(on(-400, 300), Some(1), "mostly on the other");
+        assert_eq!(on(-100, 300), Some(0));
+        assert_eq!(on(3000, 400), None, "that screen is gone");
     }
 
     #[test]

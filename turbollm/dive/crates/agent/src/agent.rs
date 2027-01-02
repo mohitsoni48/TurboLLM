@@ -1945,12 +1945,12 @@ fn gap(a: &Rect, b: &Rect) -> i64 {
     i64::from(x).pow(2) + i64::from(y).pow(2)
 }
 
-/// The words without the parts that change by themselves: "12:04", "2 minutes
+/// The words without the parts that change by themselves: a clock, "2 minutes
 /// ago", "41 %", "3.2 MB/s", "12 of 300 MB". Other numbers stay, because they
 /// may be the name of a photo, and so does a size that stands alone.
 fn without_clock(text: &str) -> String {
     const TIMES: &[&str] = &[
-        "s", "sec", "second", "m", "min", "minute", "h", "hr", "hour", "d", "day",
+        "s", "sec", "second", "m", "min", "minute", "h", "hr", "hour",
     ];
     const SIZES: &[&str] = &[
         "b", "byte", "bytes", "kb", "mb", "gb", "tb", "kib", "mib", "gib", "tib", "bit", "kbit",
@@ -1995,7 +1995,16 @@ fn without_clock(text: &str) -> String {
     // Where the changing part that begins at a word ends.
     let changes = |i: usize| -> Option<usize> {
         let w = word(i);
-        if w.contains(':') && w.split(':').all(is_number) {
+        // A clock that stands alone, or "0:41 / 3:20" of a player. Beside other
+        // words it may tell two appointments apart.
+        let is_clock = |w: &str| w.contains(':') && w.split(':').all(is_number);
+        if is_clock(w) {
+            let played = word(i + 1) == "/" || (i > 0 && word(i - 1) == "/");
+            return (words.len() == 1 || played).then_some(i + 1);
+        }
+        if w.split_once('/')
+            .is_some_and(|(at, all)| is_clock(at) && is_clock(all))
+        {
             return Some(i + 1);
         }
         // "12/300 MB", but not "3/12", which may be a page.
