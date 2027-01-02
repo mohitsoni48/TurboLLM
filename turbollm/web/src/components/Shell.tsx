@@ -1,11 +1,12 @@
 import { type ReactNode, useEffect, useLayoutEffect } from 'react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
-import { Boxes, Cpu, PanelsTopLeft, Puzzle, Settings2 } from 'lucide-react'
+import { Boxes, Cpu, MousePointerClick, PanelsTopLeft, Puzzle, Settings2 } from 'lucide-react'
 import { cn } from '../lib/utils'
 import { type ScrollMode, useScrollMode } from '../lib/scroll-mode'
 import type { Status } from '../lib/types'
 import { useRoutinesWithLatestRun } from '../lib/routine-queries'
 import { useSettings } from '../lib/queries'
+import { useDive } from '../lib/dive-queries'
 import { track } from '../lib/api'
 import { rememberWorkspacePath, resolveNavTarget } from '../lib/workspace-nav'
 import { StateChip } from './StateChip'
@@ -32,6 +33,11 @@ const NAV = [
   { to: '/customize', label: 'Customize', icon: Puzzle },
   { to: '/settings',  label: 'Settings',  icon: Settings2 },
 ] as const
+
+/** Only while it is on, and on the computer it works on, so never on a phone's bottom bar. Last, so that it renumbers no
+ *  shortcut. */
+const DIVE_NAV = { to: '/dive', label: 'Turbo Dive', icon: MousePointerClick } as const
+const NAV_WITH_DIVE = [...NAV, DIVE_NAV]
 
 export function Shell({
   status,
@@ -178,14 +184,18 @@ function NavRail({
   // must stop polling entirely, not just render as 0: `useRoutinesWithLatestRun` mounts
   // unconditionally here regardless of route, and a hidden feature has no business fetching in
   // the background.
-  const routinesEnabled = useSettings().query.data?.experimental?.routines ?? false
+  const settings = useSettings().query.data
+  const routinesEnabled = settings?.experimental?.routines ?? false
   const { items: routineItems } = useRoutinesWithLatestRun(routinesEnabled)
   const routinesNeedingAttention = routinesEnabled
     ? routineItems.filter((it) => it.latestRun?.status === 'needs_approval').length
     : 0
 
+  const diveOn = settings?.experimental?.dive ?? false
+  const items = useDive(diveOn).data && diveOn ? NAV_WITH_DIVE : NAV
+
   // Keyboard shortcuts: Ctrl+1–9 (or Cmd+1–9 on Mac) navigate to the corresponding NAV item
-  // (currently 5 entries, so 6–9 are unused headroom). Ignored when focus is in an
+  // (5 entries, 6 with Turbo Dive, so 7–9 are unused headroom). Ignored when focus is in an
   // editable element. Adding/removing/reordering a NAV entry renumbers every shortcut after it —
   // intentional (the rail position is the source of truth), just worth knowing before moving one.
   useEffect(() => {
@@ -197,17 +207,17 @@ function NavRail({
       // everywhere in the app) and then throws on NAV[NaN].
       if (!/^[1-9]$/.test(e.key)) return
       const idx = parseInt(e.key, 10) - 1
-      if (idx < 0 || idx >= NAV.length) return
+      if (idx < 0 || idx >= items.length) return
       // Don't hijack number input in text fields / chat composer.
       const tag = (document.activeElement as HTMLElement | null)?.tagName ?? ''
       const editable = (document.activeElement as HTMLElement | null)?.isContentEditable
       if (tag === 'INPUT' || tag === 'TEXTAREA' || editable) return
       e.preventDefault()
-      navigate(resolveNavTarget(NAV[idx].to))
+      navigate(resolveNavTarget(items[idx].to))
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [navigate])
+  }, [navigate, items])
 
   return (
     <nav
@@ -244,7 +254,7 @@ function NavRail({
           and never run. So compute active state here and pass a plain string.
           At xl+ the label is visible so the tooltip is hidden via pointer-events-none. */}
       <ul className="flex flex-1 flex-col items-center gap-1 xl:w-full xl:items-stretch">
-        {NAV.map(({ to, label, icon: Icon }) => {
+        {items.map(({ to, label, icon: Icon }) => {
           const isActive = pathname === to || pathname.startsWith(`${to}/`)
           // Count badge, one shared mechanism (ADR-039's downloads indicator, extended):
           // Models counts active downloads, Workspace counts routines waiting on an approval.

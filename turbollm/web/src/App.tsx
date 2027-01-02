@@ -53,6 +53,7 @@ const ModelsScreen = lazy(() => import('./screens/ModelsScreen').then((m) => ({ 
 const EnginesScreen = lazy(() => import('./screens/EnginesScreen').then((m) => ({ default: m.EnginesScreen })))
 const CustomizeScreen = lazy(() => import('./screens/CustomizeScreen').then((m) => ({ default: m.CustomizeScreen })))
 const SettingsScreen = lazy(() => import('./screens/SettingsScreen').then((m) => ({ default: m.SettingsScreen })))
+const DiveScreen = lazy(() => import('./screens/dive/DiveScreen').then((m) => ({ default: m.DiveScreen })))
 const OnboardingScreen = lazy(() => import('./screens/onboarding/OnboardingScreen').then((m) => ({ default: m.OnboardingScreen })))
 
 /** Minimal centered loader shown while a route chunk is fetching. */
@@ -430,6 +431,7 @@ export function App() {
             <Route path="/developer" element={<Navigate to="/customize?tab=connect" replace />} />
             <Route path="/customize" element={<CustomizeScreen />} />
             <Route path="/settings" element={<SettingsScreen />} />
+            <Route path="/dive" element={<DiveScreen />} />
             <Route path="*" element={<Navigate to="/workspace/chat" replace />} />
           </Routes>
           </OnboardingGate>

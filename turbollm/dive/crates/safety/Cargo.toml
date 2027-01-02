@@ -1,0 +1,12 @@
+[package]
+name = "dive-safety"
+description = "What needs the user's yes, and when the user has taken over. Plain rules, no model."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+dive-core.workspace = true
+serde.workspace = true

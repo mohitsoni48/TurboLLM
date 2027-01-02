@@ -26,6 +26,7 @@ const WIN_KILL = 'a Windows kill helper (taskkill or a WMI walk): bounded, and i
 const RAW_SPAWN_SITES: Record<string, string> = {
   // ── Meant to outlive the daemon (the daemon hands over to the user or to its successor) ──
   'boot.ts#openBrowser:spawn': 'the user\'s browser, which must outlive the daemon',
+  'dive/companion.ts#startDiveProgram:spawn': 'Turbo Dive on Windows: a plain child in libuv\'s kill-on-close job, which also ends when its stdin closes; not tethered, because the programs the user opens through it must outlive the daemon',
   'app-update-apply.ts#spawnUpdateHelper:spawn': 'the self-update helper: it waits for this daemon to exit, then installs and relaunches it',
   'update-helper.mjs#relaunch:spawn': 'runs in the update helper after the daemon has exited: the relaunched daemon',
   'update-helper.mjs#spawnNpm:spawn': 'runs in the update helper after the daemon has exited: npm installs the update',

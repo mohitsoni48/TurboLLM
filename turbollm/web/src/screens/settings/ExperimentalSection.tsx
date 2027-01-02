@@ -1,5 +1,6 @@
-import { FlaskConical, Rocket, Brain, AlarmClock, Network, Globe, Terminal } from 'lucide-react'
+import { FlaskConical, Rocket, Brain, AlarmClock, MousePointerClick, Network, Globe, Terminal } from 'lucide-react'
 import { useSandboxRuntime, useSandboxRuntimeActions, useSettings, useSysInfo } from '../../lib/queries'
+import { useDiveInstalled } from '../../lib/dive-queries'
 import { ApiError, type SandboxRuntimeState } from '../../lib/api'
 import { isAndroidOs } from '../../lib/platform'
 import { Badge } from '../../components/ui/badge'
@@ -126,10 +127,13 @@ function SandboxRow({ checked, onChange, disabled }: { checked: boolean; onChang
  *  saved links and granted tokens stay in config, untouched, for when it goes back on. */
 export function ExperimentalSection() {
   const { query: settingsQ, save } = useSettings()
-  const experimental = settingsQ.data?.experimental ?? { memory: false, cloudDeploy: false, routines: false, turboLink: false, remoteAccess: false, sandbox: false }
+  const experimental = settingsQ.data?.experimental ?? { memory: false, cloudDeploy: false, routines: false, turboLink: false, remoteAccess: false, sandbox: false, dive: false }
   const busy = save.isPending
+  // Offered only where its program is, and on that computer itself. While it is on, it can always be turned off.
+  const diveInstalled = useDiveInstalled()
+  const diveHere = diveInstalled || experimental.dive
 
-  const setFlag = (key: 'memory' | 'cloudDeploy' | 'routines' | 'turboLink' | 'remoteAccess' | 'sandbox', value: boolean) => {
+  const setFlag = (key: 'memory' | 'cloudDeploy' | 'routines' | 'turboLink' | 'remoteAccess' | 'sandbox' | 'dive', value: boolean) => {
     save.mutate(
       { experimental: { [key]: value } },
       { onError: (e) => toast.error(e instanceof ApiError ? e.message : 'Could not update experimental setting.') },
@@ -184,6 +188,16 @@ export function ExperimentalSection() {
       />
       {/* Python sandbox (GitHub #52): before Turbo Link, which the section's tests treat as the last checkbox. */}
       <SandboxRow checked={experimental.sandbox} onChange={(v) => setFlag('sandbox', v)} disabled={busy} />
+      {diveHere && (
+        <FeatureRow
+          icon={MousePointerClick}
+          title="Turbo Dive"
+          description="A bar that opens over any program and shows you where to click, or does it for you once you allow that. Its page is in the menu on the left while it is on."
+          checked={experimental.dive}
+          onChange={(v) => setFlag('dive', v)}
+          disabled={busy}
+        />
+      )}
       <FeatureRow
         icon={Network}
         title="Turbo Link"

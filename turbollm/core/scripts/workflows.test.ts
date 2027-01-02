@@ -487,6 +487,7 @@ interface CiJob {
   uses?: string
   with?: Record<string, unknown>
   needs?: string | string[]
+  if?: string
   strategy?: { matrix: Record<string, unknown> }
   steps?: Step[]
 }
@@ -594,6 +595,31 @@ test("the unit job's rest shard fetches the GGUF corpus, from the rust-checks ca
   }
   assert.ok(stepIndex(unit, cache) < stepIndex(unit, fetch))
   assert.ok(stepIndex(unit, fetch) < firstTestStepIndex('unit'))
+})
+
+test('ci.yml lints, tests and builds the Turbo Dive program, on Windows too', () => {
+  assert.equal(ciJobs.dive?.uses, './.github/workflows/dive-build.yml')
+  // Only when the program changed: it takes ten minutes of a Windows runner.
+  assert.deepEqual(needsOf(ciJobs.dive), ['dive-changes'])
+  assert.equal(ciJobs.dive.if, "needs.dive-changes.outputs.dive == 'true'")
+  const diff = ciJobs['dive-changes']?.steps?.find((step) => step.id === 'diff')
+  assert.match(diff?.run ?? '', /^node scripts\/ci\/changed-areas\.mjs --base /)
+  const dive = parse(readFileSync(join(dirname(CI), 'dive-build.yml'), 'utf8')) as Workflow
+  assert.deepEqual(Object.keys(dive.on), ['workflow_call'])
+  const runs = (id: string) => (dive.jobs[id]?.steps ?? []).map((step) => step.run ?? '')
+  for (const run of ['cargo fmt --all --check', 'cargo deny check bans licenses sources']) assert.ok(runs('checks').includes(run), run)
+  assert.equal(dive.jobs.windows?.['runs-on'], 'windows-latest')
+  assert.ok(runs('windows').includes('cargo build --release --locked -p turbo-dive'))
+  for (const [id, job] of Object.entries(dive.jobs)) {
+    assert.ok(job['timeout-minutes'], `${id} has no timeout`)
+    assert.ok(runs(id).includes('cargo test --locked --workspace'), `${id} runs no tests`)
+    assert.ok(runs(id).includes('cargo clippy --locked --workspace --all-targets -- -D warnings'), `${id} runs no clippy`)
+    for (const uses of job.steps.flatMap((step) => (step.uses ? [step.uses] : []))) {
+      const [action = '', version = ''] = uses.split('@')
+      if (action.startsWith('actions/')) assert.match(version, /^v\d+$/, uses)
+      else assert.match(version, FULL_COMMIT_SHA, uses)
+    }
+  }
 })
 
 test('ci.yml pins first-party actions to a major tag', () => {

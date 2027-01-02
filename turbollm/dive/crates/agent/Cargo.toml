@@ -1,0 +1,23 @@
+[package]
+name = "dive-agent"
+description = "Turns a request and a window's controls into one action."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+dive-core.workspace = true
+dive-perception.workspace = true
+dive-runtime.workspace = true
+dive-safety.workspace = true
+kurbo.workspace = true
+rapidfuzz.workspace = true
+serde.workspace = true
+async-trait.workspace = true
+tokio.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+tokio = { workspace = true, features = ["test-util"] }

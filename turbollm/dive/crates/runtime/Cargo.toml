@@ -1,0 +1,23 @@
+[package]
+name = "dive-runtime"
+description = "The model TurboLLM has loaded, behind one interface, and a scripted one for tests."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+dive-core.workspace = true
+async-trait.workspace = true
+base64.workspace = true
+futures-util.workspace = true
+png.workspace = true
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["test-util"] }

@@ -60,7 +60,7 @@ export interface PatchContext {
 }
 
 /** After a save, the route runs each effect a touched row names, in this order. */
-export const SETTING_EFFECTS = ['rebuildTools', 'reportConsent', 'endStaleStreams', 'stopRemoteAccess'] as const
+export const SETTING_EFFECTS = ['rebuildTools', 'reportConsent', 'endStaleStreams', 'applyExperimental'] as const
 export type SettingEffect = (typeof SETTING_EFFECTS)[number]
 
 /** Only a caller passing hostGate may change it: `label` is its name as the Settings screen words it, and `get` reads
@@ -447,7 +447,8 @@ export const SETTINGS = [
   // Cloud Launch deploy-link settings (ADR-153): the RunPod Template ID the user published themselves — not a secret.
   row('cloudDeploy', (c) => c.cloudDeploy, [trimmed('cloudDeploy.runpodTemplateId', (c, v) => { c.cloudDeploy.runpodTemplateId = v })]),
   // Experimental feature flags (2026-07-14), per field. Remote access switched off stops a UI-managed tunnel, as Stop
-  // would, since every /api/v1/remote/* route refuses from then on (the route's stopRemoteAccess effect).
+  // would, since every /api/v1/remote/* route refuses from then on and switching Turbo Dive starts or ends its
+  // program (the route's applyExperimental effect).
   row('experimental', (c) => c.daemon.experimental, [
     bool('experimental.memory', (c, v) => { c.daemon.experimental.memory = v }),
     bool('experimental.cloudDeploy', (c, v) => { c.daemon.experimental.cloudDeploy = v }),
@@ -456,7 +457,9 @@ export const SETTINGS = [
     bool('experimental.remoteAccess', (c, v) => { c.daemon.experimental.remoteAccess = v }, { label: 'remote access', get: (c) => c.daemon.experimental.remoteAccess }),
     // Host-only: a remote caller must not be able to switch on code execution on this machine.
     bool('experimental.sandbox', (c, v) => { c.daemon.experimental.sandbox = v }, { label: 'the Python sandbox', get: (c) => c.daemon.experimental.sandbox }),
-  ], { effect: 'stopRemoteAccess' }),
+    // Host-only: it works this computer's mouse and keyboard.
+    bool('experimental.dive', (c, v) => { c.daemon.experimental.dive = v }, { label: 'Turbo Dive', get: (c) => c.daemon.experimental.dive }),
+  ], { effect: 'applyExperimental' }),
   // Tool-call approval gate: global per-tool policy map, every value ask | allow | deny.
   row('toolPolicies', (c) => c.tools.toolPolicies ?? {}, [
     field<Record<string, 'ask' | 'allow' | 'deny'>>('toolPolicies', {

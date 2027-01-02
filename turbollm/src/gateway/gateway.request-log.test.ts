@@ -131,6 +131,63 @@ test('POST /v1/chat/completions (non-streaming): captureBodies on → request AN
   assert.match(entry.bodies!.response, /"content":"hi"/)
 })
 
+/** Turbo Dive is there, and on or off; the request comes from this computer unless the daemon is open to others. */
+function withDive(deps: Deps, { on = true, bindHost = '127.0.0.1' } = {}): Deps {
+  const cfg = { ...deps.store.snapshot(), daemon: { experimental: { dive: on } } }
+  return { ...deps, bindHost, dive: {}, store: { snapshot: () => cfg, read: () => cfg } } as unknown as Deps
+}
+
+test('Turbo Dive\'s header keeps nobody else\'s requests out of the log', async () => {
+  const cases: [string, (d: Deps) => Deps][] = [
+    ['it is turned off', (d) => withDive(d, { on: false })],
+    ['it cannot run here', (d) => d],
+    ['the request may come from another device', (d) => withDive(d, { bindHost: '0.0.0.0' })],
+  ]
+  for (const [why, deps] of cases) {
+    const requestLog = new RequestLog()
+    const app = new Hono()
+    registerGateway(app, deps(fakeDeps('http://engine.invalid.local:1', requestLog, true)))
+    const fetchStub = stubFetch()
+    try {
+      const res = await app.request('/v1/chat/completions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-turbo-dive': '1' },
+        body: JSON.stringify({ model: 'qwen3-8b|Q4|123', messages: [{ role: 'user', content: 'hello there' }], stream: false }),
+      })
+      await res.text()
+      await waitUntil(() => requestLog.list().length > 0)
+    } finally { fetchStub.restore() }
+    assert.match(requestLog.get(requestLog.list()[0].id)!.bodies?.request ?? '', /hello there/, why)
+  }
+})
+
+test('Turbo Dive\'s calls are logged without their bodies, even with captureBodies on: they hold the user\'s screen', async () => {
+  const requestLog = new RequestLog()
+  const engine = await withFakeStreamingEngine()
+  const app = new Hono()
+  registerGateway(app, withDive(fakeDeps(engine.url, requestLog, true)))
+  try {
+    for (const stream of [false, true]) {
+      const fetchStub = stream ? null : stubFetch()
+      const res = await app.request('/v1/chat/completions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-turbo-dive': '1' },
+        body: JSON.stringify({ model: 'qwen3-8b|Q4|123', messages: [{ role: 'user', content: 'a private window' }], stream }),
+      })
+      await res.text()
+      await waitUntil(() => requestLog.list().length > 0 && requestLog.list().every((e) => e.status === 200))
+      fetchStub?.restore()
+    }
+  } finally { await engine.close() }
+  assert.equal(requestLog.list().length, 2)
+  for (const { id } of requestLog.list()) {
+    const entry = requestLog.get(id)!
+    assert.equal(entry.bodies, null)
+    assert.ok(entry.tokens.completion > 0)
+    assert.doesNotMatch(JSON.stringify(entry), /private window|hello|"hi"/)
+  }
+})
+
 test('POST /v1/chat/completions (streaming): captures tokens, TTFT, finish reason from the SSE drain', async () => {
   const requestLog = new RequestLog()
   const engine = await withFakeStreamingEngine()

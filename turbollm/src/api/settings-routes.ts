@@ -7,6 +7,7 @@ import type { Deps } from '../deps'
 import { endStaleStreams, hostGate, isLocalRequest } from '../auth'
 import { sendConsentChoice } from '../telemetry/consent'
 import { stopRemoteAccess } from '../remote/routes'
+import { isDiveEnabled } from '../dive/gate'
 import { err, jsonBody } from './http'
 import { isCustomShellRef } from '../code/shells/shell-ref'
 
@@ -62,6 +63,11 @@ export function registerSettingsRoutes(app: Hono, d: Deps): void {
       const message = 'A custom shell path can only be set as the default from the computer running TurboLLM.'
       return c.json({ error: { code: 'host_only', message, field: 'code.defaultShell' } }, 403)
     }
+    // Nor is it enough to let something use this computer's mouse and keyboard. Turning that off is fine from anywhere.
+    if (turnsDiveOn(stored, parsed) && !isLocalRequest(c, d)) {
+      const message = 'Turbo Dive can only be turned on from the computer it controls.'
+      return c.json({ error: { code: 'host_only', message, field: 'experimental.dive' } }, 403)
+    }
 
     const before = d.store.snapshot()
     d.store.update(parsed.apply)
@@ -78,6 +84,12 @@ function setsCustomDefaultShell(stored: Config, patch: { apply: (cfg: Config) =>
   patch.apply(trial)
   const next = trial.code.defaultShell
   return next !== stored.code.defaultShell && isCustomShellRef(next)
+}
+
+function turnsDiveOn(stored: Config, patch: { apply: (cfg: Config) => void }): boolean {
+  const trial = structuredClone(stored)
+  patch.apply(trial)
+  return trial.daemon.experimental.dive && !stored.daemon.experimental.dive
 }
 
 /** What a save does beyond writing the config, keyed by the effect a SETTINGS row names. The route runs the ones a
@@ -107,10 +119,12 @@ const SAVE_EFFECTS: Record<SettingEffect, (d: Deps, before: Config, after: Confi
   // hides the section, so a running tunnel would stay public with no way to stop it. Stop it now, as Stop would (spec 30
   // §8.1: flag off → "the supervisor does not run"). Only a UI/config-managed tunnel (`remoteAccess.enabled`): the
   // ungated `--tunnel` override (cli.ts) leaves that false and keeps running.
-  stopRemoteAccess: async (d, before, after) => {
+  // Turbo Dive's switch starts or ends its program.
+  applyExperimental: async (d, before, after) => {
     if (before.daemon.experimental?.remoteAccess && !after.daemon.experimental?.remoteAccess && d.store.snapshot().remoteAccess.enabled) {
       await stopRemoteAccess(d)
     }
+    if (before.daemon.experimental?.dive !== after.daemon.experimental?.dive) await d.dive?.turn(isDiveEnabled(d, true))
   },
 }
 

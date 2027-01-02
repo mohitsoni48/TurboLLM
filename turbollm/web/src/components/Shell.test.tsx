@@ -8,6 +8,10 @@ import type { Routine, RoutineRun } from '../lib/routine-types'
 import type { RoutineWithLatestRun } from '../lib/routine-queries'
 import type { Status } from '../lib/types'
 
+const diveMock = vi.hoisted(() => ({ data: undefined as object | undefined }))
+const diveAsked = vi.hoisted(() => vi.fn())
+vi.mock('../lib/dive-queries', () => ({ useDive: (on: boolean) => { diveAsked(on); return diveMock } }))
+
 const useRoutinesWithLatestRunMock = vi.fn()
 vi.mock('../lib/routine-queries', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../lib/routine-queries')>()
@@ -243,5 +247,29 @@ describe('Shell nav rail (issue #211 follow-up: 8 icons → 5)', () => {
       expect(hrefs).not.toContain(retired)
     }
     unmount()
+  })
+})
+
+describe('Turbo Dive in the rail', () => {
+  const turnedOn = (dive: boolean) => useSettingsMock.mockReturnValue({ query: { data: { experimental: { routines: false, dive } } } })
+
+  it('is there only while it is on, on the computer it can work on, and never in the phone bar', () => {
+    turnedOn(false)
+    mockItems([])
+    diveMock.data = { enabled: false }
+    const off = renderShell()
+    expect(screen.queryAllByRole('link', { name: 'Turbo Dive' })).toHaveLength(0)
+    expect(diveAsked).toHaveBeenLastCalledWith(false)
+    off.unmount()
+    turnedOn(true)
+    diveMock.data = undefined
+    const here = renderShell()
+    expect(screen.queryAllByRole('link', { name: 'Turbo Dive' })).toHaveLength(0)
+    here.unmount()
+    diveMock.data = { enabled: true }
+    renderShell()
+    expect(screen.getAllByRole('link', { name: 'Turbo Dive' })).toHaveLength(1)
+    expect(screen.getAllByRole('link', { name: 'Settings' })).toHaveLength(2)
+    diveMock.data = undefined
   })
 })

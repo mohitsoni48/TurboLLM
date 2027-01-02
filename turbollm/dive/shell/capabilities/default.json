@@ -1,0 +1,1 @@
+{ "identifier": "default", "description": "Every window may only call the program's own commands.", "windows": ["bar", "overlay", "confirm", "agree"], "permissions": ["core:default"] }

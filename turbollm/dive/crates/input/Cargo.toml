@@ -1,0 +1,31 @@
+[package]
+name = "dive-input"
+description = "Carries out one action in another program's window."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+dive-core.workspace = true
+dive-safety.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+dive-perception.workspace = true
+uiautomation = "0.26.0"
+windows = { version = "0.101.0", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_System_LibraryLoader",
+    "Win32_System_SystemInformation",
+    "Win32_System_Threading",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+# For tests of the whole app on a Linux machine; see src/linux.rs.
+[target.'cfg(target_os = "linux")'.dependencies]
+dive-perception.workspace = true
+x11rb = { version = "0.13", features = ["xinput"] }

@@ -42,6 +42,30 @@ jobs:
       pr_checks: true
       macos_only: true
 
+  # Does the diff touch the Turbo Dive program? (scripts/ci/changed-areas.mjs)
+  dive-changes:
+    name: Dive changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      dive: ${{ steps.diff.outputs.dive }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - id: diff
+        run: node scripts/ci/changed-areas.mjs --base "${{ github.event.pull_request.base.sha || github.event.before }}" --head "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+
+  # Turbo Dive's own program (turbollm/dive): lint, licences, tests, and that it builds on Windows. No other job needs it.
+  dive:
+    name: Dive
+    needs: dive-changes
+    if: needs.dive-changes.outputs.dive == 'true'
+    uses: ./.github/workflows/dive-build.yml
+
   # Fast gate: the checks that need no test run.
   test:
     name: Typecheck & Lint

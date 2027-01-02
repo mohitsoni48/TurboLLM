@@ -7,7 +7,7 @@ import userEvent from '@testing-library/user-event'
 import { ExperimentalSection } from './ExperimentalSection'
 
 const save = { mutate: vi.fn(), isPending: false }
-const settings = { experimental: { memory: false, cloudDeploy: false, routines: false, turboLink: false, remoteAccess: false, sandbox: false } }
+const settings = { experimental: { memory: false, cloudDeploy: false, routines: false, turboLink: false, remoteAccess: false, sandbox: false, dive: false } }
 const sys: { os: string | undefined } = { os: 'win32/x64' }
 type Runtime = import('../../lib/api').SandboxRuntimeState
 const idle: Runtime = { enabled: true, supported: true, installed: null, downloadBytes: 76_654_219, diskBytes: 132_035_580, job: { state: 'idle', doneBytes: 0 } }
@@ -21,10 +21,14 @@ vi.mock('../../lib/queries', () => ({
   useSandboxRuntimeActions: () => actions,
 }))
 
+const dive = { installed: false }
+vi.mock('../../lib/dive-queries', () => ({ useDiveInstalled: () => dive.installed }))
+
 beforeEach(() => {
+  dive.installed = false
   save.mutate.mockClear()
   for (const a of Object.values(actions)) a.mutate.mockClear()
-  settings.experimental = { memory: false, cloudDeploy: false, routines: false, turboLink: false, remoteAccess: false, sandbox: false }
+  settings.experimental = { memory: false, cloudDeploy: false, routines: false, turboLink: false, remoteAccess: false, sandbox: false, dive: false }
   sys.os = 'win32/x64'
   runtime.data = idle
 })
@@ -79,7 +83,7 @@ describe('ExperimentalSection', () => {
   })
 
   it('reflects the flag being already on', () => {
-    settings.experimental = { memory: false, cloudDeploy: false, routines: false, turboLink: true, remoteAccess: false, sandbox: false }
+    settings.experimental = { memory: false, cloudDeploy: false, routines: false, turboLink: true, remoteAccess: false, sandbox: false, dive: false }
     render(<ExperimentalSection />)
     const rows = screen.getAllByRole('checkbox') as HTMLInputElement[]
     expect(rows[rows.length - 1].checked).toBe(true)
@@ -140,5 +144,17 @@ describe('ExperimentalSection: Python sandbox', () => {
     expect(screen.getByText(/Ready: Deno 2\.9\.6/)).toBeTruthy()
     await userEvent.click(screen.getByRole('button', { name: 'Remove' }))
     expect(actions.remove.mutate).toHaveBeenCalledTimes(1)
+  })
+
+  it('offers Turbo Dive only where its program is, and on that computer, before Turbo Link', async () => {
+    const without = render(<ExperimentalSection />)
+    expect(screen.queryByText('Turbo Dive')).toBeNull()
+    without.unmount()
+    dive.installed = true
+    render(<ExperimentalSection />)
+    const rows = screen.getAllByRole('checkbox') as HTMLInputElement[]
+    await userEvent.click(screen.getByRole('checkbox', { name: /Turbo Dive/ }))
+    expect(save.mutate).toHaveBeenCalledWith({ experimental: { dive: true } }, expect.anything())
+    expect(rows.at(-1)?.closest('label')?.textContent).toContain('Turbo Link')
   })
 })

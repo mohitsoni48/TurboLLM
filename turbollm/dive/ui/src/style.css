@@ -1,0 +1,74 @@
+/* The bar, the Confirm card and the notice. The colours are TurboLLM's own
+   (web/src/index.css); they follow Windows' light or dark look. */
+:root {
+  --bg: #faf9f7; --card: #fff; --ink: #1a1a18; --soft: #6b6a66; --line: #e7e4de;
+  --on: #a84a28; --on-soft: #f8ebe4; --on-ink: #fff; --mark: #c96442; --bad: #c4453c; --good: #3a9d6b;
+  color-scheme: light dark;
+  font: 15px/1.45 "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #0e0e10; --card: #17171a; --ink: #ededec; --soft: #9a9a96; --line: #2a2a2e; --on: #e89a73; --on-soft: #33241c; --on-ink: #17171a; --mark: #e08a5f; --bad: #e06c5f; --good: #4cc38a; }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--ink); display: flex; flex-direction: column; }
+h1 { font-size: 1.25rem; font-weight: 600; margin: 0; }
+button { font: inherit; color: inherit; background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 7px 14px; }
+button:not(:disabled) { cursor: pointer; }
+button:hover:not(:disabled) { border-color: var(--on); }
+:focus-visible { outline: 2px solid var(--on); outline-offset: 2px; }
+#problem { color: var(--bad); }
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+button.main { background: var(--on); border-color: var(--on); color: var(--on-ink); font-weight: 600; }
+button.main:hover:not(:disabled) { filter: brightness(1.1); }
+button.link { background: none; border: 0; padding: 0; color: var(--on); text-decoration: underline; text-underline-offset: 2px; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+/* Command bar: an input box, and words below it only when they must be read. */
+body.command { background: var(--card); border: 1px solid var(--line); overflow: hidden; height: 100vh; min-height: 0; }
+/* Everything in it grows with --box, the height that the user gives it. */
+#ask { position: relative; display: flex; flex: none; align-items: center; gap: 6px; height: calc(var(--box, 46px) - 2px); padding: 0 16px 0 0; }
+#grip { flex: none; align-self: stretch; display: grid; place-items: center; width: 22px; cursor: move; color: var(--soft); touch-action: none; }
+#grip svg { width: 8px; height: 18px; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
+#grip:hover, #corner:hover { color: var(--on); }
+.pull { position: absolute; right: 0; touch-action: none; user-select: none; }
+#side { top: 0; bottom: 14px; width: 6px; cursor: ew-resize; }
+#corner { bottom: 0; width: 14px; height: 14px; padding: 2px; cursor: nwse-resize; color: var(--soft); }
+#corner svg { display: block; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; }
+#text { flex: 1; min-width: 0; font: inherit; font-size: calc(var(--box, 46px) * .36); color: var(--ink); background: none; border: 0; padding: 6px 0; }
+#text:focus { outline: none; }
+#text::placeholder { color: var(--soft); opacity: 1; }
+button.icon { flex: none; width: calc(var(--box, 46px) * .7); height: calc(var(--box, 46px) * .7); padding: calc(var(--box, 46px) * .15); border: 0; border-radius: 50%; background: none; color: var(--soft); }
+button.icon:hover:not(:disabled) { background: var(--on-soft); color: var(--on); }
+button.icon svg { display: block; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+#stop { color: var(--bad); }
+#stop svg { fill: currentColor; }
+#go-on { padding: 2px 10px; border-color: var(--on); color: var(--on); font-weight: 600; }
+/* While it listens, a ring grows with the voice. */
+#mic[aria-pressed="true"] { background: var(--on); color: var(--on-ink); box-shadow: 0 0 0 calc(var(--level, 0) * 8px) var(--on-soft); }
+/* A line runs along the edge while it works. */
+body.command::after { content: ""; position: fixed; left: 0; bottom: 0; width: 30%; height: 2px; background: var(--on); opacity: 0; }
+body.busy::after { opacity: 1; animation: run 1.2s ease-in-out infinite alternate; }
+@keyframes run { to { left: 70%; } }
+@media (prefers-reduced-motion: reduce) { body.busy::after { width: 100%; animation: none; } }
+#said { flex: 1; min-height: 0; overflow: auto; padding: 0 16px 14px; }
+#answer { margin: 0; }
+#options { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+#options:empty { display: none; }
+#options button { padding: 4px 12px; }
+
+/* Confirm card */
+body.confirm { background: var(--card); border: 1px solid var(--line); border-top: 3px solid var(--mark); height: 100vh; overflow: hidden; user-select: none; }
+.confirm main { padding: 14px 18px; display: grid; gap: 4px; align-content: start; }
+.confirm h1 { font-size: 1.15rem; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.confirm p { margin: 0; }
+.confirm #where { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.confirm #where, .confirm #hint { color: var(--soft); font-size: .92rem; }
+.confirm .actions { margin: 8px 0 4px; }
+.confirm #yes { border-color: var(--mark); color: var(--mark); font-weight: 600; }
+
+/* The notice before "Do it" */
+.agree main { max-width: 620px; margin: 0 auto; padding: 36px 28px; display: grid; gap: 16px; align-content: start; }
+.agree h1 { font-size: 1.5rem; }
+.agree p { margin: 0; }
+.agree ul { margin: 0; padding-left: 20px; display: grid; gap: 8px; }

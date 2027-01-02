@@ -1,0 +1,12 @@
+[package]
+name = "dive-voice"
+description = "The microphone: records what is said until the person stops. TurboLLM turns it into words."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+# On Linux it needs libasound2-dev.
+cpal = "0.18.2"
