@@ -2,10 +2,11 @@
 // and records the step with a picture of the screen. The run, the approval request and the step record are the
 // browser's; only what the action reaches is different.
 import type { PendingRequest, RiskSignal } from '../contract/computer'
-import type { Desktop, DesktopObservation } from './desktop'
-import { desktopAction, type ScreenStepAction } from './desktop-actions'
+import type { Desktop, DesktopObservation, DesktopWindow } from './desktop'
+import { desktopAction, type ScreenStepAction, typedCharacter } from './desktop-actions'
 import { assessDesktopRisk, typesIntoSecret } from './desktop-risk'
 import type { HistoryEntry } from './prompt'
+import { REDACTED } from './redaction'
 import type { RunSession } from './run-session'
 
 interface Outcome {
@@ -15,28 +16,46 @@ interface Outcome {
   answer?: string
 }
 
-/** What a step says it touches, in words the user reads. */
-export function screenTarget(action: ScreenStepAction, observation: DesktopObservation): string {
+/** An action that reaches a window: everything but waiting and asking the user. */
+type WindowAction = Exclude<ScreenStepAction, { tool: 'ask_user' | 'wait' }>
+
+/** An action with the window it was judged by, which is the only one its input may reach. */
+interface Judged {
+  action: WindowAction
+  window: DesktopWindow | null
+  /** What it enters goes into a window that holds credentials or payment details. */
+  secret: boolean
+}
+
+/** The text an action enters into what has the focus, if it enters any. */
+function textEntered(action: WindowAction): string | null {
+  if (action.tool === 'screen_type') return action.text
+  return action.tool === 'screen_key' ? typedCharacter(action.key) : null
+}
+
+/** What a step says it touches, in words the user reads. A character of a secret is not written down as the key. */
+export function screenTarget({ action, window, secret }: Judged): string {
   switch (action.tool) {
     case 'screen_click':
     case 'screen_double_click':
       return `the screen at ${action.x}, ${action.y}`
     case 'screen_type':
-      return observation.window ? `the focused field in ${observation.window.title || observation.window.app}` : 'the focused field'
+      return window ? `the focused field in ${window.title || window.app}` : 'the focused field'
     case 'screen_key':
-      return action.key
+      return secret ? REDACTED : action.key
     case 'screen_scroll':
       return action.direction
-    case 'ask_user':
-      return action.question
-    case 'wait':
-      return 'a moment'
   }
 }
 
-/** What an approval is bound to: the window the action lands in and where on the screen it goes. */
-const binding = (observation: DesktopObservation, action: ScreenStepAction): string =>
-  JSON.stringify([observation.window?.id ?? null, action.tool, 'x' in action ? [action.x, action.y] : null])
+/** A window as the user is asked about it. A web page can have any title, so the program's name stands beside it. */
+function windowShown(window: DesktopWindow | null): string {
+  if (!window) return 'This screen'
+  return window.title && window.app ? `${window.title} (${window.app})` : window.title || window.app
+}
+
+const onScreen = ({ screen }: DesktopObservation, { x, y }: { x: number; y: number }): boolean =>
+  x < screen.width && y < screen.height
 
 export class DesktopPerformer {
   constructor(
@@ -50,37 +69,38 @@ export class DesktopPerformer {
       await this.run.live(new Promise((resolve) => setTimeout(resolve, 700)))
       return this.record(action, { target: 'a moment', result: 'done' })
     }
-    const target = screenTarget(action, observation)
-    const secret = action.tool === 'screen_type' && typesIntoSecret(observation.window)
-    const { asks, signals } = assessDesktopRisk({
-      tool: action.tool, key: 'key' in action ? action.key : undefined, text: 'text' in action ? action.text : undefined, window: observation.window, modelMarks: action.risky,
-    })
-    if (!asks) return this.record(action, { target, result: await this.act(action, secret) })
-    const answer = await this.run.ask(this.approval(action, observation, target, signals, secret, picture))
-    if (answer.action !== 'allow') return this.record(action, { target, result: 'denied', decision: 'deny' })
-    if (await this.changed(observation, action)) {
-      return this.record(action, { target, result: 'changed', decision: 'allow' })
+    // The pointer would stop at the edge, where a maximised window has its close button.
+    if ('x' in action && !onScreen(observation, action)) {
+      return this.record(action, { target: `the screen at ${action.x}, ${action.y}`, result: 'failed: that point is outside the screen' })
     }
-    return this.record(action, { target, result: await this.act(action, secret), decision: 'allow' })
+    const window = await this.run.live(this.reached(action, observation))
+    const judged: Judged = { action, window, secret: textEntered(action) !== null && typesIntoSecret(window) }
+    const target = screenTarget(judged)
+    const { asks, signals } = assessDesktopRisk({
+      tool: action.tool, key: 'key' in action ? action.key : undefined, text: 'text' in action ? action.text : undefined, window, modelMarks: action.risky,
+    })
+    if (!asks) return this.record(action, { target, result: await this.act(judged) })
+    const answer = await this.run.ask(this.approval(judged, target, signals, picture))
+    if (answer.action !== 'allow') return this.record(action, { target, result: 'denied', decision: 'deny' })
+    return this.record(action, { target, result: await this.act(judged), decision: 'allow' })
   }
 
-  /** Whether the window or the place the user was asked about is no longer what the screen shows. */
-  private async changed(before: DesktopObservation, action: ScreenStepAction): Promise<boolean> {
-    const now = await this.run.live(this.desktop.observe())
-    return binding(now, action) !== binding(before, action)
+  /** The window the action's input goes to: the one at the point for a click, the one under the pointer for the
+   *  wheel, and for the keyboard the focused one the model was shown. */
+  private async reached(action: WindowAction, { pointer, window }: DesktopObservation): Promise<DesktopWindow | null> {
+    if (action.tool === 'screen_scroll') return this.desktop.windowAt(pointer.x, pointer.y)
+    return 'x' in action ? this.desktop.windowAt(action.x, action.y) : window
   }
 
-  private approval(
-    action: ScreenStepAction, observation: DesktopObservation, target: string, risks: RiskSignal[], secret: boolean,
-    picture: Uint8Array,
-  ): Omit<PendingRequest, 'id'> {
-    const text = action.tool === 'screen_type' ? action.text : undefined
+  private approval({ action, window, secret }: Judged, target: string, risks: RiskSignal[], picture: Uint8Array): Omit<PendingRequest, 'id'> {
+    // A key is named by the target, unless that is hidden.
+    const text = action.tool === 'screen_type' || secret ? textEntered(action) : null
     return {
       kind: 'approval',
-      site: observation.window?.title || observation.window?.app || 'This screen',
+      site: windowShown(window),
       target,
       risks,
-      ...(text === undefined ? {} : { text, sensitive: secret }),
+      ...(text === null ? {} : { text, sensitive: secret }),
       picture: this.requestPicture(picture),
     }
   }
@@ -91,14 +111,29 @@ export class DesktopPerformer {
     return name
   }
 
-  private async act(action: ScreenStepAction, secret: boolean): Promise<string> {
-    const command = desktopAction(action)
+  private async act(judged: Judged): Promise<string> {
+    const command = desktopAction(judged.action)
     if (!command) return 'failed: unknown action'
-    // Text typed into a window TurboLLM reads as sensitive leaves the run's record before it is typed.
-    if (action.tool === 'screen_type' && secret) this.run.typedSensitive(action.text)
+    const takeBack = this.keepOut(judged)
     this.run.ensureLive()
-    const result = await this.run.live(this.desktop.act(command))
-    return result.ok ? 'done' : `failed: ${result.note ?? 'the action did not work'}`
+    const result = await this.run.live(this.desktop.act(command, judged.window))
+    if (result.ok) return 'done'
+    takeBack?.()
+    return result.changed ? 'changed' : `failed: ${result.note ?? 'the action did not work'}`
+  }
+
+  /** Removes what goes into a sensitive window from the run's record before it is entered. A key press returns how to
+   *  undo that, for a press that was not made. */
+  private keepOut({ action, window, secret }: Judged): (() => void) | undefined {
+    const field = window?.id ?? ''
+    if (action.tool === 'screen_key' && action.key === 'BackSpace' && typesIntoSecret(window)) {
+      return this.run.pressedSensitive(field, (held) => held.slice(0, -1))
+    }
+    if (!secret) return undefined
+    const text = textEntered(action) ?? ''
+    if (action.tool === 'screen_key') return this.run.pressedSensitive(field, (held) => held + text)
+    this.run.typedSensitive(text, field)
+    return undefined
   }
 
   private async askUser(action: Extract<ScreenStepAction, { tool: 'ask_user' }>, picture: Uint8Array): Promise<void> {

@@ -26,7 +26,7 @@ async function settled(h: Harness, id: string): Promise<{ state: string }> {
 }
 
 test('CU-S-001 a second screen run is refused while one is still open', async () => {
-  const h = await createHarness()
+  const h = await createHarness({ vision: true })
   h.model.script = [call('screen_key', { key: 'Return' }), finish()]
   const id = await startScreen(h)
   await h.pending(id)
@@ -37,7 +37,7 @@ test('CU-S-001 a second screen run is refused while one is still open', async ()
 })
 
 test('CU-S-002 stopping while an approval waits ends the run and presses nothing', async () => {
-  const h = await createHarness()
+  const h = await createHarness({ vision: true })
   h.model.script = [call('screen_key', { key: 'Return' }), finish()]
   const id = await startScreen(h)
   const request = await h.pending(id)
@@ -57,7 +57,7 @@ test('CU-S-003 a desktop that cannot read the screen ends the run instead of han
     }
   }
   const desktop = new Blind()
-  const h = await createHarness({ desktop })
+  const h = await createHarness({ vision: true, desktop })
   h.model.script = [call('screen_click', { x: 10, y: 10 }), finish('never')]
   const id = await startScreen(h)
   const run = await settled(h, id)
@@ -66,7 +66,7 @@ test('CU-S-003 a desktop that cannot read the screen ends the run instead of han
 })
 
 test('CU-S-004 replies with no usable action never reach the desktop, and end the run', async () => {
-  const h = await createHarness()
+  const h = await createHarness({ vision: true })
   h.model.script = [
     call('screen_click', { x: 'the button', y: 10 }),
     call('screen_type', { text: '' }),
@@ -80,7 +80,7 @@ test('CU-S-004 replies with no usable action never reach the desktop, and end th
 })
 
 test('CU-S-005 a model that clicks for ever is stopped by the step limit', async () => {
-  const h = await createHarness()
+  const h = await createHarness({ vision: true })
   h.model.script = Array.from({ length: 60 }, () => call('screen_click', { x: 1, y: 1 }))
   const id = await startScreen(h)
   const run = await settled(h, id)

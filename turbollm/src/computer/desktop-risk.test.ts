@@ -66,3 +66,29 @@ test('typed text that presses Enter or Tab asks: it can submit, or move to a but
 test('Space presses the focused button, so it asks as Return does', () => {
   assert.equal(assessDesktopRisk({ tool: 'screen_key', key: 'space', window: notes, modelMarks: false }).asks, true)
 })
+
+test('Delete and a combination not known to be harmless ask', () => {
+  const signals = (key: string) => assessDesktopRisk({ tool: 'screen_key', key, window: notes, modelMarks: false }).signals
+  for (const key of [
+    // ctrl+m and ctrl+j are Return in a terminal.
+    'Delete', 'shift+Delete', 'ctrl+m', 'ctrl+j', 'ctrl+w', 'ctrl+v', 'shift+Insert', 'alt+F4', 'super+r', 'ctrl+alt+Delete',
+    'ctrl+alt+c', 'ctrl+shift+c', 'ctrl+Tab',
+  ]) assert.deepEqual(signals(key), ['unclassified'], key)
+  for (const key of ['ctrl+c', 'ctrl+a', 'ctrl+z', 'ctrl+s', 'ctrl+Home', 'shift+ctrl+Left', 'ctrl+Page_Down', 'shift+Tab', 'shift+End', 'Page_Down', 'F5', 'shift+a', 'Insert']) {
+    assert.deepEqual(signals(key), [], key)
+  }
+})
+
+test('typed text that starts with a space asks: a space presses the focused button', () => {
+  const signals = (text: string) => assessDesktopRisk({ tool: 'screen_type', text, window: notes, modelMarks: false }).signals
+  assert.deepEqual(signals(' '), ['form'])
+  assert.deepEqual(signals(' then'), ['form'])
+  assert.deepEqual(signals('a space inside'), [])
+})
+
+test('a character pressed as a key into a sign-in window is typing into it', () => {
+  const signals = (key: string) => assessDesktopRisk({ tool: 'screen_key', key, window: bank, modelMarks: false }).signals
+  for (const key of ['h', '7', 'shift+h']) assert.deepEqual(signals(key), ['sensitive-field'], key)
+  assert.deepEqual(signals('space'), ['form', 'sensitive-field'])
+  for (const key of ['Tab', 'BackSpace', 'ctrl+a']) assert.deepEqual(signals(key), [], key)
+})

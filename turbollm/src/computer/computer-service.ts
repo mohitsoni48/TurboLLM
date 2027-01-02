@@ -8,8 +8,11 @@ import { RunRepository } from './run-repository'
 import { RunSession, type RunContext, type UserAnswer } from './run-session'
 
 export type ComputerRefusal =
-  | 'busy' | 'no_model' | 'no_browser' | 'no_desktop' | 'no_screen_control' | 'browser_removed' | 'request_gone'
+  | 'busy' | 'no_model' | 'no_browser' | 'no_desktop' | 'no_screen_control' | 'no_vision' | 'browser_removed' | 'request_gone'
   | 'run_active' | 'not_found'
+
+/** On a page such a model still has the text to go by. Of a screen it would know nothing, and click at a guess. */
+export const NO_VISION_NOTE = 'This model cannot see images, so it cannot control the screen.'
 
 export class Refused extends Error {
   constructor(readonly code: ComputerRefusal) {
@@ -42,8 +45,8 @@ export class ComputerService {
   }
 
   async overview(): Promise<ComputerOverview> {
-    const { availability, choice } = await this.availability()
-    const screenNote = this.screenNote()
+    const { availability, choice, primary } = await this.availability()
+    const screenNote = this.screenNote() ?? (primary && !primary.vision ? NO_VISION_NOTE : null)
     return {
       offered: availability.offered,
       startAvailable: availability.startAvailable,
@@ -56,7 +59,7 @@ export class ComputerService {
     }
   }
 
-  /** Why a task cannot run on this machine's own screen, or null when it can. */
+  /** Why this machine's own screen cannot be controlled, or null when it can. */
   private screenNote(): string | null {
     if (!this.ports.desktopAvailable()) return 'A desktop session is needed to control the screen.'
     return this.ports.desktop.unsupported()
@@ -157,6 +160,7 @@ export class ComputerService {
     // A screen run needs no browser: it works in whatever the user already has open.
     if (target === 'screen') {
       if (this.screenNote() !== null) throw new Refused('no_screen_control')
+      if (!primary.vision) throw new Refused('no_vision')
       return new RunSession(context, task, primary, { target: 'screen' })
     }
     const browser = installed.find((b) => b.id === choice.browser)

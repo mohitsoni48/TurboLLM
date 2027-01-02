@@ -143,10 +143,13 @@ function Target({ target, onTarget, screenAvailable, note }: {
 }
 
 interface TaskProps {
-  /** Undefined until the daemon has said. The box takes typing meanwhile; Start waits for the answer. */
+  /** Whether a browser task can start. Undefined until the daemon has said: the box takes typing meanwhile, and Start
+   *  waits for the answer. */
   available: boolean | undefined
-  /** Whether a task can run on this machine's own screen, and why not when it cannot. */
+  /** Whether this machine's own screen can be controlled, and why not when it cannot. It needs no browser. */
   screenAvailable?: boolean
+  /** Without a model neither kind of task can start. */
+  hasModel: boolean
   screenNote?: string
   task: string
   onTask: (task: string) => void
@@ -154,7 +157,7 @@ interface TaskProps {
   inputRef: RefObject<HTMLTextAreaElement | null>
 }
 
-function Task({ available, screenAvailable, screenNote, task, onTask, onStarted, inputRef }: TaskProps) {
+function Task({ available, screenAvailable, hasModel, screenNote, task, onTask, onStarted, inputRef }: TaskProps) {
   const [target, setTarget] = useState<RunTarget>('browser')
   const start = useComputerAction(async (text: string) => {
     await startRun(text, target)
@@ -162,14 +165,15 @@ function Task({ available, screenAvailable, screenNote, task, onTask, onStarted,
     onStarted()
   })
   const onScreen = target === 'screen' && screenAvailable === true
-  const ready = !!available && !!task.trim() && !start.isPending && (target === 'browser' || onScreen)
+  const startable = onScreen ? hasModel : target === 'browser' ? available : false
+  const ready = !!startable && !!task.trim() && !start.isPending
   const send = () => { if (ready) start.mutate(task.trim()) }
   const where = onScreen ? 'the screen agent' : 'the browser agent'
   return (
     <>
       <Target target={target} onTarget={setTarget} screenAvailable={screenAvailable === true} note={screenNote} />
       <Frame>
-        <Box value={task} onChange={onTask} onSubmit={send} inputRef={inputRef} disabled={available === false}
+        <Box value={task} onChange={onTask} onSubmit={send} inputRef={inputRef} disabled={startable === false}
           label={`Task for ${where}`} placeholder={onScreen ? 'What should the agent do on this screen?' : 'What should the browser agent do?'}
           testId="computer-task" />
         <Send label="Start" testId="computer-start" disabled={!ready} onClick={send} />
@@ -178,7 +182,7 @@ function Task({ available, screenAvailable, screenNote, task, onTask, onStarted,
   )
 }
 
-interface Props extends Omit<TaskProps, 'available' | 'screenAvailable' | 'screenNote'> {
+interface Props extends Omit<TaskProps, 'available' | 'screenAvailable' | 'hasModel' | 'screenNote'> {
   overview: ComputerOverview | undefined
   /** The run on screen is not the active one. */
   elsewhere: boolean
@@ -188,7 +192,10 @@ interface Props extends Omit<TaskProps, 'available' | 'screenAvailable' | 'scree
 function Current({ overview, elsewhere, onView, ...task }: Props) {
   const run = overview?.activeRun
   if (!run) {
-    return <Task available={overview?.startAvailable} screenAvailable={overview?.screenAvailable} screenNote={overview?.screenNote} {...task} />
+    return (
+      <Task available={overview?.startAvailable} screenAvailable={overview?.screenAvailable} screenNote={overview?.screenNote}
+        hasModel={!overview?.texts.includes('no-model')} {...task} />
+    )
   }
   if (!elsewhere && run.pending?.kind === 'question') {
     return <Reply run={run} requestId={run.pending.id} inputRef={task.inputRef} />

@@ -1,16 +1,17 @@
 // Running the small programs a screen run needs (xdotool, scrot, xprop), and finding them on the PATH the way a shell
-// would. They are trivially short, so they are run directly with a time limit; the daemon's lifeline is for programs
-// that outlive a call, and the stop hotkey's own helper is started that way.
-import { execFile } from 'node:child_process'
+// would. They are tied to the daemon: typing a long text takes a while, and must not go on after the daemon is gone.
 import { accessSync, constants, statSync } from 'node:fs'
 import { delimiter, join } from 'node:path'
+import { tetheredExecFile } from '../util/tether'
 
 export interface CommandResult {
   stdout: string
   stderr: string
 }
 
-const COMMAND_TIMEOUT_MS = 10_000
+export const COMMAND_TIMEOUT_MS = 10_000
+
+const execTethered = tetheredExecFile({ kind: 'probe' })
 
 export function onPath(file: string, env: NodeJS.ProcessEnv = process.env): boolean {
   for (const dir of (env.PATH ?? '').split(delimiter).filter(Boolean)) {
@@ -35,13 +36,7 @@ export interface RunOptions {
 }
 
 export function execCommand(file: string, args: readonly string[], options: RunOptions = {}): Promise<CommandResult> {
-  return new Promise((resolve, reject) => {
-    execFile(file, [...args], {
-      timeout: options.timeoutMs ?? COMMAND_TIMEOUT_MS, maxBuffer: 1024 * 1024, windowsHide: true,
-      env: options.env, signal: options.signal,
-    }, (error, stdout, stderr) => {
-      if (error) reject(Object.assign(error, { stdout, stderr }))
-      else resolve({ stdout, stderr })
-    })
+  return execTethered(file, args, {
+    timeout: options.timeoutMs ?? COMMAND_TIMEOUT_MS, windowsHide: true, env: options.env, signal: options.signal,
   })
 }

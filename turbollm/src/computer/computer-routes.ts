@@ -5,7 +5,7 @@ import { streamSSE } from 'hono/streaming'
 import { holdOpen } from '../auth'
 import type { Deps } from '../deps'
 import { daemonTick } from '../util/daemon-ticks'
-import { type ComputerRefusal, type ComputerService, Refused } from './computer-service'
+import { type ComputerRefusal, type ComputerService, NO_VISION_NOTE, Refused } from './computer-service'
 
 const REFUSALS: Record<ComputerRefusal, { status: 404 | 409; message: string }> = {
   busy: { status: 409, message: 'A task is already running.' },
@@ -13,6 +13,7 @@ const REFUSALS: Record<ComputerRefusal, { status: 404 | 409; message: string }> 
   no_browser: { status: 409, message: 'Install Google Chrome, Microsoft Edge or Chromium to use Computer.' },
   no_desktop: { status: 409, message: 'A desktop session is needed to use Computer.' },
   no_screen_control: { status: 409, message: 'This machine\'s screen cannot be controlled yet.' },
+  no_vision: { status: 409, message: NO_VISION_NOTE },
   browser_removed: { status: 409, message: 'The browser that holds your Computer sign-ins is not installed.' },
   request_gone: { status: 409, message: 'That request is no longer waiting.' },
   run_active: { status: 409, message: 'A task is running. Stop it first.' },

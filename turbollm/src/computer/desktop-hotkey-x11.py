@@ -16,9 +16,34 @@ import struct
 import sys
 
 MODIFIERS = 4 | 8 | 1  # ControlMask | Mod1Mask (Alt) | ShiftMask
+CAPS_LOCK = 2  # LockMask
 KEY = b"Escape"
 EVENT_SIZE = 192
 KEY_PRESS = 2
+
+
+class ModifierMap(ctypes.Structure):
+    _fields_ = [("keys_per_modifier", ctypes.c_int), ("keycodes", ctypes.POINTER(ctypes.c_ubyte))]
+
+
+def num_lock_mask(x11, display):
+    """The modifier NumLock is on this keyboard, usually Mod2, or 0 when it has none."""
+    keycode = x11.XKeysymToKeycode(ctypes.c_void_p(display), x11.XStringToKeysym(b"Num_Lock"))
+    if keycode == 0:
+        return 0
+    x11.XGetModifierMapping.restype = ctypes.POINTER(ModifierMap)
+    x11.XGetModifierMapping.argtypes = [ctypes.c_void_p]
+    x11.XFreeModifiermap.argtypes = [ctypes.POINTER(ModifierMap)]
+    found = x11.XGetModifierMapping(ctypes.c_void_p(display))
+    if not found:
+        return 0
+    per = found.contents.keys_per_modifier
+    mask = 0
+    for index in range(8 * per):
+        if found.contents.keycodes[index] == keycode:
+            mask |= 1 << (index // per)
+    x11.XFreeModifiermap(found)
+    return mask
 
 
 def unsupported(why):
@@ -60,7 +85,10 @@ def main():
     x11.XGrabKey.argtypes = [
         ctypes.c_void_p, ctypes.c_int, ctypes.c_uint, ctypes.c_ulong, ctypes.c_int, ctypes.c_int, ctypes.c_int,
     ]
-    x11.XGrabKey(ctypes.c_void_p(display), keycode, MODIFIERS, root, 1, 1, 1)
+    # A grab matches the modifiers exactly, and a lock that is on counts as one.
+    num_lock = num_lock_mask(x11, display)
+    for locks in {0, CAPS_LOCK, num_lock, CAPS_LOCK | num_lock}:
+        x11.XGrabKey(ctypes.c_void_p(display), keycode, MODIFIERS | locks, root, 1, 1, 1)
     x11.XSync.argtypes = [ctypes.c_void_p, ctypes.c_int]
     x11.XSync(ctypes.c_void_p(display), 0)
     if failed:

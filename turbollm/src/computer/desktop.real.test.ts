@@ -20,9 +20,15 @@ const missing = (): string | false => {
   return false
 }
 
+/** What the test's own X server is used with: the session running the tests may be a Wayland one. */
+function screenEnv(display: string): NodeJS.ProcessEnv {
+  const { WAYLAND_DISPLAY: _socket, XDG_SESSION_TYPE: _type, ...env } = process.env
+  return { ...env, DISPLAY: display }
+}
+
 function runOn(display: string, file: string, args: readonly string[]): Promise<CommandResult> {
   return new Promise((resolve, reject) => {
-    execFile(file, [...args], { timeout: 15_000, env: { ...process.env, DISPLAY: display } }, (error, stdout, stderr) => {
+    execFile(file, [...args], { timeout: 15_000, env: screenEnv(display) }, (error, stdout, stderr) => {
       if (error) reject(Object.assign(error, { stdout, stderr }))
       else resolve({ stdout, stderr })
     })
@@ -38,7 +44,7 @@ async function privateScreen(t: TestContext): Promise<{ display: string; desktop
     for (const end = Date.now() + TIMEOUT_MS; Date.now() < end;) {
       try {
         await runOn(display, 'xdpyinfo', [])
-        const env = { ...process.env, DISPLAY: display }
+        const env = screenEnv(display)
         return {
           display,
           desktop: createX11Desktop({ platform: 'linux', env, has: (file) => onPath(file), run: (file, args) => runOn(display, file, args) }),
@@ -55,7 +61,7 @@ async function privateScreen(t: TestContext): Promise<{ display: string; desktop
 /** A real program to type into: its entry has the focus, and Return prints what it holds and exits. */
 async function openEntry(t: TestContext, display: string, title: string): Promise<{ id: string; text: () => string; exited: () => boolean }> {
   const child: ChildProcess = spawn('zenity', ['--entry', `--title=${title}`, '--text=Type here'], {
-    env: { ...process.env, DISPLAY: display }, stdio: ['ignore', 'pipe', 'ignore'],
+    env: screenEnv(display), stdio: ['ignore', 'pipe', 'ignore'],
   })
   t.after(() => { if (child.exitCode === null) child.kill('SIGKILL') })
   let said = ''
@@ -89,8 +95,9 @@ test('the pointer really moves where an action puts it, and a click is accepted'
   const moved = await runOn(display, 'xdotool', ['mousemove', '--sync', '30', '40', 'getmouselocation', '--shell'])
   assert.match(moved.stdout, /X=30\n/)
   assert.match(moved.stdout, /Y=40\n/)
-  assert.deepEqual(await desktop.act({ type: 'click', x: 300, y: 210, button: 'left' }), { ok: true })
-  assert.deepEqual(await desktop.act({ type: 'double_click', x: 300, y: 210 }), { ok: true })
+  const window = await desktop.windowAt(300, 210)
+  assert.deepEqual(await desktop.act({ type: 'click', x: 300, y: 210, button: 'left' }, window), { ok: true })
+  assert.deepEqual(await desktop.act({ type: 'double_click', x: 300, y: 210 }, window), { ok: true })
 })
 
 test('typing and Return reach the program that has the focus', { skip: missing() }, async (t) => {
@@ -98,9 +105,13 @@ test('typing and Return reach the program that has the focus', { skip: missing()
   const entry = await openEntry(t, display, 'TurboLLM Screen Typing')
   // This X server has no window manager, so the focus is set by hand; on a real desktop the window manager does it.
   await runOn(display, 'xdotool', ['windowfocus', entry.id])
-  assert.equal((await desktop.observe()).window?.title, 'TurboLLM Screen Typing')
-  assert.deepEqual(await desktop.act({ type: 'type', text: 'hello screen' }), { ok: true })
-  assert.deepEqual(await desktop.act({ type: 'key', key: 'Return' }), { ok: true })
+  const { window } = await desktop.observe()
+  assert.equal(window?.title, 'TurboLLM Screen Typing')
+  assert.ok(window)
+  // What was judged for another window is not typed into this one.
+  assert.deepEqual(await desktop.act({ type: 'type', text: 'not for you' }, { ...window, title: 'Notes' }), { ok: false, changed: true })
+  assert.deepEqual(await desktop.act({ type: 'type', text: 'hello screen' }, window), { ok: true })
+  assert.deepEqual(await desktop.act({ type: 'key', key: 'Return' }, window), { ok: true })
   for (const end = Date.now() + TIMEOUT_MS; Date.now() < end && !entry.exited(); await sleep(100));
   assert.equal(entry.text(), 'hello screen')
 })
@@ -115,10 +126,23 @@ test('the system-wide hotkey is held by the desktop and reports the press', { sk
   assert.equal(pressed, 1)
 })
 
+for (const lock of ['Num_Lock', 'Caps_Lock']) {
+  test(`the hotkey is heard with ${lock} on`, { skip: missing() }, async (t) => {
+    const { display, desktop } = await privateScreen(t)
+    await runOn(display, 'xdotool', ['key', lock])
+    let pressed = 0
+    assert.equal(await desktop.watchStop(() => { pressed++ }), 'registered')
+    t.after(() => desktop.release())
+    await runOn(display, 'xdotool', ['key', 'ctrl+alt+shift+Escape'])
+    for (const end = Date.now() + TIMEOUT_MS; Date.now() < end && pressed === 0; await sleep(50));
+    assert.equal(pressed, 1)
+  })
+}
+
 test('a whole task runs on the real screen: it types, asks before Return, and the program gets the text', { skip: missing() }, async (t) => {
   const { display, desktop } = await privateScreen(t)
   const entry = await openEntry(t, display, 'TurboLLM Screen Run')
-  const h = await createHarness({ ports: () => ({ desktop, desktopAvailable: () => true }) })
+  const h = await createHarness({ vision: true, ports: () => ({ desktop, desktopAvailable: () => true }) })
   h.model.script = [call('screen_type', { text: 'from the agent' }), call('screen_key', { key: 'Return' }), finish('typed it')]
   const started = await h.api('POST', '/runs', { task: 'Type into the window', target: 'screen' })
   assert.equal(started.status, 201, started.text)
@@ -139,7 +163,7 @@ test('a whole task runs on the real screen: it types, asks before Return, and th
 
 test('the hotkey ends a running task from anywhere', { skip: missing() }, async (t) => {
   const { display, desktop } = await privateScreen(t)
-  const h = await createHarness({ ports: () => ({ desktop, desktopAvailable: () => true }) })
+  const h = await createHarness({ vision: true, ports: () => ({ desktop, desktopAvailable: () => true }) })
   const waiting = deferred<ModelReply>()
   h.model.script = [waiting]
   const started = await h.api('POST', '/runs', { task: 'Wait', target: 'screen' })

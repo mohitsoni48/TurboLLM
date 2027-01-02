@@ -21,8 +21,8 @@ const skip = process.platform !== 'win32'
 /** The same screen, but nothing is sent unless the test's window has the focus at that moment. */
 const onlyInto = (desktop: Desktop, title: string): Desktop => ({
   ...desktop,
-  act: async (action) => (await desktop.observe()).window?.title === title
-    ? desktop.act(action)
+  act: async (action, expected) => (await desktop.observe()).window?.title === title
+    ? desktop.act(action, expected)
     : { ok: false, note: 'the test window lost the focus' },
 })
 
@@ -98,16 +98,27 @@ async function openWindow(t: TestContext, desktop: Desktop, label: string) {
   }
   const shown = await until(() => (state()?.hit ? state() : null), 'the test window to be on top')
   // A click on its middle reaches it and gives it the focus.
-  assert.deepEqual(await desktop.act({ type: 'click', x: shown.x, y: shown.y, button: 'left' }), { ok: true })
-  const focused = async () => assert.equal((await desktop.observe()).window?.title, title, 'the test window does not have the focus: nothing more is sent')
+  const under = await desktop.windowAt(shown.x, shown.y)
+  assert.equal(under?.title, title, 'the window at the point is the form, not the text box in it')
+  assert.deepEqual(await desktop.act({ type: 'click', x: shown.x, y: shown.y, button: 'left' }, under), { ok: true })
+  const focused = async () => {
+    const { window } = await desktop.observe()
+    assert.equal(window?.title, title, 'the test window does not have the focus: nothing more is sent')
+    return window
+  }
   await focused()
   return {
     title,
     shown,
     state: () => state() as State,
     async act(action: DesktopAction) {
-      await focused()
-      assert.deepEqual(await desktop.act(action), { ok: true }, action.type)
+      assert.deepEqual(await desktop.act(action, await focused()), { ok: true }, action.type)
+    },
+    /** The same action, judged for a window with another title. */
+    async misdirect(action: DesktopAction) {
+      const window = await focused()
+      assert.ok(window)
+      assert.deepEqual(await desktop.act(action, { ...window, title: 'Notes' }), { ok: false, changed: true }, action.type)
     },
     reaches: (check: (now: State) => boolean, what: string) => until(() => {
       const now = state()
@@ -127,8 +138,11 @@ test('capture, pointer, typing, keys and the wheel reach a real window', { skip,
   const text = 'it\'s \u2018quoted\u2019 é 中 $env:PATH (1+2) {x} 100% ^~[]'
   await window.act({ type: 'type', text })
   await window.reaches((now) => now.text === text, 'the typed text, exactly')
+  await window.misdirect({ type: 'type', text: 'not for you' })
+  await window.misdirect({ type: 'key', key: 'x' })
+  await window.misdirect({ type: 'scroll', direction: 'down', amount: 2 })
   await window.act({ type: 'key', key: 'Return' })
-  await window.reaches((now) => now.text === `${text}\r\n`, 'Return')
+  await window.reaches((now) => now.text === `${text}\r\n`, 'Return, and nothing that was meant for another window')
   await window.act({ type: 'scroll', direction: 'down', amount: 2 })
   await window.reaches((now) => now.wheel === -240, 'the wheel going down')
   await window.act({ type: 'scroll', direction: 'up', amount: 2 })
@@ -139,7 +153,7 @@ test('a whole task runs on the real screen: it types, asks before Return, and th
   const desktop = createWin32Desktop()
   const window = await openWindow(t, desktop, 'run')
   const guarded = onlyInto(desktop, window.title)
-  const h = await createHarness({ ports: () => ({ desktop: guarded, desktopAvailable: () => true }) })
+  const h = await createHarness({ vision: true, ports: () => ({ desktop: guarded, desktopAvailable: () => true }) })
   h.model.script = [call('screen_type', { text: 'from the agent' }), call('screen_key', { key: 'Return' }), finish('typed it')]
   const started = await h.api('POST', '/runs', { task: 'Type into the window', target: 'screen' })
   assert.equal(started.status, 201, started.text)

@@ -34,7 +34,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import type { Desktop, DesktopAction, DesktopObservation } from '../../computer/desktop'
+import { type Desktop, type DesktopAction, type DesktopObservation, type DesktopResult, type DesktopWindow, sameWindow } from '../../computer/desktop'
 
 export type BrowserId = 'chrome' | 'edge' | 'chromium'
 
@@ -392,7 +392,17 @@ export class FakeDesktop implements Desktop {
     return this.observation
   }
 
-  async act(action: DesktopAction): Promise<{ ok: boolean; note?: string }> {
+  /** The window at a point: the observed one, until a test puts another there. */
+  at: (x: number, y: number) => DesktopWindow | null = () => this.observation.window
+
+  async windowAt(x: number, y: number): Promise<DesktopWindow | null> {
+    return this.at(x, y)
+  }
+
+  async act(action: DesktopAction, expected: DesktopWindow | null): Promise<DesktopResult> {
+    const { pointer, window } = this.observation
+    const reached = 'x' in action ? this.at(action.x, action.y) : action.type === 'scroll' ? this.at(pointer.x, pointer.y) : window
+    if (!sameWindow(reached, expected)) return { ok: false, changed: true }
     this.acts.push(action)
     return { ok: true }
   }

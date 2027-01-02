@@ -5,7 +5,7 @@ import { WIN32_HOTKEY_SCRIPT } from './desktop-hotkey'
 import {
   createWin32Desktop, OBSERVE_SCRIPT, parseObservation, powershellFor, powershellName, SCREENSHOT_SCRIPT, sendKeysKey,
   sendKeysText,
-  type Win32DesktopOptions,
+  type Win32DesktopOptions, windowAtScript,
 } from './desktop-win32'
 
 test('text is typed as itself, with the characters SendKeys reads as instructions braced', () => {
@@ -29,8 +29,8 @@ test('a key is pressed in the Windows form, and one with no form is refused', ()
 })
 
 test('each action becomes one PowerShell call that does exactly it', () => {
-  const script = (action: Parameters<typeof powershellFor>[0]) => powershellFor(action)?.script ?? ''
-  const keys = (action: Parameters<typeof powershellFor>[0]) => powershellFor(action)?.env?.TURBOLLM_KEYS
+  const script = (action: Parameters<typeof powershellFor>[0]) => powershellFor(action, null)?.script ?? ''
+  const keys = (action: Parameters<typeof powershellFor>[0]) => powershellFor(action, null)?.env?.TURBOLLM_KEYS
   assert.match(script({ type: 'click', x: 10, y: 20, button: 'left' }), /SetCursorPos\(\$b\.Left \+ 10, \$b\.Top \+ 20\).*mouse_event\(2.*mouse_event\(4/s)
   assert.match(script({ type: 'click', x: 1, y: 2, button: 'right' }), /mouse_event\(8.*mouse_event\(16/s)
   assert.match(script({ type: 'double_click', x: 3, y: 4 }), /1\.\.2/)
@@ -39,7 +39,7 @@ test('each action becomes one PowerShell call that does exactly it', () => {
   assert.equal(keys({ type: 'key', key: 'Menu' }), '+{F10}')
   assert.match(script({ type: 'scroll', direction: 'up', amount: 3 }), /1\.\.3.*0x0800,0,0,120/s)
   assert.match(script({ type: 'scroll', direction: 'down', amount: 99 }), /1\.\.20.*-120/s)
-  assert.equal(powershellFor({ type: 'key', key: 'hyper+q' }), null)
+  assert.equal(powershellFor({ type: 'key', key: 'hyper+q' }, null), null)
 })
 
 test('a screen reading is read strictly, and anything else is not a reading', () => {
@@ -84,7 +84,7 @@ test('nothing a model typed is part of the script or the command line', async ()
     platform: 'win32', has: () => true,
     run: async (_file, args, options) => { calls.push({ args, env: options?.env, timeoutMs: options?.timeoutMs }); return { stdout: '', stderr: '' } },
   })
-  assert.deepEqual(await desktop.act({ type: 'type', text }), { ok: true })
+  assert.deepEqual(await desktop.act({ type: 'type', text }, null), { ok: true })
   assert.ok(!calls[0]!.args.join(' ').includes('secret-4417'), calls[0]!.args.join(' '))
   assert.equal(calls[0]!.env?.TURBOLLM_KEYS, sendKeysText(text))
   assert.ok((calls[0]!.timeoutMs ?? 0) >= 30_000, 'seconds are spent compiling before a key is sent')
@@ -99,19 +99,19 @@ test('ending the run stops an action that is still going, and the next one runs'
       options?.signal?.addEventListener('abort', () => reject(new Error('aborted')))
     }),
   })
-  const acting = desktop.act({ type: 'type', text: 'long' })
+  const acting = desktop.act({ type: 'type', text: 'long' }, null)
   desktop.release()
   assert.equal((await acting).ok, false)
   hold = false
-  assert.deepEqual(await desktop.act({ type: 'type', text: 'next' }), { ok: true })
+  assert.deepEqual(await desktop.act({ type: 'type', text: 'next' }, null), { ok: true })
 })
 
 test('a pointer that could not be moved fails the action before anything is clicked', () => {
-  assert.match(powershellFor({ type: 'click', x: 1, y: 2, button: 'left' })?.script ?? '', /if \(-not \[W\.U\]::SetCursorPos\(.*\)\) \{ throw/)
+  assert.match(powershellFor({ type: 'click', x: 1, y: 2, button: 'left' }, null)?.script ?? '', /if \(-not \[W\.U\]::SetCursorPos\(.*\)\) \{ throw/)
 })
 
 test('every script sees real pixels and stops at the first error', () => {
-  const scripts = [OBSERVE_SCRIPT, SCREENSHOT_SCRIPT, powershellFor({ type: 'click', x: 1, y: 2, button: 'left' })?.script ?? '']
+  const scripts = [OBSERVE_SCRIPT, SCREENSHOT_SCRIPT, powershellFor({ type: 'click', x: 1, y: 2, button: 'left' }, null)?.script ?? '']
   for (const script of scripts) {
     assert.match(script, /^\$ErrorActionPreference = 'Stop'/)
     assert.match(script, /SetProcessDpiAwarenessContext\(\[IntPtr\]\(-4\)\)/)
@@ -120,13 +120,13 @@ test('every script sees real pixels and stops at the first error', () => {
 
 test('a point of the picture is moved by where the virtual screen starts, and the pointer is moved back', () => {
   for (const type of ['click', 'double_click'] as const) {
-    assert.match(powershellFor({ type, x: 10, y: 20, button: 'left' })?.script ?? '', /SetCursorPos\(\$b\.Left \+ 10, \$b\.Top \+ 20\)/)
+    assert.match(powershellFor({ type, x: 10, y: 20, button: 'left' }, null)?.script ?? '', /SetCursorPos\(\$b\.Left \+ 10, \$b\.Top \+ 20\)/)
   }
   assert.match(OBSERVE_SCRIPT, /x = \$p\.X - \$b\.Left; y = \$p\.Y - \$b\.Top/)
 })
 
 test('the wheel amount is signed, so scrolling down is not refused', () => {
-  assert.match(powershellFor({ type: 'scroll', direction: 'down', amount: 1 })?.script ?? '', /mouse_event\(uint f, uint dx, uint dy, int d, int e\)/)
+  assert.match(powershellFor({ type: 'scroll', direction: 'down', amount: 1 }, null)?.script ?? '', /mouse_event\(uint f, uint dx, uint dy, int d, int e\)/)
 })
 
 test('a combination Windows cannot send is refused, not replaced by another one', () => {
@@ -135,4 +135,56 @@ test('a combination Windows cannot send is refused, not replaced by another one'
 
 test('a window name is read as Unicode, so the rules judge the name the user sees', () => {
   assert.match(OBSERVE_SCRIPT, /CharSet = CharSet\.Unicode\)\] public static extern int GetWindowText\(/)
+})
+
+const notes = { id: '131234', title: "Notes \u2018draft\u2019 $env:PATH", app: 'notepad' }
+
+test('the window is compared in the same script, before anything is sent, and never written into it', () => {
+  const sent = { click: /\[W\.U\]::SetCursorPos/, double_click: /\[W\.U\]::SetCursorPos/, type: /SendWait/, key: /SendWait/, scroll: /mouse_event\(0x0800/ }
+  const reached = {
+    click: /Window-At \(\$b\.Left \+ 3\) \(\$b\.Top \+ 4\)/, double_click: /Window-At \(\$b\.Left \+ 3\)/,
+    type: /Read-Window \(\[W\.W\]::GetForegroundWindow/, key: /Read-Window \(\[W\.W\]::GetForegroundWindow/, scroll: /Window-At \(\[System\.Windows\.Forms\.Cursor\]::Position/,
+  }
+  const actions = [
+    { type: 'click', x: 3, y: 4, button: 'left' }, { type: 'double_click', x: 3, y: 4 }, { type: 'type', text: 'hi' },
+    { type: 'key', key: 'Tab' }, { type: 'scroll', direction: 'up', amount: 1 },
+  ] as const
+  for (const action of actions) {
+    const call = powershellFor(action, notes)
+    const script = call?.script ?? ''
+    assert.match(script, reached[action.type], action.type)
+    const [stops, sends] = [script.indexOf("'changed'; exit 0"), script.search(sent[action.type])]
+    assert.ok(stops > 0 && stops < sends, `${action.type}: compared at ${stops}, sent at ${sends}`)
+    assert.ok(!script.includes('draft'), 'a window title is data, not script')
+    assert.deepEqual([call?.env?.TURBOLLM_WINDOW_id, call?.env?.TURBOLLM_WINDOW_title, call?.env?.TURBOLLM_WINDOW_app], [notes.id, notes.title, notes.app])
+  }
+  assert.equal(powershellFor(actions[3], null)?.env?.TURBOLLM_WINDOW_id, '', 'no window is expected by an empty name')
+})
+
+test('another window in front is reported as changed, not as done or failed', async () => {
+  const answering = (stdout: string) => createWin32Desktop({ platform: 'win32', has: () => true, run: async () => ({ stdout, stderr: '' }) })
+  assert.deepEqual(await answering('changed\r\n').act({ type: 'key', key: 'Tab' }, notes), { ok: false, changed: true })
+  assert.deepEqual(await answering('').act({ type: 'key', key: 'Tab' }, notes), { ok: true })
+})
+
+test('the window at a point is its top-level window, read in real pixels', async () => {
+  const scripts: string[] = []
+  const desktop = createWin32Desktop({
+    platform: 'win32', has: () => true,
+    run: async (_file, args) => { scripts.push(args.at(-1) ?? ''); return { stdout: `${JSON.stringify(notes)}\r\n`, stderr: '' } },
+  })
+  assert.deepEqual(await desktop.windowAt(30, 40), notes)
+  assert.deepEqual(scripts, [windowAtScript(30, 40)])
+  assert.match(scripts[0]!, /SetProcessDpiAwarenessContext.*GetAncestor\(.*WindowFromPoint\(.*\$b\.Left \+ 30.*\$b\.Top \+ 40/s)
+})
+
+test('a long text is given the time it takes to type', async () => {
+  const limits: number[] = []
+  const desktop = createWin32Desktop({
+    platform: 'win32', has: () => true,
+    run: async (_file, _args, options) => { limits.push(options?.timeoutMs ?? 0); return { stdout: '', stderr: '' } },
+  })
+  await desktop.act({ type: 'type', text: 'a' }, null)
+  await desktop.act({ type: 'type', text: 'a'.repeat(4_000) }, null)
+  assert.ok(limits[1]! - limits[0]! >= 4_000 * 12, limits.join(', '))
 })

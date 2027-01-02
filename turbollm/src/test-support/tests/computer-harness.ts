@@ -28,6 +28,8 @@ export interface Caller {
 export interface HarnessOptions {
   enabled?: boolean
   desktop?: FakeDesktop
+  /** Whether the loaded model sees images, as a screen task needs. */
+  vision?: boolean
   dataDir?: string
   ids?: FakeBrowsers['ids']
   /** Replaces ports with real adapters; receives the daemon deps the harness built. */
@@ -52,6 +54,7 @@ export async function createHarness(options: HarnessOptions = {}) {
   const dataDir = options.dataDir ?? tmpDir('tllm-computer-')
   const store = configure(dataDir, options.enabled ?? true)
   const model = new ScriptedModel()
+  if (model.model && options.vision) model.model.vision = true
   const browsers = new FakeBrowsers()
   if (options.ids) browsers.ids = options.ids
   const clock = new FakeClock()

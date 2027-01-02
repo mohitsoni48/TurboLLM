@@ -3,12 +3,13 @@
 //
 // Accepted limit: a click on an ordinary window does not ask, because every pixel of every program is
 // unclassifiable and asking on each would make the feature useless. What asks is what can be told apart: a window
-// whose name means a risky action, a press of Return or Space, or typed text with a line break or tab (which submit what has the focus), typing into a window that
-// holds credentials or payment details, and anything the model marks risky. The run shows every step with its picture
-// so the user can watch, and Stop is on screen and on the system-wide hotkey.
+// whose name means a risky action, a press of Return or Space, or typed text that does the same, Delete and any key
+// combination not known to be harmless, typing or pressing a character into a window that holds credentials or payment
+// details, and anything the model marks risky. The run shows every step with its picture so the user can watch, and
+// Stop is on screen and on the system-wide hotkey.
 import type { RiskSignal } from '../contract/computer'
 import type { DesktopWindow } from './desktop'
-import { isActivatingKey } from './desktop-actions'
+import { isActivatingKey, isHarmlessKey, typedCharacter } from './desktop-actions'
 import { looksSensitive, mentionsRiskyAction, readable } from './risk'
 
 /** Words a window's own name carries that mean something hard to undo, beyond the action names themselves. */
@@ -44,11 +45,14 @@ export function assessDesktopRisk(input: DesktopRiskInput): { asks: boolean; sig
   const { tool, key, text, window, modelMarks } = input
   const signals: RiskSignal[] = []
   if (riskyWindow(window)) signals.push('name')
-  // A line break in typed text is a press of Enter, and a tab can move to a button that the next character presses.
-  const submits = (tool === 'screen_key' && key !== undefined && isActivatingKey(key))
-    || (tool === 'screen_type' && /[\r\n\t]/.test(text ?? ''))
-  if (submits) signals.push('form')
-  if (tool === 'screen_type' && typesIntoSecret(window)) signals.push('sensitive-field')
+  const pressed = tool === 'screen_key' ? key : undefined
+  const activates = pressed !== undefined && isActivatingKey(pressed)
+  // A line break in typed text is a press of Enter, a space at its start presses a focused button, and a tab can move
+  // to a button that the next character presses.
+  if (activates || (tool === 'screen_type' && /^ |[\r\n\t]/.test(text ?? ''))) signals.push('form')
+  else if (pressed !== undefined && !isHarmlessKey(pressed)) signals.push('unclassified')
+  const enters = tool === 'screen_type' || (pressed !== undefined && typedCharacter(pressed) !== null)
+  if (enters && typesIntoSecret(window)) signals.push('sensitive-field')
   if (modelMarks) signals.push('model-marked')
   return { asks: signals.length > 0, signals }
 }

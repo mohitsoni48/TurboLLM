@@ -6,7 +6,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { type CommandResult, execCommand, onPath, type RunOptions } from './desktop-commands'
-import type { Desktop, DesktopAction, DesktopObservation, DesktopResult } from './desktop'
+import { type Desktop, type DesktopAction, type DesktopObservation, type DesktopResult, type DesktopWindow, typingTimeMs } from './desktop'
 import { createStopHotkey } from './desktop-hotkey'
 
 export interface Win32DesktopOptions {
@@ -76,18 +76,64 @@ export function sendKeysKey(key: string): string | null {
   return modifiers.join('') + body
 }
 
+/** Reads a top-level window by its handle. No window, and one with no title and no program, has no id. */
+const READ_WINDOW = [
+  'Add-Type -Name W -Namespace W -MemberDefinition \'[DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow(); [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(long point); [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr h, uint flags); [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(IntPtr h, System.Text.StringBuilder s, int n); [DllImport("user32.dll")] public static extern int GetWindowThreadProcessId(IntPtr h, out int pid);\'',
+  [
+    'function Read-Window([IntPtr]$h) {',
+    "if ($h -eq [IntPtr]::Zero) { return [pscustomobject]@{ id = ''; title = ''; app = '' } }",
+    '$text = New-Object System.Text.StringBuilder 512; [void][W.W]::GetWindowText($h, $text, 512);',
+    '$owner = 0; [void][W.W]::GetWindowThreadProcessId($h, [ref]$owner);',
+    "$app = try { (Get-Process -Id $owner -ErrorAction Stop).ProcessName } catch { '' };",
+    "$id = if ($text.Length -eq 0 -and -not $app) { '' } else { [string]$h };",
+    '[pscustomobject]@{ id = $id; title = $text.ToString(); app = [string]$app } }',
+  ].join(' '),
+  // The point travels packed in one 64-bit value, as the POINT structure is passed.
+  'function Window-At([int]$x, [int]$y) { [W.W]::GetAncestor([W.W]::WindowFromPoint(([long]$x -band 0xffffffffL) -bor ([long]$y -shl 32)), 2) }',
+].join('; ')
+
+const FORMS = 'Add-Type -AssemblyName System.Windows.Forms'
+const VIRTUAL_SCREEN = '$b = [System.Windows.Forms.SystemInformation]::VirtualScreen'
+const UTF8_OUTPUT = '[Console]::OutputEncoding = [System.Text.Encoding]::UTF8'
+
+/** The window an action's input would reach, as a PowerShell expression. */
+function reachedWindow(action: DesktopAction): string {
+  if (action.type === 'type' || action.type === 'key') return '[W.W]::GetForegroundWindow()'
+  if (action.type === 'scroll') return 'Window-At ([System.Windows.Forms.Cursor]::Position.X) ([System.Windows.Forms.Cursor]::Position.Y)'
+  return `Window-At ($b.Left + ${action.x}) ($b.Top + ${action.y})`
+}
+
+/** Writes CHANGED and ends the script unless the input would reach the window named in the environment. It runs in
+ *  the same script as the input, right before it. */
+const CHANGED = 'changed'
+const guard = (action: DesktopAction): string => [
+  FORMS, VIRTUAL_SCREEN, READ_WINDOW, `$now = Read-Window (${reachedWindow(action)})`,
+  "foreach ($name in 'id', 'title', 'app') { if (-not [string]::Equals([string]$now.$name, [string][Environment]::GetEnvironmentVariable(\"TURBOLLM_WINDOW_$name\"), [StringComparison]::Ordinal)) { '" + CHANGED + "'; exit 0 } }",
+].join('; ')
+
+const expecting = (window: DesktopWindow | null): Record<string, string> => ({
+  TURBOLLM_WINDOW_id: window?.id ?? '', TURBOLLM_WINDOW_title: window?.title ?? '', TURBOLLM_WINDOW_app: window?.app ?? '',
+})
+
 /** A point of the picture, moved by where the virtual screen starts: a monitor left of or above the main one
  *  makes that negative. */
 const moveTo = (x: number, y: number): string =>
-  `${PREAMBLE}; ${USER32}; Add-Type -AssemblyName System.Windows.Forms; $b = [System.Windows.Forms.SystemInformation]::VirtualScreen; if (-not [W.U]::SetCursorPos($b.Left + ${x}, $b.Top + ${y})) { throw 'the pointer could not be moved' }`
+  `if (-not [W.U]::SetCursorPos($b.Left + ${x}, $b.Top + ${y})) { throw 'the pointer could not be moved' }`
 
 const sendKeys = (keys: string): PowershellCall => ({
-  script: `${PREAMBLE}; Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.SendKeys]::SendWait($env:TURBOLLM_KEYS)`,
+  script: '[System.Windows.Forms.SendKeys]::SendWait($env:TURBOLLM_KEYS)',
   env: { TURBOLLM_KEYS: keys },
 })
 
-/** The PowerShell that carries out one action, or null for one Windows has no form for. */
-export function powershellFor(action: DesktopAction): PowershellCall | null {
+/** The PowerShell that carries out one action in the expected window, or null for one Windows has no form for. */
+export function powershellFor(action: DesktopAction, expected: DesktopWindow | null): PowershellCall | null {
+  const input = inputFor(action)
+  return input && {
+    script: [PREAMBLE, USER32, guard(action), input.script].join('; '), env: { ...input.env, ...expecting(expected) },
+  }
+}
+
+function inputFor(action: DesktopAction): PowershellCall | null {
   switch (action.type) {
     case 'click':
       return { script: `${moveTo(action.x, action.y)}; [W.U]::mouse_event(${action.button === 'right' ? 8 : 2},0,0,0,0); [W.U]::mouse_event(${action.button === 'right' ? 16 : 4},0,0,0,0)` }
@@ -104,26 +150,23 @@ export function powershellFor(action: DesktopAction): PowershellCall | null {
     case 'scroll': {
       const delta = action.direction === 'up' ? 120 : -120
       const times = Math.min(action.amount, 20)
-      return { script: `${PREAMBLE}; ${USER32}; 1..${times} | ForEach-Object { [W.U]::mouse_event(0x0800,0,0,${delta},0); Start-Sleep -Milliseconds 60 }` }
+      return { script: `1..${times} | ForEach-Object { [W.U]::mouse_event(0x0800,0,0,${delta},0); Start-Sleep -Milliseconds 60 }` }
     }
   }
 }
 
 /** What the screen looks like to the agent, as PowerShell writes it: one line of JSON. */
 export const OBSERVE_SCRIPT = [
-  PREAMBLE,
-  '[Console]::OutputEncoding = [System.Text.Encoding]::UTF8',
-  'Add-Type -AssemblyName System.Windows.Forms',
-  'Add-Type -Name W -Namespace W -MemberDefinition \'[DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow(); [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(IntPtr h, System.Text.StringBuilder s, int n); [DllImport("user32.dll")] public static extern int GetWindowThreadProcessId(IntPtr h, out int pid);\'',
-  '$h = [W.W]::GetForegroundWindow()',
-  '$text = New-Object System.Text.StringBuilder 512',
-  '[void][W.W]::GetWindowText($h, $text, 512)',
-  '$pid2 = 0',
-  '[void][W.W]::GetWindowThreadProcessId($h, [ref]$pid2)',
-  '$app = try { (Get-Process -Id $pid2 -ErrorAction Stop).ProcessName } catch { "" }',
-  '$b = [System.Windows.Forms.SystemInformation]::VirtualScreen',
+  PREAMBLE, UTF8_OUTPUT, FORMS, VIRTUAL_SCREEN, READ_WINDOW,
+  '$now = Read-Window ([W.W]::GetForegroundWindow())',
   '$p = [System.Windows.Forms.Cursor]::Position',
-  '[pscustomobject]@{ x = $p.X - $b.Left; y = $p.Y - $b.Top; width = $b.Width; height = $b.Height; id = "$h"; title = $text.ToString(); app = $app } | ConvertTo-Json -Compress',
+  '[pscustomobject]@{ x = $p.X - $b.Left; y = $p.Y - $b.Top; width = $b.Width; height = $b.Height; id = $now.id; title = $now.title; app = $now.app } | ConvertTo-Json -Compress',
+].join('; ')
+
+/** The window at a point of the picture, as one line of JSON. */
+export const windowAtScript = (x: number, y: number): string => [
+  PREAMBLE, UTF8_OUTPUT, FORMS, VIRTUAL_SCREEN, READ_WINDOW,
+  `Read-Window (Window-At ($b.Left + ${x}) ($b.Top + ${y})) | ConvertTo-Json -Compress`,
 ].join('; ')
 
 export interface ScreenLine {
@@ -136,20 +179,31 @@ export interface ScreenLine {
   app?: unknown
 }
 
-/** One observation from what PowerShell wrote, or null when it is not a screen reading. */
-export function parseObservation(stdout: string): DesktopObservation | null {
-  let line: ScreenLine
+const lastLine = (stdout: string): string => stdout.trim().split('\n').at(-1)?.trim() ?? ''
+
+function screenLine(stdout: string): ScreenLine | null {
   try {
-    line = JSON.parse(stdout.trim().split('\n').at(-1) ?? '') as ScreenLine
+    const value: unknown = JSON.parse(lastLine(stdout))
+    return value && typeof value === 'object' ? value : null
   } catch {
     return null
   }
-  const [x, y, width, height] = [line.x, line.y, line.width, line.height].map(Number)
-  if (![x, y, width, height].every((value) => Number.isInteger(value)) || width <= 0 || height <= 0) return null
+}
+
+function windowIn(line: ScreenLine): DesktopWindow | null {
   const title = typeof line.title === 'string' ? line.title : ''
   const app = typeof line.app === 'string' ? line.app : ''
   const id = typeof line.id === 'string' && line.id !== '0' ? line.id : ''
-  return { screen: { width, height }, pointer: { x, y }, window: id && (title || app) ? { id, title, app } : null }
+  return id && (title || app) ? { id, title, app } : null
+}
+
+/** One observation from what PowerShell wrote, or null when it is not a screen reading. */
+export function parseObservation(stdout: string): DesktopObservation | null {
+  const line = screenLine(stdout)
+  if (!line) return null
+  const [x, y, width, height] = [line.x, line.y, line.width, line.height].map(Number)
+  if (![x, y, width, height].every((value) => Number.isInteger(value)) || width <= 0 || height <= 0) return null
+  return { screen: { width, height }, pointer: { x, y }, window: windowIn(line) }
 }
 
 /** The picture, as PowerShell writes it: the whole virtual screen to the PNG file named by TURBOLLM_SHOT. */
@@ -182,11 +236,11 @@ export function createWin32Desktop(options: Win32DesktopOptions = {}): Desktop {
   // Replaced on release, so that ending a run stops whatever is still typing and the next run starts afresh.
   let ending = new AbortController()
 
-  const powershell = async ({ script, env: values }: PowershellCall): Promise<CommandResult> => {
+  const powershell = async ({ script, env: values }: PowershellCall, extraMs = 0): Promise<CommandResult> => {
     const name = shell()
     if (!name) throw new Error('No PowerShell.')
     return run(name, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', script], {
-      env: { ...env, ...values }, timeoutMs: TIMEOUT_MS, signal: ending.signal,
+      env: { ...env, ...values }, timeoutMs: TIMEOUT_MS + extraMs, signal: ending.signal,
     })
   }
 
@@ -199,12 +253,18 @@ export function createWin32Desktop(options: Win32DesktopOptions = {}): Desktop {
       return observation
     },
 
-    async act(action: DesktopAction): Promise<DesktopResult> {
-      const call = powershellFor(action)
+    async windowAt(x: number, y: number): Promise<DesktopWindow | null> {
+      const line = screenLine((await powershell({ script: windowAtScript(x, y) })).stdout)
+      if (!line) throw new Error('The window could not be read.')
+      return windowIn(line)
+    },
+
+    async act(action: DesktopAction, expected: DesktopWindow | null): Promise<DesktopResult> {
+      const call = powershellFor(action, expected)
       if (!call) return { ok: false, note: 'Windows cannot press that key' }
       try {
-        await powershell(call)
-        return { ok: true }
+        const { stdout } = await powershell(call, action.type === 'type' ? typingTimeMs(action.text) : 0)
+        return lastLine(stdout) === CHANGED ? { ok: false, changed: true } : { ok: true }
       } catch {
         return { ok: false, note: 'the desktop did not accept the action' }
       }
