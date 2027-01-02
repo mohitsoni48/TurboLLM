@@ -91,6 +91,16 @@ export function isSensitiveField(field: FieldMarks): boolean {
   return SENSITIVE_LABEL.test(readable(field.label ?? ''))
 }
 
+/** Whether a name TurboLLM did not get from a page (a window's title, a program's name) means a risky action. */
+export function mentionsRiskyAction(name: string): boolean {
+  return namesRisk(name)
+}
+
+/** Whether a name reads as a credential or payment surface, as a sensitive field's label does. */
+export function looksSensitive(name: string): boolean {
+  return SENSITIVE_LABEL.test(readable(name))
+}
+
 function activationSignals({ control, submitsForm }: RiskInput): RiskSignal[] {
   const signals: RiskSignal[] = []
   if (control && control.kind !== 'field') {

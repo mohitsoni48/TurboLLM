@@ -193,7 +193,7 @@ describe('availability', () => {
     expect(await find('computer-notice-no-vision')).toHaveTextContent('This model cannot see images.')
     await user.type(await find('computer-task'), 'Read the news')
     await user.click(await find('computer-start'))
-    await waitFor(() => expect(wrote('POST', '/runs').map((w) => w.body)).toEqual([{ task: 'Read the news' }]))
+    await waitFor(() => expect(wrote('POST', '/runs').map((w) => w.body)).toEqual([{ task: 'Read the news', target: 'browser' }]))
   })
 
   it('CU-C-006.1 with no supported browser Start is unavailable and no-browser is shown', async () => {
@@ -205,6 +205,27 @@ describe('availability', () => {
 })
 
 describe('browser data', () => {
+  it('CU-B-021 a screen task starts without a browser, and a browser task does not', async () => {
+    daemon.overview = { startAvailable: false, texts: ['no-browser'], browser: null, screenAvailable: true }
+    const user = userEvent.setup()
+    open()
+    const box = await find('computer-task')
+    await waitFor(() => expect(box).toBeDisabled(), WAIT)
+    await user.click(await find('computer-target-screen'))
+    await user.type(await find('computer-task'), 'Tidy the note')
+    await user.click(await find('computer-start'))
+    await waitFor(() => expect(wrote('POST', '/runs').map((w) => w.body)).toEqual([{ task: 'Tidy the note', target: 'screen' }]), WAIT)
+  })
+
+  it('CU-B-022 without a model neither kind of task can start', async () => {
+    daemon.overview = { startAvailable: false, texts: ['no-model'], screenAvailable: true }
+    const user = userEvent.setup()
+    open()
+    await user.click(await find('computer-target-screen'))
+    await waitFor(() => expect(screen.getByTestId('computer-task')).toBeDisabled(), WAIT)
+    expect(screen.getByTestId('computer-start')).toBeDisabled()
+  })
+
   const removed = { startAvailable: false, texts: ['browser-removed'], missingBrowser: 'edge' }
 
   it('CU-C-007.7 browser-removed names the missing browser and Start is unavailable', async () => {

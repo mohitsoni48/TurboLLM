@@ -1,5 +1,5 @@
 // The daemon's Computer API (/api/v1/computer).
-import type { ComputerOverview, Run, RunSummary } from '../../../src/contract/computer'
+import type { ComputerOverview, Run, RunSummary, RunTarget } from '../../../src/contract/computer'
 import { ApiError, authHeaders } from './api'
 
 export const COMPUTER_URL = '/api/v1/computer'
@@ -25,7 +25,7 @@ export const getOverview = () => read<ComputerOverview>('')
 export const getRuns = async () => (await read<{ runs: RunSummary[] }>('/runs')).runs
 export const getRun = (runId: string) => read<Run>(`/runs/${id(runId)}`)
 export const getPicture = async (runId: string, name: string) => (await send(`/runs/${id(runId)}/pictures/${id(name)}`)).blob()
-export const startRun = (task: string) => send('/runs', 'POST', { task })
+export const startRun = (task: string, target: RunTarget = 'browser') => send('/runs', 'POST', { task, target })
 export const stopRun = (runId: string) => send(`/runs/${id(runId)}/stop`, 'POST')
 export const answerRequest = (runId: string, requestId: string, answer: Answer) =>
   send(`/runs/${id(runId)}/requests/${id(requestId)}`, 'POST', answer)
